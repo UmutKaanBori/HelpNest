@@ -1,6 +1,6 @@
-# Taze Manav
+# HelpNest
 
-Online manav uygulaması. Müşteri hasarlı ürün fotoğrafı yükler, YOLOv8 modeli ürünün çürük olup olmadığına karar verir.
+Beklenen işlev : Müşteri hasarlı ürün fotoğrafı yükler, YOLOv8 modeli ürünün çürük olup olmadığına karar verir. İşletme yönetim politikalarınca müşteriyle otonom iletişim sağlanır.
 
 ## Kurulum
 ```
