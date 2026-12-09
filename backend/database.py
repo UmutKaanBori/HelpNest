@@ -1,7 +1,8 @@
 import sqlite3, hashlib, os
+from pathlib import Path
 from datetime import datetime
 
-DB = "manav_v2.db"
+DB = Path(__file__).resolve().parents[1] / "manav_v2.db"
 
 def baglan():
     con = sqlite3.connect(DB)
@@ -98,11 +99,12 @@ def tablolari_olustur():
 # ---------- Kullanıcı ----------
 def kayit_ol(ad, email, sifre):
     con = baglan()
+    clean_email = email.lower().strip()
     try:
         cur = con.execute("INSERT INTO kullanicilar (ad, email, sifre) VALUES (?,?,?)",
-                          (ad, email.lower().strip(), sifre_hashle(sifre)))
+                          (ad, clean_email, sifre_hashle(sifre)))
         con.commit()
-        return {"id": cur.lastrowid, "ad": ad, "rol": "musteri"}
+        return {"id": cur.lastrowid, "ad": ad, "email": clean_email, "rol": "musteri"}
     except sqlite3.IntegrityError:   # aynı e-posta ikinci kez kayıt olursa
         return None
     finally:
@@ -113,8 +115,14 @@ def giris_yap(email, sifre):
     k = con.execute("SELECT * FROM kullanicilar WHERE email=?", (email.lower().strip(),)).fetchone()
     con.close()
     if k and sifre_dogru_mu(sifre, k["sifre"]):
-        return {"id": k["id"], "ad": k["ad"], "rol": k["rol"]}
+        return {"id": k["id"], "ad": k["ad"], "email": k["email"], "rol": k["rol"]}
     return None
+
+def kullanici_getir(kullanici_id):
+    con = baglan()
+    k = con.execute("SELECT id, ad, email, rol FROM kullanicilar WHERE id=?", (kullanici_id,)).fetchone()
+    con.close()
+    return dict(k) if k else None
 
 # ---------- Ürün ve sipariş ----------
 def urunleri_getir():
@@ -216,3 +224,52 @@ def iade_karari_guncelle(iade_id, karar):
                 (karar, "Yetkili tarafından incelendi.", iade_id))
     con.commit()
     con.close()
+
+def tum_siparisler():
+    con = baglan()
+    sipler = [dict(s) for s in con.execute("""
+        SELECT s.*, kul.ad AS musteri, kul.email AS musteri_email
+        FROM siparisler s
+        JOIN kullanicilar kul ON kul.id = s.kullanici_id
+        ORDER BY s.id DESC""")]
+    for s in sipler:
+        s["kalemler"] = [dict(k) for k in con.execute("""
+            SELECT k.*, u.ad AS urun_ad, u.emoji,
+                   (SELECT karar FROM iadeler WHERE kalem_id = k.id ORDER BY id DESC LIMIT 1) AS iade_durumu
+            FROM siparis_kalemleri k JOIN urunler u ON u.id = k.urun_id
+            WHERE k.siparis_id = ?""", (s["id"],))]
+    con.close()
+    return sipler
+
+def urun_ekle(ad, emoji, kategori, fiyat, sinif_anahtari=""):
+    con = baglan()
+    cur = con.execute(
+        "INSERT INTO urunler (ad, emoji, kategori, fiyat, sinif_anahtari) VALUES (?,?,?,?,?)",
+        (ad, emoji, kategori, fiyat, sinif_anahtari),
+    )
+    con.commit()
+    row = con.execute("SELECT * FROM urunler WHERE id=?", (cur.lastrowid,)).fetchone()
+    con.close()
+    return dict(row)
+
+def urun_guncelle(urun_id, fiyat=None, ad=None, emoji=None, kategori=None, sinif_anahtari=None):
+    con = baglan()
+    row = con.execute("SELECT * FROM urunler WHERE id=?", (urun_id,)).fetchone()
+    if not row:
+        con.close()
+        return None
+    con.execute(
+        "UPDATE urunler SET ad=?, emoji=?, kategori=?, fiyat=?, sinif_anahtari=? WHERE id=?",
+        (
+            ad if ad is not None else row["ad"],
+            emoji if emoji is not None else row["emoji"],
+            kategori if kategori is not None else row["kategori"],
+            fiyat if fiyat is not None else row["fiyat"],
+            sinif_anahtari if sinif_anahtari is not None else row["sinif_anahtari"],
+            urun_id,
+        ),
+    )
+    con.commit()
+    updated = con.execute("SELECT * FROM urunler WHERE id=?", (urun_id,)).fetchone()
+    con.close()
+    return dict(updated)

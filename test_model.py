@@ -1,18 +1,9 @@
-from ultralytics import YOLO
+from backend.vision import PROJECT_ROOT, tahmin_et
 
 
-model = YOLO("model/best.pt")
-
-
-results = model.predict("test.jpg")
-
-
-result = results[0]
-
-
-class_id = result.probs.top1
-class_name = model.names[class_id]
-confidence = result.probs.top1conf.item()
-
-print("Tahmin:", class_name)
-print(f"Güven oranı: %{confidence * 100:.2f}")
+for gorsel in sorted((PROJECT_ROOT / "uploads").glob("*")):
+    if not gorsel.is_file():
+        continue
+    sinif, guven = tahmin_et(gorsel)
+    print("Tahmin:", sinif)
+    print(f"Güven oranı: %{guven * 100:.2f}")
