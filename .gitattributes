@@ -1,0 +1,10 @@
+# Keep GitHub Linguist classification explicit for the runtime implementation.
+*.cs linguist-language=C#
+*.csproj linguist-language=MSBuild
+*.py linguist-language=Python
+*.onnx linguist-vendored
+*.pt linguist-vendored
+*.nupkg linguist-vendored
+*.dll linguist-vendored
+local_nuget/** linguist-vendored
+model/** linguist-vendored
