@@ -1,8 +1,11 @@
 const hnState = {
   token: localStorage.getItem("helpnest_token") || "",
   authMethod: "password",
+  matchedAuthorizedName: "",
   user: null,
   store: null,
+  authorizedFaces: [],
+  pendingAuthorizedFaces: [],
   view: "tickets",
   dashboard: null,
   pollTimer: null,
@@ -56,7 +59,7 @@ function stopCamera() {
     hnState.activeStream.getTracks().forEach((t) => t.stop());
     hnState.activeStream = null;
   }
-  ["#login-video", "#train-video"].forEach((sel) => {
+  ["#login-video", "#train-video", "#reg-video"].forEach((sel) => {
     const v = $(sel);
     if (v) {
       v.srcObject = null;
@@ -65,16 +68,19 @@ function stopCamera() {
   });
   $("#login-cam-placeholder")?.classList.remove("hidden");
   $("#train-cam-placeholder")?.classList.remove("hidden");
+  $("#reg-cam-placeholder")?.classList.remove("hidden");
   $("#login-face-guide")?.classList.add("hidden");
   $("#train-face-guide")?.classList.add("hidden");
+  $("#reg-face-guide")?.classList.add("hidden");
   if ($("#btn-login-scan-face")) $("#btn-login-scan-face").disabled = true;
   if ($("#btn-train-capture")) $("#btn-train-capture").disabled = true;
+  if ($("#btn-reg-add-auth")) $("#btn-reg-add-auth").disabled = true;
 }
 
 async function startCamera(videoEl, placeholderEl, guideEl, actionBtn) {
   stopCamera();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    toast("Tarayıcınız kamera erişimini desteklemiyor. Fotoğraf dosyası yükleme seçeneğini kullanabilirsiniz.", true);
+    toast("Tarayıcınız canlı kamera erişimini desteklemiyor.", true);
     return false;
   }
   try {
@@ -107,22 +113,41 @@ function captureFrameFromVideo(videoEl) {
   return canvas.toDataURL("image/jpeg", 0.88);
 }
 
-function fileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Dosya okunamadı."));
-    reader.readAsDataURL(file);
-  });
+async function captureBurst(videoEl, count = 5, delayMs = 150) {
+  const frames = [];
+  for (let i = 0; i < count; i++) {
+    frames.push(captureFrameFromVideo(videoEl));
+    await new Promise((r) => setTimeout(r, delayMs));
+  }
+  return frames;
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function renderWelcomeBanner(name) {
+  const cleanName = (name || "").trim();
+  const authEl = $("#hn-welcome-banner");
+  const dashEl = $("#hn-personal-greeting");
+  if (!cleanName) {
+    authEl?.classList.add("hidden");
+    dashEl?.classList.add("hidden");
+    return;
+  }
+  const msg = `${cleanName}, Hoş Geldin`;
+  if (authEl) {
+    authEl.textContent = `👋 ${msg}`;
+    authEl.classList.remove("hidden");
+  }
+  if (dashEl) {
+    dashEl.textContent = `👋 ${msg}`;
+    dashEl.classList.remove("hidden");
+  }
+}
 
 /* ================= Session & Navigation ================= */
-function saveHnSession(payload) {
+function saveHnSession(payload, matchedName = "") {
   stopCamera();
   hnState.token = payload.token;
   hnState.authMethod = payload.authMethod || "password";
+  hnState.matchedAuthorizedName = matchedName || payload.matchedAuthorizedName || "";
   hnState.user = payload.user;
   hnState.store = payload.store;
   localStorage.setItem("helpnest_token", hnState.token);
@@ -134,6 +159,7 @@ function clearHnSession() {
   hnState.token = "";
   hnState.user = null;
   hnState.store = null;
+  hnState.matchedAuthorizedName = "";
   localStorage.removeItem("helpnest_token");
   if (hnState.pollTimer) clearInterval(hnState.pollTimer);
   $("#hn-app-shell").classList.add("hidden");
@@ -142,17 +168,28 @@ function clearHnSession() {
 
 function updateTopbar() {
   if (!hnState.user || !hnState.store) return;
-  $("#hn-user-name").textContent = hnState.user.fullName;
+  const displayName = hnState.matchedAuthorizedName || hnState.user.fullName;
+  $("#hn-user-name").textContent = displayName;
   $("#hn-store-badge").textContent = hnState.store.storeName;
   $("#hn-auth-method").textContent =
-    hnState.authMethod === "face_model" ? "📷 Yüz Tanıma Modeli ile Giriş" : "🔑 Şifre ile Giriş";
+    hnState.authMethod === "face_model" ? "📷 Canlı Yüz Tanıma ile Giriş" : "🔑 Şifre ile Giriş";
+
+  if (hnState.authMethod === "face_model" && hnState.matchedAuthorizedName) {
+    renderWelcomeBanner(hnState.matchedAuthorizedName);
+  } else {
+    $("#hn-personal-greeting")?.classList.add("hidden");
+  }
 
   const pill = $("#face-status-pill");
-  if (hnState.user.faceTrained) {
-    pill.textContent = `Model Eğitildi (${hnState.user.faceSamples} Yüz Karesi)`;
+  const count = hnState.authorizedFaces.length;
+  if (count > 0) {
+    pill.textContent = `${count} Yetkili Yüz Kayıtlı`;
+    pill.className = "badge badge-emerald";
+  } else if (hnState.user.faceTrained) {
+    pill.textContent = `1 Yetkili Kayıtlı (${hnState.user.faceSamples} Kare)`;
     pill.className = "badge badge-emerald";
   } else {
-    pill.textContent = "Henüz Eğitilmedi";
+    pill.textContent = "Yetkili Kaydı Yok";
     pill.className = "badge badge-slate";
   }
 }
@@ -178,12 +215,36 @@ function switchView(viewName) {
   $$(".hn-view").forEach((v) => v.classList.add("hidden"));
   $(`#hn-view-${viewName}`).classList.remove("hidden");
   $$(".hn-nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === viewName));
-  if (viewName === "face") renderFaceStatusCard();
+  if (viewName === "face") loadAuthorizedFaces().catch(() => renderAuthorizedFacesList());
+}
+
+/* ================= Pending Registration Authorized Faces ================= */
+function renderPendingRegAuthorizedFaces() {
+  const box = $("#hn-reg-authorized-list");
+  if (!box) return;
+  if (!hnState.pendingAuthorizedFaces.length) {
+    box.innerHTML = `<div class="empty-box">Henüz yetkili yüzü eklenmedi (isteğe bağlıdır).</div>`;
+    return;
+  }
+  box.innerHTML = hnState.pendingAuthorizedFaces
+    .map(
+      (item, idx) => `
+    <div class="faq-item">
+      <div class="faq-item-head">
+        <div>
+          <strong>👤 ${esc(item.authorizedName)}</strong>
+          ${item.roleTitle ? `<small style="color:var(--ink-muted);margin-left:6px">(${esc(item.roleTitle)})</small>` : ""}
+          <div style="font-size:0.78rem;color:var(--ink-muted)">${item.frames.length} canlı kamera karesi hazır</div>
+        </div>
+        <button class="btn btn-danger btn-xs" type="button" data-remove-pending-auth="${idx}">Kaldır</button>
+      </div>
+    </div>`
+    )
+    .join("");
 }
 
 /* ================= Dashboard Rendering ================= */
 async function loadDashboard(renderPoliciesToo = false) {
-  // Preserve agent reply input drafts before re-rendering tickets
   $$("[data-reply-input]").forEach((inp) => {
     hnState.replyDrafts[inp.dataset.replyInput] = inp.value;
   });
@@ -191,6 +252,10 @@ async function loadDashboard(renderPoliciesToo = false) {
   const data = await hnApi("/api/dashboard");
   hnState.dashboard = data;
   hnState.store = data.store;
+  if (Array.isArray(data.authorizedFaces)) {
+    hnState.authorizedFaces = data.authorizedFaces;
+  }
+  updateTopbar();
 
   $("#hn-queue-badge").textContent = String(data.stats.activeQueue || 0);
   $("#active-queue-count-label").textContent = `${data.stats.activeQueue || 0} bekleyen`;
@@ -202,6 +267,7 @@ async function loadDashboard(renderPoliciesToo = false) {
     renderPoliciesForm(data.policies);
   }
   renderModelSummary(data.store);
+  if (hnState.view === "face") renderAuthorizedFacesList();
 }
 
 function renderKpis(stats) {
@@ -325,7 +391,7 @@ function renderPoliciesForm(policies) {
 }
 
 function renderModelSummary(store, extra = null) {
-  $("#model-badge-summary").textContent = `Modeli Hazır · %${store.modelAccuracy || 100} Doğruluk`;
+  $("#model-badge-summary").textContent = `Model Hazır · %${store.modelAccuracy || 100} Doğruluk`;
   $("#hn-train-metrics").innerHTML = `
     <div><strong>Mağaza:</strong> ${esc(store.storeName)}</div>
     <div><strong>Model Mimarisi:</strong> TF-IDF + Türkçe Kök/Karakter N-Gram + L2 Softmax Lojistik Regresyon</div>
@@ -337,53 +403,64 @@ function renderModelSummary(store, extra = null) {
   `;
 }
 
-function renderFaceStatusCard(report = null) {
-  if (report) {
-    $("#face-train-report").innerHTML = `
-      <div><strong>✅ Yüz Profili Kaydedildi!</strong></div>
-      <div><strong>Tespit Edilen Geçerli Yüz Karesi:</strong> ${report.valid_faces}</div>
-      <div>Yüz kareleri algılandı, hizalandı ve profiliniz oluşturuldu.</div>
-      <div style="margin-top:6px;color:var(--emerald)">Artık çıkış yapıp HelpNest giriş ekranında <strong>"📷 Yüz Tanıma ile Giriş"</strong> sekmesini kullanabilirsiniz.</div>
-    `;
+/* ================= Multi-Authorized Face Management ================= */
+async function loadAuthorizedFaces() {
+  const res = await hnApi("/api/face/authorized");
+  hnState.authorizedFaces = Array.isArray(res.items) ? res.items : [];
+  updateTopbar();
+  renderAuthorizedFacesList();
+}
+
+function renderAuthorizedFacesList() {
+  const list = hnState.authorizedFaces || [];
+  $("#face-train-report").innerHTML = list.length
+    ? `<div><strong>✅ ${list.length} Yetkili Kişi Kayıtlı</strong></div><div>Canlı kameradan yüz tanıma ile girişte eşleşen yetkili adıyla karşılama yapılır.</div>`
+    : `Henüz yetkili yüz kaydı bulunmuyor. Sol taraftan yetkili adı girip canlı kameradan yüz kaydı ekleyebilirsiniz.`;
+
+  const container = $("#hn-authorized-faces-list");
+  if (!container) return;
+  if (!list.length) {
+    container.innerHTML = `<div class="empty-box">Kayıtlı yetkili bulunmuyor.</div>`;
     return;
   }
-  if (hnState.user?.faceTrained) {
-    $("#face-train-report").innerHTML = `
-      <div><strong>✅ Yüz Tanıma Modeliniz Aktif</strong></div>
-      <div><strong>Kayıtlı Yüz Karesi:</strong> ${hnState.user.faceSamples} kare</div>
-      <div><strong>Son Eğitim Tarihi:</strong> ${esc(hnState.user.faceTrainedAt || "-")}</div>
-      <div style="margin-top:6px;color:var(--ink-muted)">İstediğiniz zaman yeni kareler çekerek modelinizi güncelleyebilirsiniz.</div>
-    `;
-  } else {
-    $("#face-train-report").innerHTML =
-      "Henüz yüz tanıma modeli eğitilmedi. Sol taraftan kamerayı açıp 16 kare çekerek veya yüz fotoğraflarınızı yükleyerek birkaç saniye içinde eğitebilirsiniz.";
-  }
+  container.innerHTML = list
+    .map(
+      (item) => `
+    <div class="faq-item">
+      <div class="faq-item-head">
+        <div>
+          <strong>👤 ${esc(item.authorizedName)}</strong>
+          ${item.roleTitle ? `<span class="badge badge-indigo" style="margin-left:6px">${esc(item.roleTitle)}</span>` : ""}
+          <div style="font-size:0.78rem;color:var(--ink-muted);margin-top:3px">${esc(item.samples || 5)} kare · ${esc(item.createdAt || "")}</div>
+        </div>
+        <button class="btn btn-danger btn-xs" type="button" data-del-auth-face="${item.id}">Sil</button>
+      </div>
+    </div>`
+    )
+    .join("");
 }
 
-/* ================= Face Training & Face Login Execution ================= */
-async function submitFaceTrainingFrames(frames) {
+async function submitAuthorizedFaceEnrollment(authorizedName, roleTitle, frames) {
   $("#captured-thumbs-grid").innerHTML = frames
     .slice(0, 12)
-    .map((src) => `<img src="${src}" alt="Yakalanan yüz karesi" />`)
+    .map((src) => `<img src="${src}" alt="Yetkili yüz karesi" />`)
     .join("");
-  $("#face-train-report").textContent = "Yüz kareleri doğrulanıyor ve profil oluşturuluyor...";
+  $("#face-train-report").textContent = "Yüz vektörü çıkarılıyor ve yetkili kaydı oluşturuluyor...";
 
-  const report = await hnApi("/api/face/train", {
+  const res = await hnApi("/api/face/train", {
     method: "POST",
-    json: { frames },
+    json: { authorizedName, roleTitle, frames },
   });
   hnState.user.faceTrained = true;
-  hnState.user.faceSamples = report.valid_faces;
-  hnState.user.faceTrainedAt = report.trained_at || "Az önce";
-  updateTopbar();
-  renderFaceStatusCard(report);
-  toast("Yüz tanıma modeli başarıyla eğitildi!");
+  await loadAuthorizedFaces();
+  toast(`${authorizedName} için yüz kaydı eklendi!`);
+  return res;
 }
 
-async function runFaceLoginWithFrames(frames) {
+async function runLiveFaceLogin(frames) {
   const statusEl = $("#face-login-status");
   statusEl.className = "status-note";
-  statusEl.textContent = "Yüzünüz yerel modelle karşılaştırılıyor...";
+  statusEl.textContent = "Canlı kamera görüntüsü yetkili yüz kayıtlarıyla karşılaştırılıyor...";
   statusEl.classList.remove("hidden");
 
   try {
@@ -395,10 +472,12 @@ async function runFaceLoginWithFrames(frames) {
       },
     });
     const pct = Math.round((res.confidence || 0) * 100);
+    const recognizedName = res.authorizedName || res.session?.user?.fullName || "";
+    const greeting = recognizedName ? `${recognizedName}, Hoş Geldin` : "Hoş Geldin";
     statusEl.className = "status-note ok";
-    statusEl.textContent = `Yüz doğrulandı (%${pct} eşleşme). Oturum açılıyor...`;
-    toast(`Yüz tanıma başarılı (%${pct} benzerlik)!`);
-    saveHnSession(res.session);
+    statusEl.textContent = `${greeting} (%${pct} eşleşme). Oturum açılıyor...`;
+    toast(`${greeting}!`);
+    saveHnSession(res.session, recognizedName);
   } catch (err) {
     statusEl.className = "status-note error";
     statusEl.textContent = err.message;
@@ -408,7 +487,6 @@ async function runFaceLoginWithFrames(frames) {
 
 /* ================= Event Bindings ================= */
 function bindEvents() {
-  // Auth Tabs
   $$(".hn-auth-tab").forEach((tab) => {
     tab.onclick = () => {
       stopCamera();
@@ -432,16 +510,60 @@ function bindEvents() {
           password: $("#hn-login-pass").value,
         },
       });
-      toast("HelpNest'e hoş geldiniz!");
-      saveHnSession(payload);
+      toast(`${payload.user?.fullName || "Kullanıcı"}, Hoş Geldin!`);
+      saveHnSession(payload, "");
     } catch (err) {
       toast(err.message, true);
     }
   };
 
+  // Optional Multi-Authorized Face Toggle in Store Registration
+  $("#hn-reg-enable-face").onchange = (e) => {
+    const enabled = e.target.checked;
+    $("#hn-reg-face-section").classList.toggle("hidden", !enabled);
+    if (!enabled) stopCamera();
+    renderPendingRegAuthorizedFaces();
+  };
+
+  $("#btn-reg-start-cam").onclick = () =>
+    startCamera($("#reg-video"), $("#reg-cam-placeholder"), $("#reg-face-guide"), $("#btn-reg-add-auth"));
+
+  $("#btn-reg-add-auth").onclick = async () => {
+    const authorizedName = ($("#hn-reg-auth-name")?.value || "").trim();
+    const roleTitle = ($("#hn-reg-auth-role")?.value || "").trim();
+    if (!authorizedName) {
+      toast("Lütfen yetkili kişinin adını girin.", true);
+      return;
+    }
+    const btn = $("#btn-reg-add-auth");
+    btn.disabled = true;
+    try {
+      const frames = await captureBurst($("#reg-video"), 5, 150);
+      hnState.pendingAuthorizedFaces.push({ authorizedName, roleTitle, frames });
+      $("#hn-reg-auth-name").value = "";
+      $("#hn-reg-auth-role").value = "";
+      renderPendingRegAuthorizedFaces();
+      toast(`${authorizedName} listeye eklendi.`);
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      if (hnState.activeStream) btn.disabled = false;
+    }
+  };
+
+  $("#hn-reg-authorized-list").onclick = (e) => {
+    const btn = e.target.closest("[data-remove-pending-auth]");
+    if (!btn) return;
+    const idx = Number(btn.dataset.removePendingAuth);
+    hnState.pendingAuthorizedFaces.splice(idx, 1);
+    renderPendingRegAuthorizedFaces();
+  };
+
   // Store Registration
   $("#hn-form-register").onsubmit = async (e) => {
     e.preventDefault();
+    const enableFace = Boolean($("#hn-reg-enable-face")?.checked);
+    const authorizedFaces = enableFace ? hnState.pendingAuthorizedFaces : [];
     try {
       const payload = await hnApi("/api/auth/register", {
         method: "POST",
@@ -450,38 +572,32 @@ function bindEvents() {
           storeName: $("#hn-reg-store").value.trim(),
           username: $("#hn-reg-user").value.trim(),
           password: $("#hn-reg-pass").value,
+          authorizedFaces,
         },
       });
-      toast("Mağaza kaydınız, özel Widget API anahtarınız ve başlangıç politika modeliniz oluşturuldu!");
+      hnState.pendingAuthorizedFaces = [];
+      renderPendingRegAuthorizedFaces();
+      toast("Mağaza kaydınız ve özel Widget API anahtarınız oluşturuldu!");
       hnState.view = "widget";
-      saveHnSession(payload);
+      saveHnSession(payload, "");
     } catch (err) {
       toast(err.message, true);
     }
   };
 
-  // Face Login Camera & File Fallback
+  // Live Camera Face Login
   $("#btn-login-start-cam").onclick = () =>
     startCamera($("#login-video"), $("#login-cam-placeholder"), $("#login-face-guide"), $("#btn-login-scan-face"));
 
   $("#btn-login-scan-face").onclick = async () => {
     const btn = $("#btn-login-scan-face");
     btn.disabled = true;
-    const frames = [];
-    for (let i = 0; i < 5; i++) {
-      frames.push(captureFrameFromVideo($("#login-video")));
-      await sleep(140);
+    try {
+      const frames = await captureBurst($("#login-video"), 5, 150);
+      await runLiveFaceLogin(frames);
+    } finally {
+      if (hnState.activeStream) btn.disabled = false;
     }
-    await runFaceLoginWithFrames(frames);
-    if (hnState.activeStream) btn.disabled = false;
-  };
-
-  $("#login-face-file").onchange = async (e) => {
-    const files = Array.from(e.target.files || []).slice(0, 20);
-    if (files.length < 4) { toast("En az 4 farklı yüz karesi seçin.", true); return; }
-    const frames = await Promise.all(files.map(fileToDataUrl));
-    await runFaceLoginWithFrames(frames);
-    e.target.value = "";
   };
 
   // Platform Nav & Logout
@@ -534,7 +650,6 @@ function bindEvents() {
     }
   };
 
-  // Support pressing Enter inside reply input
   $("#hn-active-tickets").onkeydown = (e) => {
     if (e.key === "Enter" && e.target.matches("[data-reply-input]")) {
       e.preventDefault();
@@ -601,7 +716,7 @@ function bindEvents() {
     e.preventDefault();
     const btn = $("#btn-save-train-policies");
     btn.disabled = true;
-    btn.textContent = "Modeli Eğitiliyor...";
+    btn.textContent = "Model Eğitiliyor...";
     try {
       const policies = $$("[data-policy-key]").map((el) => ({
         key: el.dataset.policyKey,
@@ -614,7 +729,7 @@ function bindEvents() {
       });
       await loadDashboard(true);
       renderModelSummary(hnState.store, res);
-      toast(`Politikalar kaydedildi ve modeli ${res.durationMs} ms içinde eğitildi (%${res.trainAccuracy} doğruluk)!`);
+      toast(`Politikalar kaydedildi ve model ${res.durationMs} ms içinde eğitildi (%${res.trainAccuracy} doğruluk)!`);
     } catch (err) {
       toast(err.message, true);
     } finally {
@@ -628,7 +743,7 @@ function bindEvents() {
       const res = await hnApi("/api/model/train", { method: "POST" });
       await loadDashboard(false);
       renderModelSummary(hnState.store, res);
-      toast(`modeli yeniden eğitildi (${res.durationMs} ms · %${res.trainAccuracy} doğruluk).`);
+      toast(`Model yeniden eğitildi (${res.durationMs} ms · %${res.trainAccuracy} doğruluk).`);
     } catch (err) {
       toast(err.message, true);
     }
@@ -657,11 +772,18 @@ function bindEvents() {
     }
   };
 
-  // Face Model Training Tab
+  // Multi-Authorized Face Enrollment in Platform
   $("#btn-train-start-cam").onclick = () =>
     startCamera($("#train-video"), $("#train-cam-placeholder"), $("#train-face-guide"), $("#btn-train-capture"));
 
   $("#btn-train-capture").onclick = async () => {
+    const authorizedName = ($("#hn-auth-person-name")?.value || "").trim();
+    const roleTitle = ($("#hn-auth-person-role")?.value || "").trim();
+    if (!authorizedName) {
+      toast("Lütfen yetkili kişinin adını girin.", true);
+      return;
+    }
+
     const btn = $("#btn-train-capture");
     btn.disabled = true;
     const progWrap = $("#train-capture-progress-wrap");
@@ -669,16 +791,18 @@ function bindEvents() {
     progWrap.classList.remove("hidden");
     progBar.style.width = "0%";
 
-    const totalFrames = 16;
+    const totalFrames = 8;
     const frames = [];
     for (let i = 0; i < totalFrames; i++) {
       frames.push(captureFrameFromVideo($("#train-video")));
       progBar.style.width = `${Math.round(((i + 1) / totalFrames) * 100)}%`;
-      await sleep(180);
+      await new Promise((r) => setTimeout(r, 160));
     }
 
     try {
-      await submitFaceTrainingFrames(frames);
+      await submitAuthorizedFaceEnrollment(authorizedName, roleTitle, frames);
+      $("#hn-auth-person-name").value = "";
+      $("#hn-auth-person-role").value = "";
     } catch (err) {
       $("#face-train-report").textContent = "Hata: " + err.message;
       toast(err.message, true);
@@ -688,15 +812,13 @@ function bindEvents() {
     }
   };
 
-  $("#btn-train-from-files").onclick = async () => {
-    const files = Array.from($("#train-face-files").files || []);
-    if (files.length < 4) {
-      toast("Lütfen en az 4 adet yüz fotoğrafı seçin.", true);
-      return;
-    }
+  $("#hn-authorized-faces-list").onclick = async (e) => {
+    const btn = e.target.closest("[data-del-auth-face]");
+    if (!btn) return;
     try {
-      const frames = await Promise.all(files.slice(0, 20).map(fileToDataUrl));
-      await submitFaceTrainingFrames(frames);
+      await hnApi(`/api/face/authorized/${btn.dataset.delAuthFace}`, { method: "DELETE" });
+      toast("Yetkili yüz kaydı silindi.");
+      await loadAuthorizedFaces();
     } catch (err) {
       toast(err.message, true);
     }
@@ -706,11 +828,9 @@ function bindEvents() {
     try {
       await hnApi("/api/face/reset", { method: "DELETE" });
       hnState.user.faceTrained = false;
-      hnState.user.faceSamples = 0;
-      updateTopbar();
       $("#captured-thumbs-grid").innerHTML = "";
-      renderFaceStatusCard();
-      toast("Yüz tanıma verileriniz sıfırlandı.");
+      await loadAuthorizedFaces();
+      toast("Tüm yetkili yüz kayıtları sıfırlandı.");
     } catch (err) {
       toast(err.message, true);
     }
@@ -718,11 +838,12 @@ function bindEvents() {
 }
 
 async function bootstrap() {
+  renderPendingRegAuthorizedFaces();
   bindEvents();
   if (hnState.token) {
     try {
       const me = await hnApi("/api/auth/me");
-      saveHnSession(me);
+      saveHnSession(me, "");
     } catch {
       clearHnSession();
     }
@@ -730,4 +851,3 @@ async function bootstrap() {
 }
 
 bootstrap();
-
