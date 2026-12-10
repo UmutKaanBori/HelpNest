@@ -1,7 +1,9 @@
 # Keep GitHub Linguist classification explicit for the runtime implementation.
 *.cs linguist-language=C#
 *.csproj linguist-language=MSBuild
-*.py linguist-language=Python
+# Python is limited to offline model training/export and is excluded from
+# runtime language statistics so GitHub reflects the C# application backend.
+*.py linguist-vendored
 *.onnx linguist-vendored
 *.pt linguist-vendored
 *.nupkg linguist-vendored
