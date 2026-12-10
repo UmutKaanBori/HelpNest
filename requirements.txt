@@ -1,9 +1,6 @@
-fastapi
-uvicorn
-python-multipart
-streamlit
-requests
-pandas
-pillow
+# Only for offline model training, augmentation and ONNX export. No Python runtime server.
 ultralytics
-webauthn==3.0.1
+onnx
+numpy
+opencv-python
+pillow

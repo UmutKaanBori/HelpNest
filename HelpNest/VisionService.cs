@@ -1,0 +1,120 @@
+using Microsoft.ML.OnnxRuntime;
+using Microsoft.ML.OnnxRuntime.Tensors;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
+using System.Text.Json;
+
+namespace HelpNestApp;
+
+public interface IProductAnalyzer { (string Label,double Confidence) Classify(byte[] bytes); }
+public sealed class VisionService(string root) : IDisposable, IProductAnalyzer
+{
+    readonly Dictionary<string,InferenceSession> sessions = new();
+    readonly object gate = new();
+    InferenceSession Session(string name)
+    {
+        lock(gate) { if(sessions.TryGetValue(name,out var s)) return s; var path=Path.Combine(root,"model",name); if(!File.Exists(path)) throw new StoreError(503,$"{name} modeli yüklü değil."); return sessions[name]=new InferenceSession(path,new Microsoft.ML.OnnxRuntime.SessionOptions {LogSeverityLevel=OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR}); }
+    }
+    public static Image<Rgb24> Decode(byte[] bytes)
+    {
+        if(bytes.Length==0||bytes.Length>8*1024*1024) throw new StoreError(400,"Görsel en fazla 8 MB olmalıdır.");
+        try { var info=Image.Identify(bytes); if(info.Width>6000||info.Height>6000||((long)info.Width*info.Height)>20000000) throw new StoreError(400,"Görsel boyutları çok büyük."); return Image.Load<Rgb24>(bytes); }
+        catch(UnknownImageFormatException) { throw new StoreError(400,"Geçerli JPEG veya PNG görseli yükleyin."); }
+        catch(InvalidImageContentException) { throw new StoreError(400,"Görsel bozuk veya okunamıyor."); }
+    }
+    float[] Infer(string model,Image<Rgb24> source,int size,bool face=false)
+    {
+        var session=Session(model);
+        using var image=source.Clone(c=>c.Resize(new ResizeOptions { Size=new Size(size,size),Mode=ResizeMode.Crop }));
+        var input=new DenseTensor<float>(new[]{1,3,size,size});
+        for(int y=0;y<size;y++) for(int x=0;x<size;x++) { var p=image[x,y]; input[0,0,y,x]=face?(p.R-127.5f)/127.5f:p.R/255f; input[0,1,y,x]=face?(p.G-127.5f)/127.5f:p.G/255f; input[0,2,y,x]=face?(p.B-127.5f)/127.5f:p.B/255f; }
+        using var output=session.Run(new[]{NamedOnnxValue.CreateFromTensor(session.InputMetadata.Keys.First(),input)});
+        return output.First().AsEnumerable<float>().ToArray();
+    }
+    public (string Label,double Confidence) Classify(byte[] bytes)
+    {
+        using var image=Decode(bytes);
+        try
+        {
+            var scores=Infer("best.onnx",image,224);
+            var labels=JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(Path.Combine(root,"model","best_classes.json")))!;
+            if(scores.Length!=labels.Count||scores.Any(x=>!float.IsFinite(x)||x<0||x>1)||Math.Abs(scores.Sum()-1)>0.02) return("Model çıktısı doğrulanamadı",0);
+            var idx=Array.IndexOf(scores,scores.Max()); return(labels[idx.ToString()],scores[idx]);
+        }
+        catch(StoreError) { return("Görsel modeli kullanılamıyor; temsilci incelemesi gerekli",0); }
+        catch(OnnxRuntimeException) { return("Görsel çıkarımı başarısız; temsilci incelemesi gerekli",0); }
+        catch(IOException) { return("Görsel model dosyaları okunamadı; temsilci incelemesi gerekli",0); }
+        catch(JsonException) { return("Model sınıf bilgileri okunamadı; temsilci incelemesi gerekli",0); }
+    }
+    // YuNet detection, five-point similarity alignment and SFace embedding run in ONNX Runtime.
+    public float[] Face(string data)
+    {
+        byte[] bytes;
+        try { bytes=Convert.FromBase64String(data.Contains(',')?data[(data.IndexOf(',')+1)..]:data); } catch { throw new StoreError(400,"Geçersiz yüz karesi."); }
+        using var image=Decode(bytes);
+        const int size=640;
+        using var resized=image.Clone(c=>c.Resize(size,size));
+        var tensor=new DenseTensor<float>(new[]{1,3,size,size});
+        for(int y=0;y<size;y++) for(int x=0;x<size;x++){var px=resized[x,y];tensor[0,0,y,x]=px.B;tensor[0,1,y,x]=px.G;tensor[0,2,y,x]=px.R;}
+        var detector=Session("face_detection_yunet_2023mar.onnx");
+        using var outputs=detector.Run(new[]{NamedOnnxValue.CreateFromTensor(detector.InputMetadata.Keys.First(),tensor)});
+        var values=outputs.ToDictionary(v=>v.Name,v=>v.AsEnumerable<float>().ToArray());
+        var candidates=new List<(RectangleF Box,double Score,PointF[] Points)>();
+        foreach(int stride in new[]{8,16,32})
+        {
+            var classes=values["cls_"+stride];var objects=values["obj_"+stride];var boxes=values["bbox_"+stride];var landmarks=values["kps_"+stride];
+            for(int i=0;i<classes.Length;i++)
+            {
+                double score=Math.Sqrt(Math.Clamp(classes[i],0,1)*Math.Clamp(objects[i],0,1));if(!double.IsFinite(score)||score<0.9)continue;
+                int col=i%(size/stride),row=i/(size/stride);
+                float width=MathF.Exp(boxes[i*4+2])*stride,height=MathF.Exp(boxes[i*4+3])*stride;
+                var box=new RectangleF((col+boxes[i*4])*stride-width/2,(row+boxes[i*4+1])*stride-height/2,width,height);
+                var points=Enumerable.Range(0,5).Select(j=>new PointF((col+landmarks[i*10+2*j])*stride*image.Width/size,(row+landmarks[i*10+2*j+1])*stride*image.Height/size)).ToArray();
+                candidates.Add((box,score,points));
+            }
+        }
+        var selected=new List<(RectangleF Box,double Score,PointF[] Points)>();
+        foreach(var c in candidates.OrderByDescending(c=>c.Score))
+            if(selected.All(s=>Overlap(s.Box,c.Box)<0.3))selected.Add(c);
+        if(selected.Count!=1||selected[0].Box.Width<40||selected[0].Box.Height<40)throw new StoreError(400,"Karede tek, yeterince yakın ve net bir yüz bulunmalıdır.");
+        using var aligned=Align(image,selected[0].Points);
+        var input=new DenseTensor<float>(new[]{1,3,112,112});
+        for(int y=0;y<112;y++)for(int x=0;x<112;x++){var px=aligned[x,y];input[0,0,y,x]=px.R;input[0,1,y,x]=px.G;input[0,2,y,x]=px.B;}
+        var recognizer=Session("face_recognition_sface_2021dec.onnx");
+        using var result=recognizer.Run(new[]{NamedOnnxValue.CreateFromTensor(recognizer.InputMetadata.Keys.First(),input)});
+        var embedding=result.First().AsEnumerable<float>().ToArray();var norm=Math.Sqrt(embedding.Sum(x=>(double)x*x));
+        if(embedding.Length!=128||!double.IsFinite(norm)||norm<0.001)throw new StoreError(503,"Yüz modeli çıktısı geçersiz.");
+        return embedding.Select(x=>(float)(x/norm)).ToArray();
+    }
+    static double Overlap(RectangleF a,RectangleF b)
+    {
+        var intersection=RectangleF.Intersect(a,b);double area=Math.Max(0,intersection.Width)*Math.Max(0,intersection.Height);
+        return area/(a.Width*a.Height+b.Width*b.Height-area);
+    }
+    static Image<Rgb24> Align(Image<Rgb24> source,PointF[] points)
+    {
+        // Least-squares similarity transform (scale, rotation, translation) over all five landmarks.
+        PointF[] target=[new(38.2946f,51.6963f),new(73.5318f,51.5014f),new(56.0252f,71.7366f),new(41.5493f,92.3655f),new(70.7299f,92.2041f)];
+        double sx=points.Average(p=>p.X),sy=points.Average(p=>p.Y),dx=target.Average(p=>p.X),dy=target.Average(p=>p.Y);
+        double a=0,b=0,denominator=0;
+        for(int i=0;i<5;i++){double x=points[i].X-sx,y=points[i].Y-sy,u=target[i].X-dx,v=target[i].Y-dy;a+=x*u+y*v;b+=x*v-y*u;denominator+=x*x+y*y;}
+        if(denominator<1)throw new StoreError(400,"Yüz hizalanamadı.");a/=denominator;b/=denominator;
+        double tx=dx-a*sx+b*sy,ty=dy-b*sx-a*sy,det=a*a+b*b;
+        if(!double.IsFinite(det)||det<0.000001)throw new StoreError(400,"Yüz hizalanamadı.");
+        var aligned=new Image<Rgb24>(112,112);
+        for(int y=0;y<112;y++)for(int x=0;x<112;x++)
+        {
+            double px=(a*(x-tx)+b*(y-ty))/det,py=(-b*(x-tx)+a*(y-ty))/det;
+            int ix=(int)Math.Floor(px),iy=(int)Math.Floor(py);if(ix<0||iy<0||ix+1>=source.Width||iy+1>=source.Height)continue;
+            double fx=px-ix,fy=py-iy;var p=source[ix,iy];var q=source[ix+1,iy];var r=source[ix,iy+1];var s=source[ix+1,iy+1];
+            byte Mix(byte c,byte d,byte e,byte f)=>(byte)Math.Clamp(Math.Round(c*(1-fx)*(1-fy)+d*fx*(1-fy)+e*(1-fx)*fy+f*fx*fy),0,255);
+            aligned[x,y]=new(Mix(p.R,q.R,r.R,s.R),Mix(p.G,q.G,r.G,s.G),Mix(p.B,q.B,r.B,s.B));
+        }
+        return aligned;
+    }    public void Dispose() { foreach(var session in sessions.Values) session.Dispose(); }
+}
+
+
+
+

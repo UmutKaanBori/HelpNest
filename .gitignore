@@ -1,8 +1,12 @@
+.packages/
+.test-runs/
+**/bin/
+**/obj/
 .venv/
-__pycache__/
-.idea/
-manav_v3.db
+**/__pycache__/
 uploads/
+*.db-wal
+*.db-shm
 *.db
-Commerce/bin/
-Commerce/obj/
+test.jpg
+.yolo_cfg/

@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HelpNest Platformu — Akıllı Müşteri Destek &amp; Politika Modeli Merkezi</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="toast-box" class="toast-box" aria-live="polite"></div>
+
+  <!-- ================= HELPNEST AUTH SCREEN (NO PASSKEY — PASSWORD + FACE RECOGNITION MODEL) ================= -->
+  <section id="hn-auth-screen" class="hn-auth-screen">
+    <div class="hn-auth-card">
+      <div class="hn-brand-header">
+        <div class="hn-logo">🪺</div>
+        <div>
+          <h1>HelpNest Platformu</h1>
+          <p>Mağaza Destek Widget'ı, Şirket Politikası Modeli &amp; Müşteri Temsilcisi Merkezi</p>
+        </div>
+      </div>
+
+      <div class="hn-auth-tabs" role="tablist">
+        <button class="hn-auth-tab active" data-tab="login" type="button">Şifre ile Giriş</button>
+        <button class="hn-auth-tab" data-tab="face" type="button">📷 Yüz Tanıma ile Giriş</button>
+        <button class="hn-auth-tab" data-tab="register" type="button">Mağaza Kaydı</button>
+      </div>
+
+      <!-- 1. Password Login -->
+      <form id="hn-form-login" class="hn-form">
+        <div class="field">
+          <label for="hn-login-user">Kullanıcı Adı veya E-posta</label>
+          <input id="hn-login-user" type="text" placeholder="ornek@magaza.com" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="hn-login-pass">Şifre</label>
+          <input id="hn-login-pass" type="password" placeholder="••••••" autocomplete="current-password" required />
+        </div>
+        <button class="btn btn-indigo btn-full" type="submit">HelpNest'e Giriş Yap</button>
+      </form>
+
+      <!-- 2. Trained Face Recognition Model Login (Alternative to Password, NO Passkey!) -->
+      <div id="hn-form-face" class="hn-form hidden">
+        <div class="info-banner">
+          <strong>Eğitilmiş Yerel Yüz Tanıma Modeli</strong>
+          <p>Passkey kullanılmaz. HelpNest üzerinde kendi yüz verinizle eğittiğiniz yerel yapay zeka modeli kameradaki yüzünüzü tanıyarak oturum açar.</p>
+        </div>
+        <div class="field">
+          <label for="hn-face-user">Kullanıcı Adı</label>
+          <input id="hn-face-user" type="text" placeholder="Doğrulanacak hesabın kullanıcı adı" required />
+        </div>
+        <div class="camera-stage" id="login-camera-stage">
+          <video id="login-video" autoplay playsinline muted class="hidden"></video>
+          <div id="login-cam-placeholder" class="cam-placeholder">
+            <span>📷</span>
+            <p>Yüz tanıma ile giriş için kamerayı başlatın veya fotoğraf seçin</p>
+          </div>
+          <div class="face-guide-oval hidden" id="login-face-guide"></div>
+        </div>
+        <div class="cam-actions">
+          <button id="btn-login-start-cam" class="btn btn-outline" type="button">Kamerayı Aç</button>
+          <button id="btn-login-scan-face" class="btn btn-indigo" type="button" disabled>Yüzümü Tara &amp; Giriş Yap</button>
+        </div>
+        <div class="file-fallback-row">
+          <label class="file-link-label" for="login-face-file">
+            📁 En az 4 farklı yüz fotoğrafıyla doğrula
+          </label>
+          <input id="login-face-file" type="file" accept="image/jpeg,image/png,image/jpg" multiple hidden />
+        </div>
+        <div id="face-login-status" class="status-note hidden"></div>
+      </div>
+
+      <!-- 3. Store Owner Registration -->
+      <form id="hn-form-register" class="hn-form hidden">
+        <div class="field">
+          <label for="hn-reg-name">Ad Soyad</label>
+          <input id="hn-reg-name" type="text" placeholder="Ahmet Yılmaz" required />
+        </div>
+        <div class="field">
+          <label for="hn-reg-store">Mağaza / Şirket Adı</label>
+          <input id="hn-reg-store" type="text" placeholder="Taze Manav" required />
+        </div>
+        <div class="field">
+          <label for="hn-reg-user">Kullanıcı Adı veya E-posta</label>
+          <input id="hn-reg-user" type="text" placeholder="ahmet@tazemanav.com" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="hn-reg-pass">Şifre (en az 6 karakter)</label>
+          <input id="hn-reg-pass" type="password" minlength="6" placeholder="En az 6 karakter" autocomplete="new-password" required />
+        </div>
+        <button class="btn btn-indigo btn-full" type="submit">HelpNest Hesabı Oluştur &amp; Özel Widget Üret</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ================= HELPNEST PLATFORM SHELL ================= -->
+  <div id="hn-app-shell" class="hn-app-shell hidden">
+    <header class="hn-topbar">
+      <div class="hn-topbar-inner">
+        <div class="hn-brand-left">
+          <span class="hn-logo-sm">🪺</span>
+          <div>
+            <strong>HelpNest</strong>
+            <span id="hn-store-badge" class="badge badge-indigo">Mağaza</span>
+          </div>
+        </div>
+
+        <nav class="hn-nav">
+          <button class="hn-nav-btn active" data-view="tickets" type="button">
+            👨‍💼 Müşteri Temsilcisi <span id="hn-queue-badge" class="queue-pill">0</span>
+          </button>
+          <button class="hn-nav-btn" data-view="widget" type="button">🔗 Özel Widget &amp; SSS</button>
+          <button class="hn-nav-btn" data-view="policies" type="button">🧠 Şirket Politikaları &amp; Model Eğitimi</button>
+          <button class="hn-nav-btn" data-view="face" type="button">📷 Yüz Tanıma Modeli Eğitimi</button>
+        </nav>
+
+        <div class="hn-user-right">
+          <div class="hn-user-meta">
+            <strong id="hn-user-name">Kullanıcı</strong>
+            <small id="hn-auth-method">Şifre ile giriş</small>
+          </div>
+          <button id="hn-logout-btn" class="btn btn-outline btn-sm" type="button">Çıkış</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="hn-main">
+      <!-- VIEW 1: CUSTOMER REPRESENTATIVE (LIVE ESCALATIONS) -->
+      <section id="hn-view-tickets" class="hn-view">
+        <div class="view-head">
+          <div>
+            <h2>Müşteri Temsilcisi Destek Merkezi</h2>
+            <p>Şirket politikası modelinin çözemediği veya canlı temsilci isteyen mağaza müşterileri otomatik olarak buraya yönlendirilir.</p>
+          </div>
+          <button id="btn-refresh-dashboard" class="btn btn-outline btn-sm" type="button">🔄 Yenile</button>
+        </div>
+
+        <div id="hn-kpi-grid" class="kpi-grid"></div>
+
+        <div class="two-col-tickets">
+          <div class="card">
+            <div class="card-head-row">
+              <h3>🚨 Temsilci Bekleyen Aktif Talepler</h3>
+              <span class="badge badge-amber" id="active-queue-count-label">0 bekleyen</span>
+            </div>
+            <div id="hn-active-tickets" class="stack-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head-row">
+              <h3>📋 Çözülen &amp; Geçmiş Görüşmeler</h3>
+            </div>
+            <div id="hn-history-tickets" class="stack-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: STORE-SPECIFIC WIDGET & FAQ (EN ÇOK SORULAN SORULAR) -->
+      <section id="hn-view-widget" class="hn-view hidden">
+        <div class="view-head">
+          <div>
+            <h2>Mağazaya Özel Widget Kurulumu &amp; En Çok Sorulan Sorular</h2>
+            <p>Mağazanıza özel üretilen API anahtarı ile widget'ı sitenize bağlayın ve müşterilerin göreceği sık sorulan soruları yönetin.</p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <h3>🔑 Mağazanıza Özel Widget Bağlantı Yöntemi</h3>
+            <p class="muted-p">Bu anahtar yalnızca <strong id="widget-store-name-label">mağazanız</strong> için üretilmiştir. Mağaza arayüzündeki <strong>"Widget API Anahtarı Bağla"</strong> alanına bu anahtarı girdiğinizde sitenize özel SSS ve eğitilmiş politika modeliniz aktifleşir.</p>
+
+            <div class="key-display-box">
+              <div>
+                <small>MAĞAZA ÖZEL WIDGET API ANAHTARI</small>
+                <code id="hn-widget-key">HN-XXXX-XXXX-XXXX</code>
+              </div>
+              <div class="key-btns">
+                <button id="btn-copy-key" class="btn btn-indigo btn-sm" type="button">Anahtarı Kopyala</button>
+                <button id="btn-regen-key" class="btn btn-outline btn-sm" type="button">Yenile</button>
+              </div>
+            </div>
+
+            <div class="field" style="margin-top:16px">
+              <label>Harici Siteler İçin HTML Gömme Kodu (Opsiyonel)</label>
+              <div class="code-box">
+                <code id="hn-embed-script">&lt;script src="http://localhost:5090/widget.js?key=..."&gt;&lt;/script&gt;</code>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>📌 Widget'ta Görünecek En Çok Sorulan Sorular (SSS)</h3>
+            <form id="hn-form-faq" class="stack-form">
+              <div class="field">
+                <label for="faq-q">Sık Sorulan Soru</label>
+                <input id="faq-q" type="text" placeholder="Örn: Hafta sonu teslimat yapıyor musunuz?" required />
+              </div>
+              <div class="field">
+                <label for="faq-a">Kısa ve Net Cevap</label>
+                <textarea id="faq-a" rows="2" placeholder="Cumartesi ve Pazar günleri 09:00 - 20:00 arası teslimatımız vardır." required></textarea>
+              </div>
+              <button class="btn btn-indigo" type="submit">+ Sık Sorulan Sorulara Ekle</button>
+            </form>
+
+            <div id="hn-faq-list" class="stack-list" style="margin-top:16px"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: COMPANY POLICIES & MODEL TRAINING -->
+      <section id="hn-view-policies" class="hn-view hidden">
+  <div class="card">
+    <h3>Mağaza İşlemleri</h3><button id="commerce-bind" type="button" class="btn">Bu mağazayı yerel satış sitesine bağla</button>
+    <button id="commerce-refresh" type="button" class="btn">İşlem politikasını ve iadeleri yükle</button>
+    <form id="commerce-policy-form" class="stack-form">
+      <label>İade süresi (gün)<input id="cp-days" type="number" min="0" max="365" value="14" required></label>
+      <label>Otomatik onay güven eşiği<input id="cp-confidence" type="number" min="0.5" max="1" step="0.01" value="0.8" required></label>
+      <label>Ücretsiz kargo limiti (TL)<input id="cp-free" type="number" min="0" step="0.01" value="500" required></label>
+      <label>Kargo ücreti (TL)<input id="cp-shipping" type="number" min="0" step="0.01" value="49.90" required></label>
+      <label><input id="cp-enabled" type="checkbox" checked> Politika kapsamında otomatik iadeye izin ver</label>
+      <button type="submit" class="btn">İşlem politikasını kaydet</button>
+    </form>
+    <p>PDF ve metin politikaları destek yanıtlarında kullanılır. Otomatik parasal kararlar yukarıdaki açık kuralları uygular.</p>
+    <form id="policy-pdf-form" class="stack-form"><label>Politika PDF belgesi<input id="policy-pdf" type="file" accept="application/pdf" required></label><button type="submit" class="btn">PDF yükle ve indeksle</button></form>
+    <h3>İade İncelemeleri</h3><div id="commerce-return-list" aria-live="polite">İadeleri yüklemek için yukarıdaki düğmeyi kullanın.</div>
+  </div>
+        <div class="view-head">
+          <div>
+            <h2>Şirket Politikaları</h2>
+            <p>İade, iptal, kargo ücreti muafiyeti, kampanyalar ve adres değişikliği politikalarınızı belirleyin; destek yanıtlarını güncel tutun.</p>
+          </div>
+          <div id="model-badge-summary" class="badge badge-emerald">Model Hazır</div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <h3>📜 Şirket Politikalarını Düzenle</h3>
+            <form id="hn-form-policies" class="stack-form">
+              <div id="hn-policies-inputs" class="stack-form"></div>
+              <button id="btn-save-train-policies" class="btn btn-indigo btn-full" type="submit">
+                🧠 Politikaları Kaydet &amp; Modelini Eğit
+              </button>
+            </form>
+          </div>
+
+          <div class="stack-list">
+            <div class="card">
+              <h3>📊 Politika Modeli Eğitim Durumu</h3>
+              <div id="hn-train-metrics" class="metrics-box">
+                Yükleniyor...
+              </div>
+              <button id="btn-retrain-only" class="btn btn-outline btn-sm" style="margin-top:12px" type="button">
+                ⚡ Modeli Tekrar Eğit
+              </button>
+            </div>
+
+            <div class="card">
+              <h3>🧪 Eğitilmiş Politika Modelini Canlı Test Et</h3>
+              <p class="muted-p">Müşterinin widget'ta soracağı soruyu burada deneyerek modelin hangi şirket politikasını seçtiğini veya temsilciye aktardığını görün.</p>
+              <form id="hn-form-test-model" class="stack-form">
+                <div class="field">
+                  <label for="test-question-input">Örnek Müşteri Sorusu</label>
+                  <input id="test-question-input" type="text" placeholder="Örn: Kaç TL üstü kargo bedava? veya Paketim kayboldu" required />
+                </div>
+                <button class="btn btn-indigo" type="submit">Modeli Test Et</button>
+              </form>
+              <div id="hn-test-result" class="status-note hidden" style="margin-top:12px"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: FACE RECOGNITION MODEL TRAINING -->
+      <section id="hn-view-face" class="hn-view hidden">
+        <div class="view-head">
+          <div>
+            <h2>📷 Yüz Tanıma Modeli Eğitimi (Şifreye Alternatif Giriş)</h2>
+            <p>Passkey yerine tamamen yerel çalışan yüz tanıma modelimizi kendi yüz görüntülerinizle eğitin ve giriş ekranında şifresiz oturum açın.</p>
+          </div>
+          <span id="face-status-pill" class="badge badge-slate">Henüz Eğitilmedi</span>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <h3>1. Kameradan Yüz Verisi Topla ve Eğit</h3>
+            <p class="muted-p">Kamerayı açıp başınızı hafifçe sağa, sola ve karşıya çevirerek <strong>16 yüz karesi</strong> yakalayın. Sistem yapılandırılmış yüz algılama ve doğrulama modelleriyle yüz profilinizi oluşturacaktır.</p>
+
+            <div class="camera-stage" id="train-camera-stage">
+              <video id="train-video" autoplay playsinline muted class="hidden"></video>
+              <div id="train-cam-placeholder" class="cam-placeholder">
+                <span>🎥</span>
+                <p>Eğitim verisi toplamak için kamerayı açın</p>
+              </div>
+              <div class="face-guide-oval hidden" id="train-face-guide"></div>
+            </div>
+
+            <div class="progress-wrap hidden" id="train-capture-progress-wrap">
+              <div class="progress-bar" id="train-capture-progress"></div>
+            </div>
+
+            <div class="cam-actions" style="margin-top:12px">
+              <button id="btn-train-start-cam" class="btn btn-outline" type="button">Kamerayı Aç</button>
+              <button id="btn-train-capture" class="btn btn-indigo" type="button" disabled>
+                📸 16 Yüz Karesi Çek &amp; Modeli Eğit
+              </button>
+            </div>
+
+            <div class="divider-line"><span>veya fotoğraf dosyalarıyla eğit</span></div>
+
+            <div class="field">
+              <label for="train-face-files">Bilgisayardan Yüz Fotoğrafları Seç (En az 4 fotoğraf)</label>
+              <input id="train-face-files" type="file" accept="image/jpeg,image/png,image/jpg" multiple />
+            </div>
+            <button id="btn-train-from-files" class="btn btn-outline btn-full" style="margin-top:8px" type="button">
+              📁 Seçili Fotoğraflarla Yüz Modelini Eğit
+            </button>
+          </div>
+
+          <div class="card">
+            <div class="card-head-row">
+              <h3>2. Eğitim Sonucu &amp; Yakalanan Kareler</h3>
+              <button id="btn-reset-face" class="btn btn-danger btn-xs" type="button">Yüz Verimi Sıfırla</button>
+            </div>
+            <div id="face-train-report" class="metrics-box">
+              Henüz yüz tanıma modeli eğitilmedi. Sol taraftan kamerayla örnek toplayarak birkaç saniyede eğitebilirsiniz.
+            </div>
+            <div id="captured-thumbs-grid" class="thumbs-grid" style="margin-top:14px"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <canvas id="capture-canvas" width="480" height="360" class="hidden"></canvas>
+  <script src="/app.js"></script>
+<script src="/commerce-admin.js"></script></body>
+</html>
+

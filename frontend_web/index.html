@@ -3,150 +3,59 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Taze Manav — Akıllı Online Manav & Yönetim</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <title>Taze Manav — Online Mağaza</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <!-- Localhost WebAuthn Notice -->
-  <div id="origin-banner" class="origin-banner hidden">
-    <span>⚠️ Yüz doğrulama (WebAuthn/Passkey) için sayfanın <strong>localhost</strong> üzerinden açılması gerekir.</span>
-    <button id="switch-localhost-btn" class="btn btn-sm btn-light">localhost'a Geç</button>
-  </div>
-
-  <!-- ================= AUTH SCREEN ================= -->
-  <section id="auth-screen" class="auth-shell">
-    <div class="auth-hero">
-      <div class="auth-hero-inner">
-        <div class="brand-pill">
-          <span class="brand-logo">🍅</span>
-          <span>Taze Manav</span>
-          <span class="badge badge-emerald">AI &amp; Passkey</span>
-        </div>
-        <h1>Tarladan kapınıza taze ürünler, saniyeler içinde akıllı iade.</h1>
-        <p class="auth-lead">
-          Siparişlerinizi yönetin, hasarlı ürünleri yapay zeka görsel analiziyle anında iade edin
-          ve cihazınızın yüz doğrulamasıyla şifresiz giriş yapın.
-        </p>
-        <div class="auth-feature-grid">
-          <div class="auth-feature-card">
-            <span class="feature-icon">🛡️</span>
-            <div>
-              <strong>Yüz Doğrulamalı Passkey</strong>
-              <p>Windows Hello &amp; Face ID uyumlu FIDO2/WebAuthn güvenlik.</p>
-            </div>
-          </div>
-          <div class="auth-feature-card">
-            <span class="feature-icon">🤖</span>
-            <div>
-              <strong>YOLOv8 Görsel İade</strong>
-              <p>Fotoğrafı yükleyin, saniyeler içinde cüzdanınıza otomatik iade alın.</p>
-            </div>
-          </div>
-          <div class="auth-feature-card">
-            <span class="feature-icon">⚡</span>
-            <div>
-              <strong>Hızlı Site Sahibi Erişimi</strong>
-              <p>Tek tıkla yönetim paneline geçin; iade, destek ve ürünleri yönetin.</p>
-            </div>
-          </div>
-        </div>
+  <!-- ================= STORE AUTH SCREEN (CLEAN, CENTERED, NO ADS, NO OWNER LOGIN) ================= -->
+  <section id="auth-screen" class="auth-center-shell">
+    <div class="auth-card">
+      <div class="auth-card-header">
+        <div class="store-brand">🍅 Taze Manav</div>
+        <h2>Mağaza Girişi</h2>
+        <p>Alışveriş yapmak için hesabınıza giriş yapın veya kayıt olun.</p>
       </div>
-    </div>
 
-    <div class="auth-panel">
-      <div class="auth-card">
-        <div class="auth-card-header">
-          <div class="mobile-brand">🍅 Taze Manav</div>
-          <h2>Hoş Geldiniz</h2>
-          <p>Hesabınıza giriş yapın veya yeni müşteri hesabı oluşturun.</p>
-        </div>
-
-        <!-- Primary Face / Passkey Login -->
-        <button id="btn-passkey-login" class="btn btn-faceid btn-full" type="button">
-          <span class="face-scan-icon" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 8V6a2 2 0 0 1 2-2h2" />
-              <path d="M4 16v2a2 2 0 0 0 2 2h2" />
-              <path d="M16 4h2a2 2 0 0 1 2 2v2" />
-              <path d="M16 20h2a2 2 0 0 0 2-2v-2" />
-              <path d="M9 10h.01" />
-              <path d="M15 10h.01" />
-              <path d="M9.5 15a3.5 3.5 0 0 0 5 0" />
-            </svg>
-          </span>
-          <span>Yüz Doğrulama / Passkey ile Giriş</span>
-        </button>
-        <div id="passkey-status-box" class="passkey-status hidden"></div>
-
-        <div class="divider"><span>veya hesap bilgileriyle devam et</span></div>
-
-        <div class="auth-tabs" role="tablist">
-          <button class="auth-tab active" data-auth-tab="login" type="button">Müşteri Girişi</button>
-          <button class="auth-tab" data-auth-tab="register" type="button">Kayıt Ol</button>
-          <button class="auth-tab" data-auth-tab="owner" type="button">Site Sahibi</button>
-        </div>
-
-        <!-- Customer Login Form -->
-        <form id="form-login" class="auth-form">
-          <div class="field">
-            <label for="login-email">Kullanıcı Adı veya E-posta</label>
-            <input id="login-email" type="text" placeholder="ornek@manav.com" autocomplete="username" required />
-          </div>
-          <div class="field">
-            <label for="login-pass">Şifre</label>
-            <input id="login-pass" type="password" placeholder="••••••" autocomplete="current-password" required />
-          </div>
-          <button class="btn btn-primary btn-full" type="submit">Giriş Yap</button>
-        </form>
-
-        <!-- Register Form -->
-        <form id="form-register" class="auth-form hidden">
-          <div class="field">
-            <label for="reg-name">Ad Soyad</label>
-            <input id="reg-name" type="text" placeholder="Ayşe Yılmaz" required />
-          </div>
-          <div class="field">
-            <label for="reg-user">Kullanıcı Adı / E-posta</label>
-            <input id="reg-user" type="text" placeholder="ayseyilmaz" autocomplete="username" required />
-          </div>
-          <div class="field">
-            <label for="reg-pass">Şifre (en az 6 karakter)</label>
-            <input id="reg-pass" type="password" minlength="6" placeholder="En az 6 karakter" autocomplete="new-password" required />
-          </div>
-          <button class="btn btn-primary btn-full" type="submit">Hesap Oluştur (1.000 TL Demo Bakiye)</button>
-        </form>
-
-        <!-- Site Owner Simplified Login Form -->
-        <form id="form-owner" class="auth-form hidden">
-          <div class="owner-hint">
-            <strong>Site Sahibi Hızlı Erişim</strong>
-            <p>Giriş yaptıktan sonra doğrudan Yönetim Paneline yönlendirilirsiniz. Passkey tanımladığınızda şifre girmeden tek tıkla yüz doğrulamasıyla girebilirsiniz.</p>
-          </div>
-          <div class="field">
-            <label for="owner-email">Yönetici E-posta</label>
-            <input id="owner-email" type="text" value="admin@manav.com" autocomplete="username" required />
-          </div>
-          <div class="field">
-            <label for="owner-pass">Şifre</label>
-            <input id="owner-pass" type="password" placeholder="Yönetici şifresi" autocomplete="current-password" required />
-          </div>
-          <div class="owner-actions">
-            <button class="btn btn-primary btn-full" type="submit">Yönetim Paneline Giriş</button>
-            <button id="btn-owner-passkey" class="btn btn-outline btn-full" type="button">
-              Yönetici Yüz Doğrulaması (Passkey) ile Gir
-            </button>
-          </div>
-        </form>
+      <div class="auth-tabs" role="tablist">
+        <button class="auth-tab active" data-auth-tab="login" type="button">Giriş Yap</button>
+        <button class="auth-tab" data-auth-tab="register" type="button">Kayıt Ol</button>
       </div>
+
+      <!-- Customer Login Form -->
+      <form id="form-login" class="auth-form">
+        <div class="field">
+          <label for="login-email">Kullanıcı Adı veya E-posta</label>
+          <input id="login-email" type="text" placeholder="kullaniciadi" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="login-pass">Şifre</label>
+          <input id="login-pass" type="password" placeholder="••••••" autocomplete="current-password" required />
+        </div>
+        <button class="btn btn-primary btn-full" type="submit">Giriş Yap</button>
+      </form>
+
+      <!-- Customer Register Form -->
+      <form id="form-register" class="auth-form hidden">
+        <div class="field">
+          <label for="reg-name">Ad Soyad</label>
+          <input id="reg-name" type="text" placeholder="Ayşe Yılmaz" required />
+        </div>
+        <div class="field">
+          <label for="reg-user">Kullanıcı Adı veya E-posta</label>
+          <input id="reg-user" type="text" placeholder="ayseyilmaz" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="reg-pass">Şifre (en az 6 karakter)</label>
+          <input id="reg-pass" type="password" minlength="6" placeholder="En az 6 karakter" autocomplete="new-password" required />
+        </div>
+        <button class="btn btn-primary btn-full" type="submit">Kayıt Ol</button>
+      </form>
     </div>
   </section>
 
-  <!-- ================= APP SHELL ================= -->
+  <!-- ================= STORE APP SHELL (AD-FREE) ================= -->
   <div id="app-shell" class="app-shell hidden">
     <header class="topbar">
       <div class="topbar-inner">
@@ -162,63 +71,62 @@
           <button class="nav-pill active" data-nav="store" type="button">Mağaza</button>
           <button class="nav-pill" data-nav="orders" type="button">Siparişlerim</button>
           <button class="nav-pill" data-nav="returns" type="button">İade Talebi</button>
-          <button class="nav-pill" data-nav="security" type="button">Yüz Doğrulama</button>
-          <button id="nav-admin-btn" class="nav-pill nav-pill-admin hidden" data-nav="admin" type="button">
-            ⚡ Yönetim Paneli
-          </button>
         </nav>
 
         <div class="topbar-right">
-          <div class="wallet-chip" title="Demo Cüzdan Bakiyesi">
-            <span class="wallet-label">Cüzdan</span>
+          <button id="widget-key-open-btn" class="btn btn-outline btn-sm" type="button" title="HelpNest Widget API Anahtarı Bağla">
+            🔗 <span id="widget-connect-btn-text">Widget API Anahtarı Bağla</span>
+          </button>
+
+          <div class="wallet-chip" title="Cüzdan Bakiyesi">
+            <span class="wallet-label">Bakiye</span>
             <strong id="wallet-balance">0,00 TL</strong>
           </div>
+
           <button id="cart-open-btn" class="cart-btn" type="button" aria-label="Sepeti aç">
             <span>🧺</span>
             <span class="hide-sm">Sepet</span>
             <span id="cart-count" class="cart-badge">0</span>
           </button>
+
           <div class="user-menu">
-            <div class="user-badge" id="user-badge">
+            <div class="user-badge">
               <span class="user-avatar" id="user-avatar">U</span>
               <div class="user-meta hide-sm">
-                <strong id="user-name">Kullanıcı</strong>
-                <small id="user-auth-badge">Şifre</small>
+                <strong id="user-name">Müşteri</strong>
               </div>
             </div>
             <button id="logout-btn" class="btn btn-ghost btn-sm" type="button">Çıkış</button>
           </div>
         </div>
       </div>
+
+      <!-- Collapsible Small Widget API Key Connection Bar -->
+      <div id="widget-connect-panel" class="widget-connect-panel hidden">
+        <div class="widget-connect-inner">
+          <div class="widget-connect-info">
+            <strong>🔗 HelpNest Widget Entegrasyonu</strong>
+            <span id="widget-connect-desc">Bağlantıyı HelpNest yönetim panelinden mağaza sahibi yapabilir.</span>
+          </div>
+          <a href="http://localhost:5090" target="_blank" rel="noopener">HelpNest yönetim panelini aç</a><form id="form-widget-connect" class="widget-connect-form hidden">
+            <input id="widget-key-input" type="text" placeholder="Örn: HN-A1B2-C3D4-E5F6" required />
+            <button class="btn btn-primary btn-sm" type="submit">Aktifleştir</button>
+            <button id="widget-disconnect-btn" class="btn btn-danger btn-sm hidden" type="button">Bağlantıyı Kes</button>
+            <button id="widget-panel-close-btn" class="btn btn-ghost btn-sm" type="button">Kapat</button>
+          </form>
+        </div>
+      </div>
     </header>
 
     <main class="main-content">
-      <!-- STORE VIEW -->
+      <!-- STORE VIEW (CLEAN, NO AD BANNERS) -->
       <section id="view-store" class="view">
-        <div class="store-hero">
-          <div class="store-hero-copy">
-            <span class="eyebrow">Günlük Taze Seçki</span>
-            <h2>Doğal meyve ve sebzeler, yapay zeka güvenceli iade ile</h2>
-            <p>Demo cüzdanınızla dilediğiniz ürünü sipariş edin; hasarlı ürünleri fotoğraf yükleyerek anında iade edin.</p>
-          </div>
-          <div class="store-hero-stats">
-            <div class="stat-pill">
-              <strong id="hero-product-count">15</strong>
-              <span>Taze Ürün</span>
-            </div>
-            <div class="stat-pill">
-              <strong>%80+</strong>
-              <span>AI Güven Eşiği</span>
-            </div>
-          </div>
-        </div>
-
         <div class="store-toolbar">
           <div class="category-chips" id="category-chips"></div>
           <div class="search-sort">
             <input id="store-search" type="search" placeholder="Ürün ara (domates, elma...)" />
             <select id="store-sort" aria-label="Sıralama">
-              <option value="default">Önerilen</option>
+              <option value="default">Varsayılan Sıralama</option>
               <option value="price-asc">Fiyat: Artan</option>
               <option value="price-desc">Fiyat: Azalan</option>
               <option value="name">İsme Göre (A-Z)</option>
@@ -234,7 +142,7 @@
         <div class="section-header">
           <div>
             <h2>Siparişlerim</h2>
-            <p>Tüm geçmiş siparişleriniz ve kalem bazlı iade durumları.</p>
+            <p>Geçmiş siparişleriniz ve ürün kalemleri.</p>
           </div>
           <button class="btn btn-outline btn-sm" id="refresh-orders-btn" type="button">Yenile</button>
         </div>
@@ -245,8 +153,8 @@
       <section id="view-returns" class="view hidden">
         <div class="section-header">
           <div>
-            <h2>AI Destekli İade Talebi</h2>
-            <p>Hasarlı ürünün fotoğrafını yükleyin; YOLOv8 modeli ürünü inceleyip anında karar versin.</p>
+            <h2>İade Talebi</h2>
+            <p>Sipariş kaleminizi seçip ürün fotoğrafını yükleyerek iade başvurusu oluşturun.</p>
           </div>
         </div>
 
@@ -259,7 +167,7 @@
             <form id="form-return" class="stack-form">
               <div class="field">
                 <label for="return-item-select">Sipariş Kalemi</label>
-                <select id="return-item-select" required></select>
+                <select id="return-item-select" required></select><label for="return-description">İade açıklaması</label><textarea id="return-description" minlength="5" maxlength="2000" required></textarea>
               </div>
               <div class="field">
                 <label for="return-photo-input">Ürün Fotoğrafı</label>
@@ -267,14 +175,14 @@
                   <input id="return-photo-input" type="file" accept="image/jpeg,image/png,image/jpg" hidden />
                   <div id="return-preview-wrap" class="dropzone-placeholder">
                     <span class="dropzone-icon">📸</span>
-                    <strong>Fotoğraf seçin veya sürükleyin</strong>
+                    <strong>Fotoğraf seçin</strong>
                     <small>JPG / PNG formatında ürün görseli</small>
                   </div>
                   <img id="return-preview-img" class="return-preview hidden" alt="Yüklenen ürün önizleme" />
                 </label>
               </div>
               <button id="return-submit-btn" class="btn btn-primary btn-full" type="submit">
-                Fotoğrafı Analiz Et &amp; İade Gönder
+                İade Talebini Gönder
               </button>
             </form>
             <div id="return-result-card" class="result-box hidden"></div>
@@ -284,161 +192,6 @@
             <h3>Geçmiş İade Taleplerim</h3>
             <div id="my-returns-list" class="stack-list"></div>
           </div>
-        </div>
-      </section>
-
-      <!-- SECURITY / PASSKEY VIEW -->
-      <section id="view-security" class="view hidden">
-        <div class="section-header">
-          <div>
-            <h2>Yüz Doğrulama &amp; Passkey Güvenliği</h2>
-            <p>Cihazınızdaki Windows Hello Yüz Tanıma, Face ID veya biyometrik doğrulamayı hesabınıza bağlayın.</p>
-          </div>
-        </div>
-
-        <div class="two-col-grid">
-          <div class="card">
-            <div class="security-hero">
-              <div class="security-badge-icon">🛡️</div>
-              <div>
-                <h3>Şifresiz Yüz Doğrulamalı Giriş</h3>
-                <p>WebAuthn standardı (<code>userVerification: required</code>) sayesinde yalnızca biyometrik doğrulamanızla giriş yapılabilir.</p>
-              </div>
-            </div>
-            <div class="field" style="margin-top: 1rem;">
-              <label for="passkey-label-input">Cihaz / Anahtar Adı</label>
-              <input id="passkey-label-input" type="text" placeholder="Örn: Windows Hello Yüz Doğrulama" value="Yüz Doğrulama / Passkey" />
-            </div>
-            <button id="btn-enroll-passkey" class="btn btn-faceid btn-full" type="button">
-              + Bu Cihazda Yüz Doğrulama (Passkey) Tanımla
-            </button>
-            <div id="enroll-feedback" class="passkey-status hidden"></div>
-          </div>
-
-          <div class="card">
-            <div class="card-row-between">
-              <h3>Kayıtlı Passkey'lerim</h3>
-              <span id="passkey-count-pill" class="badge badge-slate">0 kayıtlı</span>
-            </div>
-            <div id="passkey-list" class="stack-list" style="margin-top: 1rem;"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ADMIN DASHBOARD VIEW -->
-      <section id="view-admin" class="view hidden">
-        <div class="admin-banner">
-          <div>
-            <span class="eyebrow eyebrow-dark">Site Sahibi Konsolu</span>
-            <h2>Mağaza &amp; İade Yönetim Paneli</h2>
-            <p>Doğrudan erişim aktif. İadeleri onaylayın, müşteri sohbetlerini yanıtlayın, ürün ve politikaları yönetin.</p>
-          </div>
-          <div class="admin-banner-actions">
-            <button id="admin-refresh-btn" class="btn btn-light btn-sm" type="button">Verileri Yenile</button>
-            <button id="admin-quick-passkey-btn" class="btn btn-emerald-outline btn-sm" type="button">
-              🛡️ Yüz Doğrulama Ekle
-            </button>
-          </div>
-        </div>
-
-        <div id="admin-kpis" class="kpi-grid"></div>
-
-        <div class="admin-tabs" role="tablist">
-          <button class="admin-tab active" data-admin-tab="returns" type="button">İade İncelemeleri</button>
-          <button class="admin-tab" data-admin-tab="support" type="button">Canlı Destek &amp; Politikalar</button>
-          <button class="admin-tab" data-admin-tab="catalog" type="button">Ürün Kataloğu</button>
-          <button class="admin-tab" data-admin-tab="orders" type="button">Tüm Siparişler</button>
-        </div>
-
-        <!-- Admin Tab: Returns -->
-        <div id="admin-panel-returns" class="admin-panel">
-          <div class="filter-bar">
-            <div class="category-chips" id="admin-return-filters">
-              <button class="chip active" data-rfilter="ALL" type="button">Tümü</button>
-              <button class="chip" data-rfilter="INCELEMEDE" type="button">İncelemede</button>
-              <button class="chip" data-rfilter="ONAYLANDI" type="button">Onaylandı</button>
-              <button class="chip" data-rfilter="REDDEDILDI" type="button">Reddedildi</button>
-            </div>
-          </div>
-          <div id="admin-returns-list" class="admin-returns-grid"></div>
-        </div>
-
-        <!-- Admin Tab: Support & Policies -->
-        <div id="admin-panel-support" class="admin-panel hidden">
-          <div class="two-col-grid">
-            <div class="card">
-              <h3>Temsilci Bekleyen Görüşmeler</h3>
-              <div id="admin-support-queue" class="stack-list"></div>
-            </div>
-            <div class="card">
-              <h3>AI Destek Politikaları</h3>
-              <form id="form-policy" class="stack-form">
-                <div class="field">
-                  <label for="pol-title">Politika Başlığı</label>
-                  <input id="pol-title" type="text" placeholder="Örn: Kargo Hasar Politikası" required />
-                </div>
-                <div class="field">
-                  <label for="pol-terms">Anahtar Kelimeler</label>
-                  <input id="pol-terms" type="text" placeholder="kargo kırık ezik teslimat" required />
-                </div>
-                <div class="field">
-                  <label for="pol-text">Onaylı Yanıt Metni</label>
-                  <textarea id="pol-text" rows="3" placeholder="Teslimatta ezilen ürünlerin fotoğrafını İade Talebi ekranından yükleyebilirsiniz." required></textarea>
-                </div>
-                <button class="btn btn-primary" type="submit">Politikayı Kaydet</button>
-              </form>
-              <div id="admin-policies-list" class="stack-list" style="margin-top: 1rem;"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Admin Tab: Catalog -->
-        <div id="admin-panel-catalog" class="admin-panel hidden">
-          <div class="two-col-grid">
-            <div class="card">
-              <h3>Yeni Ürün Ekle</h3>
-              <form id="form-add-product" class="stack-form">
-                <div class="inline-fields">
-                  <div class="field">
-                    <label for="new-prod-emoji">Emoji</label>
-                    <input id="new-prod-emoji" type="text" value="🥑" maxlength="4" required />
-                  </div>
-                  <div class="field" style="flex: 2;">
-                    <label for="new-prod-name">Ürün Adı</label>
-                    <input id="new-prod-name" type="text" placeholder="Avokado" required />
-                  </div>
-                </div>
-                <div class="inline-fields">
-                  <div class="field">
-                    <label for="new-prod-cat">Kategori</label>
-                    <select id="new-prod-cat">
-                      <option value="Sebze">Sebze</option>
-                      <option value="Meyve">Meyve</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="new-prod-price">Fiyat (TL)</label>
-                    <input id="new-prod-price" type="number" step="0.5" min="1" value="65" required />
-                  </div>
-                </div>
-                <div class="field">
-                  <label for="new-prod-key">AI Sınıf Anahtarı (opsiyonel)</label>
-                  <input id="new-prod-key" type="text" placeholder="tomato, carrot, orange..." />
-                </div>
-                <button class="btn btn-primary" type="submit">Ürünü Mağazaya Ekle</button>
-              </form>
-            </div>
-
-            <div class="card">
-              <h3>Mevcut Ürünler</h3>
-              <div id="admin-catalog-list" class="stack-list"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Admin Tab: All Orders -->
-        <div id="admin-panel-orders" class="admin-panel hidden">
-          <div id="admin-orders-list" class="stack-list"></div>
         </div>
       </section>
     </main>
@@ -464,40 +217,71 @@
       </div>
     </aside>
 
-    <!-- Floating Support Chat Widget -->
-    <button id="support-fab" class="support-fab" type="button" aria-label="Canlı Destek">
-      💬 <span>Destek</span>
-    </button>
-    <div id="support-popover" class="support-popover hidden">
-      <div class="support-popover-head">
-        <div>
-          <strong>Manav Canlı Destek</strong>
-          <small id="support-state-label">AI Asistan Hazır</small>
+    <!-- Store-Specific HelpNest Widget (ONLY SHOWN AFTER CONNECTING STORE'S HELPNEST WIDGET KEY) -->
+    <div id="helpnest-widget-root" class="hidden">
+      <button id="support-fab" class="support-fab" type="button" aria-label="Canlı Destek">
+        💬 <span id="support-fab-label">Destek</span>
+      </button>
+
+      <div id="support-popover" class="support-popover hidden">
+        <div class="support-popover-head">
+          <div>
+            <strong id="widget-store-title">Mağaza Destek</strong>
+            <small id="support-state-label">🧠 Şirket Politikası Modeli Aktif</small>
+          </div>
+          <div class="support-head-actions">
+            <button id="support-new-btn" class="btn btn-xs btn-ghost-light" type="button">Yeni</button>
+            <button id="support-close-btn" class="icon-btn-light" type="button">✕</button>
+          </div>
         </div>
-        <div class="support-head-actions">
-          <button id="support-new-btn" class="btn btn-xs btn-ghost-light" type="button">Yeni</button>
-          <button id="support-close-btn" class="icon-btn-light" type="button">✕</button>
+
+        <!-- Frequently Asked Questions (En Çok Sorulan Sorular) -->
+        <div class="widget-faq-box">
+          <div class="widget-faq-header">
+            <span>📌 En Çok Sorulan Sorular</span>
+            <button id="toggle-faq-list-btn" class="faq-toggle-btn" type="button">Gizle</button>
+          </div>
+          <div id="widget-faq-chips" class="widget-faq-chips"></div>
         </div>
+
+        <div id="support-messages" class="support-messages"></div>
+
+        <div class="support-extra">
+          <button id="support-agent-btn" class="btn btn-xs btn-outline" type="button">👨‍💼 Temsilciye Bağlan</button>
+          <button id="support-resolved-btn" class="btn btn-xs btn-outline" type="button">✓ Sorunum Çözüldü</button>
+          <select id="support-rate-select" aria-label="Memnuniyet puanı" class="hidden">
+            <option value="">Puanla (1-5)</option>
+            <option value="5">5 - Çok İyi</option>
+            <option value="4">4 - İyi</option>
+            <option value="3">3 - Orta</option>
+            <option value="2">2 - Zayıf</option>
+            <option value="1">1 - Kötü</option>
+          </select>
+        </div>
+
+        <details class="widget-tools">
+  <summary>Sipariş, iade ve hesap işlemleri</summary>
+  <form id="widget-tool-form">
+    <label>Yapmak istediğiniz işlem
+      <select id="widget-tool">
+        <option value="account">Hesabım ve bakiyem</option><option value="orders">Siparişlerim</option><option value="returns">İadelerim</option>
+        <option value="create_order">Sepetimden sipariş oluştur</option><option value="create_return">Görselle iade oluştur</option><option value="cancel_return">İadeden vazgeç</option><option value="cancel_order">Sipariş iptal et</option><option value="change_address">Teslimat adresini değiştir</option>
+      </select>
+    </label>
+    <div id="tool-fields"></div><button id="tool-submit" class="btn btn-primary" type="submit">İşlemi uygula</button>
+    <p id="tool-result" role="status" aria-live="polite"></p>
+  </form>
+</details>
+<form id="support-form" class="support-form">
+          <input id="support-input" type="text" placeholder="İade, iptal, kargo, kampanya, adres sorunuz..." maxlength="2000" required />
+          <button id="support-send-btn" class="btn btn-primary btn-sm" type="submit">Gönder</button>
+        </form>
       </div>
-      <div id="support-messages" class="support-messages"></div>
-      <div id="support-extra-bar" class="support-extra hidden">
-        <button id="support-resolved-btn" class="btn btn-xs btn-outline" type="button">Sorunum çözüldü</button>
-        <select id="support-rate-select" aria-label="Memnuniyet puanı" class="hidden">
-          <option value="">Puan ver (1-5)</option>
-          <option value="5">5 - Harika</option>
-          <option value="4">4 - İyi</option>
-          <option value="3">3 - Orta</option>
-          <option value="2">2 - Zayıf</option>
-          <option value="1">1 - Kötü</option>
-        </select>
-      </div>
-      <form id="support-form" class="support-form">
-        <input id="support-input" type="text" placeholder="Sorunuzu yazın (ör. fatura, temsilci)..." maxlength="2000" required />
-        <button class="btn btn-primary btn-sm" type="submit">Gönder</button>
-      </form>
     </div>
   </div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js"></script><script src="/static/commerce.js"></script>
 </body>
 </html>
+
+
