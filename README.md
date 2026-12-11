@@ -54,7 +54,6 @@ Eksik/bozuk ürün modeli otomatik iadeye yol açmaz; uygun görseller incelemey
 
 ```powershell
 $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
-$env:NUGET_PACKAGES=Join-Path $PWD '.packages'
 dotnet build HelpNest/HelpNest.csproj --disable-build-servers
 dotnet run --project tests/IntegrationTests.csproj --disable-build-servers
 ```

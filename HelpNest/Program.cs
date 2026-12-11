@@ -418,18 +418,20 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
 
     void ParseAuthorizedFacesElement(JsonElement authFacesEl)
     {
-        if (authFacesEl.ValueKind != JsonValueKind.Array) return;
+        if (authFacesEl.ValueKind != JsonValueKind.Array || authFacesEl.GetArrayLength() > 10)
+            throw new StoreError(400, "En fazla 10 yetkili yüz kaydı ekleyebilirsiniz.");
         foreach (var item in authFacesEl.EnumerateArray())
         {
+            if (item.ValueKind != JsonValueKind.Object)
+                throw new StoreError(400, "Yetkili yüz kaydı geçersiz.");
             string authName = StrProp(item, "authorizedName").Trim();
             string roleTitle = StrProp(item, "roleTitle").Trim();
-            if (string.IsNullOrWhiteSpace(authName)) continue;
-            if (!item.TryGetProperty("frames", out var frEl) || frEl.ValueKind != JsonValueKind.Array) continue;
+            if (!item.TryGetProperty("frames", out var frEl) || frEl.ValueKind != JsonValueKind.Array)
+                throw new StoreError(400, "Yetkili yüz kaydı için 4–20 farklı kare gereklidir.");
+            if (frEl.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.String))
+                throw new StoreError(400, "Yetkili yüz kareleri görsel verisi içermelidir.");
             var frameList = frEl.EnumerateArray().Select(x => x.GetString() ?? "").ToList();
-            if (frameList.Count >= 4)
-            {
-                pendingFaces.Add((authName, roleTitle, frameList));
-            }
+            pendingFaces.Add((authName, roleTitle, frameList));
         }
     }
 
@@ -504,6 +506,11 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
         PdfKnowledgeService.ExtractPages(pdfBytes);
     }
 
+    // Resolve face embeddings before creating account records. A bad camera frame
+    // must leave the username free for a corrected registration attempt.
+    var preparedFaces = pendingFaces.Select(face =>
+        faceService.PrepareAuthorizedFace(face.Name, face.Role, face.Frames)).ToList();
+
     using var db = OpenDb();
     using (var check = db.CreateCommand())
     {
@@ -546,10 +553,30 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
             storeId = Convert.ToInt64(insStore.ExecuteScalar());
         }
 
-        // Enroll optional multi-authorized faces if provided
-        foreach (var (authName, roleTitle, frameList) in pendingFaces)
+        // Save already validated faces on the same connection as the account.
+        foreach (var face in preparedFaces)
         {
-            faceService.EnrollAuthorizedFace(storeId, userId, authName, roleTitle, frameList);
+            using var faceInsert = db.CreateCommand();
+            faceInsert.CommandText = """
+                INSERT INTO store_authorized_faces(store_id, authorized_name, role_title, embedding, samples, created_at)
+                VALUES($s, $n, $r, $e, $c, $d)
+                """;
+            faceInsert.Parameters.AddWithValue("$s", storeId);
+            faceInsert.Parameters.AddWithValue("$n", face.Name);
+            faceInsert.Parameters.AddWithValue("$r", face.Role);
+            faceInsert.Parameters.AddWithValue("$e", face.Embedding);
+            faceInsert.Parameters.AddWithValue("$c", face.Samples);
+            faceInsert.Parameters.AddWithValue("$d", NowStr());
+            faceInsert.ExecuteNonQuery();
+        }
+        if (preparedFaces.Count > 0)
+        {
+            using var update = db.CreateCommand();
+            update.CommandText = "UPDATE users SET face_trained=1,face_samples=$c,face_trained_at=$d WHERE id=$u";
+            update.Parameters.AddWithValue("$c", preparedFaces.Sum(face => face.Samples));
+            update.Parameters.AddWithValue("$d", NowStr());
+            update.Parameters.AddWithValue("$u", userId);
+            update.ExecuteNonQuery();
         }
 
         // Process uploaded store policy PDF -> extract, chunk, vectorize into store knowledge base (no fake hardcoded defaults!)

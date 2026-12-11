@@ -10,6 +10,7 @@ public sealed record AuthorizedFaceRecord(
     int Samples,
     string CreatedAt
 );
+public sealed record PreparedAuthorizedFace(string Name, string Role, string Embedding, int Samples);
 
 public sealed class FaceService(string root, string database) : IDisposable
 {
@@ -38,24 +39,9 @@ public sealed class FaceService(string root, string database) : IDisposable
 
     public object EnrollAuthorizedFace(long storeId, long ownerUserId, string authorizedName, string roleTitle, IEnumerable<string> rawFrames)
     {
-        var cleanName = authorizedName.Trim();
-        if (cleanName.Length < 2)
-            throw new StoreError(400, "Yetkili kişi adı en az 2 karakter olmalıdır.");
-
-        var framesList = ValidateFrames(rawFrames);
-        var faces = framesList.Select(vision.Face).ToArray();
-        var center = new float[faces[0].Length];
-
-        foreach (var f in faces)
-        {
-            if (f.Length != center.Length || Cosine(f, faces[0]) < MatchThreshold)
-                throw new StoreError(400, "Kareler aynı yüzle eşleşmiyor.");
-            for (int i = 0; i < f.Length; i++)
-                center[i] += f[i] / faces.Length;
-        }
-
+        var prepared = PrepareAuthorizedFace(authorizedName, roleTitle, rawFrames);
+        var cleanName = prepared.Name;
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-        var serialized = JsonSerializer.Serialize(center);
 
         using var db = Open();
         db.Begin();
@@ -64,7 +50,7 @@ public sealed class FaceService(string root, string database) : IDisposable
             INSERT INTO store_authorized_faces (store_id, authorized_name, role_title, embedding, samples, created_at)
             VALUES ($p0, $p1, $p2, $p3, $p4, $p5)
             """,
-            storeId, cleanName, roleTitle.Trim(), serialized, faces.Length, now
+            storeId, cleanName, prepared.Role, prepared.Embedding, prepared.Samples, now
         );
         db.Execute(
             """
@@ -81,10 +67,31 @@ public sealed class FaceService(string root, string database) : IDisposable
         return new
         {
             authorizedName = cleanName,
-            roleTitle = roleTitle.Trim(),
-            valid_faces = faces.Length,
+            roleTitle = prepared.Role,
+            valid_faces = prepared.Samples,
             detail = $"{cleanName} için yüz kaydı eklendi."
         };
+    }
+
+    public PreparedAuthorizedFace PrepareAuthorizedFace(string authorizedName, string roleTitle, IEnumerable<string> rawFrames)
+    {
+        var cleanName = authorizedName.Trim();
+        if (cleanName.Length < 2)
+            throw new StoreError(400, "Yetkili kişi adı en az 2 karakter olmalıdır.");
+
+        var framesList = ValidateFrames(rawFrames);
+        var faces = framesList.Select(vision.Face).ToArray();
+        var center = new float[faces[0].Length];
+
+        foreach (var f in faces)
+        {
+            if (f.Length != center.Length || Cosine(f, faces[0]) < MatchThreshold)
+                throw new StoreError(400, "Kareler aynı yüzle eşleşmiyor.");
+            for (int i = 0; i < f.Length; i++)
+                center[i] += f[i] / faces.Length;
+        }
+
+        return new(cleanName, roleTitle.Trim(), JsonSerializer.Serialize(center), faces.Length);
     }
 
     public object Enroll(long uid, JsonElement body)

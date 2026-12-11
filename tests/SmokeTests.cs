@@ -15,6 +15,11 @@ static class SmokeTests
         using var registration=await http.PostAsJsonAsync("/api/auth/register",new{fullName="Smoke Owner",storeName="Smoke Store",username=name,password="test-password-123"});
         var registered=await registration.Content.ReadFromJsonAsync<JsonElement>();
         Check(registration.IsSuccessStatusCode,"real owner registration");
+        string retryName="retry-"+Guid.NewGuid().ToString("N");
+        using var invalidFace=await http.PostAsJsonAsync("/api/auth/register",new {fullName="Retry Owner",storeName="Retry Store",username=retryName,password="test-password-123",authorizedFaces=new[]{new {authorizedName="Test Person",roleTitle="Owner",frames=new[]{"bad1","bad2","bad3","bad4"}}}});
+        Check((int)invalidFace.StatusCode==400,"invalid face frames reject registration");
+        using var retry=await http.PostAsJsonAsync("/api/auth/register",new {fullName="Retry Owner",storeName="Retry Store",username=retryName,password="test-password-123"});
+        Check(retry.IsSuccessStatusCode,"failed face enrollment leaves username available for retry");
         http.DefaultRequestHeaders.Authorization=new("Bearer",registered.GetProperty("token").GetString());
         using var binding=await http.PostAsJsonAsync("/api/store/bind-commerce",new{});Check(binding.IsSuccessStatusCode,"owner binds commerce store");
         using var dashboard=await http.GetAsync("/api/dashboard");Check(dashboard.IsSuccessStatusCode,"real owner dashboard loads");
