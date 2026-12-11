@@ -82,6 +82,18 @@
         </div>
 
         <div class="card" style="margin-top:12px;padding:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+            <strong>📄 Mağaza Politikaları PDF Belgesi (Zorunlu)</strong>
+            <a href="/api/policies/sample-pdf" download="ornek_magaza_politikalari.pdf" class="btn btn-outline btn-xs" style="text-decoration:none">📥 Örnek Politika PDF İndir</a>
+          </div>
+          <p class="muted-p" style="margin:0 0 8px;font-size:0.83rem">
+            Mağazanıza ait iade, kargo, iptal, ücretsiz kargo limiti ve genel işleyiş kurallarını içeren PDF dosyasını yükleyin. Belge kayıt anında C# (PdfPig) ile ayrıştırılıp parçalanarak (chunking) mağazanıza özel vektör bilgi tabanına aktarılır.
+          </p>
+          <input id="hn-reg-policy-pdf" type="file" accept="application/pdf,.pdf" required />
+          <div id="hn-reg-pdf-info" class="status-note hidden" style="margin-top:8px;font-size:0.82rem"></div>
+        </div>
+
+        <div class="card" style="margin-top:12px;padding:12px">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
             <input id="hn-reg-enable-face" type="checkbox" />
             <span><strong>İsteğe Bağlı:</strong> Çoklu Yetkili Yüz Tanıma Kaydı Ekle</span>
@@ -158,7 +170,7 @@
         <div class="view-head">
           <div>
             <h2>Müşteri Temsilcisi Destek Merkezi</h2>
-            <p>Şirket politikası modelinin çözemediği veya canlı temsilci isteyen mağaza müşterileri otomatik olarak buraya yönlendirilir.</p>
+            <p>Mağaza PDF bilgi tabanının, C# işlem araçlarının veya görsel iade güven eşiğinin otomatik çözemediği görüşmeler tüm bağlamıyla buraya aktarılır.</p>
           </div>
           <button id="btn-refresh-dashboard" class="btn btn-outline btn-sm" type="button">🔄 Yenile</button>
         </div>
@@ -251,10 +263,12 @@
           </form>
           <p>PDF ve metin politikaları destek yanıtlarında kullanılır. Otomatik parasal kararlar yukarıdaki açık kuralları uygular.</p>
           <form id="policy-pdf-form" class="stack-form">
-            <label>Politika PDF belgesi<input id="policy-pdf" type="file" accept="application/pdf" required></label>
+            <label>Politika PDF belgesi<input id="policy-pdf" type="file" accept="application/pdf,.pdf" required></label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:0.85rem"><input id="policy-pdf-replace" type="checkbox"> Mevcut PDF bilgi tabanının üzerine yaz (işaretlenmezse ek belge olarak indekslenir)</label>
             <button type="submit" class="btn">PDF yükle ve indeksle</button>
           </form>
-          <h3>İade İncelemeleri</h3>
+          <div id="hn-pdf-kb-summary" class="metrics-box" style="margin-top:12px">PDF bilgi tabanı yükleniyor...</div>
+          <h3 style="margin-top:14px">İade İncelemeleri</h3>
           <div id="commerce-return-list" aria-live="polite">İadeleri yüklemek için yukarıdaki düğmeyi kullanın.</div>
         </div>
 

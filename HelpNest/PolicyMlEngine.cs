@@ -442,42 +442,47 @@ public static class PolicyMlEngine
         string norm = NormalizeTurkish(userMessage);
         string ascii = FoldTurkishAscii(norm);
 
-        // 1. Explicit request for human agent
-        string[] agentTriggers =
-        {
-            "temsilci", "musteri hizmetleri", "canli destek", "yetkili",
-            "insanla", "gercek kisi", "operatör", "operator", "temsilciye bagla"
-        };
-        if (agentTriggers.Any(t => ascii.Contains(t)))
-        {
-            return new PolicyPrediction(
-                Escalate: true,
-                Reason: "Müşteri doğrudan müşteri temsilcisi talep etti.",
-                CategoryTitle: "Müşteri Temsilcisi",
-                Answer: "",
-                Confidence: 1.0
-            );
-        }
-
-        // 2. Polite greeting handling without wasting escalation
+        // 1. Polite greeting handling without wasting escalation (strictly using loaded store topics)
         var words = ascii.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string[] greetings = { "merhaba", "selam", "selamlar", "iyi gunler", "gunaydin", "iyi aksamlar", "hey" };
         if (words.Length <= 3 && greetings.Any(g => ascii == g || words.Contains(g)))
         {
+            var loadedTopics = model?.Classes
+                .Where(c => !c.IsEscalate && !c.ClassId.StartsWith("faq:"))
+                .Select(c => c.Title)
+                .Distinct()
+                .Take(5)
+                .ToList() ?? new List<string>();
+            string topicSummary = loadedTopics.Count > 0
+                ? $"Size {string.Join(", ", loadedTopics)} konularında mağaza politikalarımıza göre yardımcı olabilirim."
+                : "Sorunuzu yazabilir veya sık sorulan soruları seçebilirsiniz.";
             return new PolicyPrediction(
                 Escalate: false,
                 Reason: "Selamlama",
                 CategoryTitle: "Karşılama Asistanı",
-                Answer: $"Merhaba! {model?.StoreName ?? "Mağazamız"} şirket politikalarına göre eğitilmiş yapay zeka destek modeliyim. Size İade, İptal, Kargo Ücreti Muafiyeti, Kampanyalar ve Adres Değişikliği konularında yardımcı olabilirim. Üstteki sık sorulan sorulara tıklayabilir veya sorunuzu yazabilirsiniz.",
+                Answer: $"Merhaba! {model?.StoreName ?? "Mağazamız"} şirket politikalarına göre eğitilmiş yapay zeka destek modeliyim. {topicSummary}",
                 Confidence: 0.99
             );
         }
 
-        if (model == null || model.Classes.Count == 0)
+        // 2. Bare manual agent demand without describing an issue: explain automatic handoff rule
+        string[] manualAgentWords = { "temsilci", "musteri hizmetleri", "canli destek", "insanla", "gercek kisi", "operator" };
+        if (words.Length <= 5 && manualAgentWords.Any(t => ascii.Contains(t)))
+        {
+            return new PolicyPrediction(
+                Escalate: false,
+                Reason: "Otomatik aktarım bilgilendirmesi",
+                CategoryTitle: "Destek Yönlendirme Kuralı",
+                Answer: "Canlı müşteri temsilcisine manuel bağlanma seçeneği bulunmamaktadır. Lütfen sorunuzu veya yaşadığınız sorunu yazın; mağaza politikalarımız ve işlem araçlarımızla çözülemeyen durumlarda konuşmanız tüm bağlamıyla otomatik olarak canlı müşteri temsilcimize aktarılır.",
+                Confidence: 0.95
+            );
+        }
+
+        if (model == null || model.Classes.Count == 0 || model.Classes.All(c => c.IsEscalate))
         {
             return new PolicyPrediction(
                 Escalate: true,
-                Reason: "Mağaza için eğitilmiş politika modeli bulunamadı.",
+                Reason: "Mağaza için henüz yüklenmiş bir politika bilgi tabanı bulunamadı.",
                 CategoryTitle: "Temsilci Aktarımı",
                 Answer: "",
                 Confidence: 0.0

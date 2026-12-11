@@ -421,7 +421,7 @@ function applyWidgetConnectionState(res) {
     btnText.textContent = `Widget Bağlı (${cfg.storeName})`;
     $("#widget-key-input").value = cfg.widgetKey || "";
     $("#widget-connect-desc").textContent =
-      `${cfg.storeName} mağazasına özel HelpNest widget'ı aktif (Politika Modeli Doğruluğu: %${cfg.modelAccuracy || 100}).`;
+      `${cfg.storeName} mağazasına özel HelpNest widget'ı aktif (${cfg.pdfChunkCount ?? 0} PDF politika bilgi parçası yüklü).`;
     disconnectBtn.classList.remove("hidden");
     widgetRoot.classList.remove("hidden");
 
@@ -538,7 +538,6 @@ async function syncHelpNestWidget(extra = {}) {
   const closed = data.state === "COZULDU" || data.state === "KAPATILDI";
   $("#support-input").disabled = closed;
   $("#support-send-btn").disabled = closed;
-  $("#support-agent-btn").classList.toggle("hidden", data.state !== "AI");
   $("#support-resolved-btn").classList.toggle("hidden", data.state !== "AI");
   $("#support-rate-select").classList.toggle("hidden", data.state === "AI");
   if (data.rating) $("#support-rate-select").value = String(data.rating);
@@ -786,7 +785,6 @@ function bindEvents() {
     await syncHelpNestWidget({ message: val });
   };
 
-  $("#support-agent-btn").onclick = () => syncHelpNestWidget({ requestAgent: true });
   $("#support-resolved-btn").onclick = () => syncHelpNestWidget({ resolved: true });
   $("#support-rate-select").onchange = (e) => {
     if (e.target.value) syncHelpNestWidget({ rating: Number(e.target.value) });

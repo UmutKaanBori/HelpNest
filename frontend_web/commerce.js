@@ -65,7 +65,7 @@ async function runWidgetTool(e) {
       if(action==='create_order'){state.cart={};saveCart();toolState.quote=null;document.getElementById("tool-fields").innerHTML="";}
     }
     await refreshWallet(); await syncHelpNestWidget();
-  } catch(err) {toolResult(err.message);} finally {button.disabled=false;}
+  } catch(err) {toolResult(err.message); await syncHelpNestWidget().catch(()=>{});} finally {button.disabled=false;}
 }
 $('#widget-tool').onchange=()=>showTool().catch(err=>toolResult(err.message));
 $('#widget-tool-form').onsubmit=runWidgetTool;

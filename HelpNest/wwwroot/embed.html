@@ -29,7 +29,6 @@
   <div id="faqs" class="faqs"></div>
   <div id="msgs"></div>
   <div class="bar">
-    <button id="agent-btn" type="button">👨‍💼 Müşteri Temsilcisi</button>
     <button id="res-btn" type="button">✓ Sorunum Çözüldü</button>
   </div>
   <form id="f"><input id="q" placeholder="Sorunuzu yazın..." required /><button class="send">Gönder</button></form>
@@ -75,7 +74,6 @@
       setInterval(() => sync().catch(() => {}), 3500);
     })();
     document.getElementById("f").onsubmit = async e => { e.preventDefault(); const v = q.value.trim(); if (!v) return; q.value = ""; await sync({ message: v }); };
-    document.getElementById("agent-btn").onclick = () => sync({ requestAgent: true });
     document.getElementById("res-btn").onclick = () => sync({ resolved: true });
     document.getElementById("new-btn").onclick = () => { sessionStorage.removeItem("hn_embed_" + key); ticketId = ""; sync(); };
   </script>

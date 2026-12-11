@@ -164,6 +164,7 @@ void InitDatabase()
             customer_name TEXT NOT NULL DEFAULT 'Mağaza Müşterisi',
             state TEXT NOT NULL DEFAULT 'AI',
             escalation_reason TEXT NOT NULL DEFAULT '',
+            context_summary TEXT NOT NULL DEFAULT '',
             rating INTEGER,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
@@ -179,6 +180,73 @@ void InitDatabase()
         );
         """;
     cmd.ExecuteNonQuery();
+
+    // Schema migrations for existing databases
+    using (var checkCol = db.CreateCommand())
+    {
+        checkCol.CommandText = "PRAGMA table_info(tickets)";
+        bool hasContextSummary = false;
+        using (var r = checkCol.ExecuteReader())
+        {
+            while (r.Read())
+            {
+                if (string.Equals(r.GetString(1), "context_summary", StringComparison.OrdinalIgnoreCase))
+                    hasContextSummary = true;
+            }
+        }
+        if (!hasContextSummary)
+        {
+            using var alter = db.CreateCommand();
+            alter.CommandText = "ALTER TABLE tickets ADD COLUMN context_summary TEXT NOT NULL DEFAULT ''";
+            alter.ExecuteNonQuery();
+        }
+    }
+
+    PdfKnowledgeService.EnsureSchema(db);
+}
+
+string ManavDbPath() => Environment.GetEnvironmentVariable("MANAV_DB") ?? Path.Combine(projectRoot, "manav_v2.db");
+
+void ApplyExtractedRulesToCommercePolicy(long storeId, ExtractedCommerceRules rules)
+{
+    if (rules.ReturnDays == null && rules.FreeShippingKurus == null && rules.ShippingKurus == null
+        && rules.ConfidenceThreshold == null && rules.ReturnsEnabled == null)
+        return;
+
+    using var commerceDb = new StoreDb(ManavDbPath(), dbPath);
+    commerceDb.Initialize();
+    var current = CommerceTools.Policy(commerceDb, storeId);
+    int returnDays = rules.ReturnDays ?? current.ReturnDays;
+    double threshold = rules.ConfidenceThreshold ?? current.Threshold;
+    long freeShipping = rules.FreeShippingKurus ?? current.FreeShipping;
+    long shipping = rules.ShippingKurus ?? current.Shipping;
+    bool returnsEnabled = rules.ReturnsEnabled ?? current.ReturnsEnabled;
+
+    commerceDb.Execute(
+        """
+        INSERT INTO commerce_policy VALUES($p0,$p1,$p2,$p3,$p4,$p5)
+        ON CONFLICT(store_id) DO UPDATE SET
+            return_days=excluded.return_days,
+            threshold=excluded.threshold,
+            free_shipping=excluded.free_shipping,
+            shipping=excluded.shipping,
+            returns_enabled=excluded.returns_enabled
+        """,
+        storeId, returnDays, threshold, freeShipping, shipping, returnsEnabled ? 1 : 0
+    );
+}
+
+void TryAutoBindCommerceStoreIfUnbound(string widgetKey)
+{
+    using var commerceDb = new StoreDb(ManavDbPath(), dbPath);
+    commerceDb.Initialize();
+    if (CommerceTools.Store(commerceDb) == 0)
+    {
+        commerceDb.Execute(
+            "INSERT INTO magaza_ayarlari VALUES('widget_api_key',$p0) ON CONFLICT(anahtar) DO UPDATE SET deger=excluded.deger",
+            widgetKey
+        );
+    }
 }
 
 InitDatabase();
@@ -246,69 +314,6 @@ TrainedStoreModel? GetOrLoadStoreModel(SqliteConnection db, long storeId, string
         return disk;
     }
     return TrainAndPersistStoreModel(db, storeId, storeName);
-}
-
-void SeedDefaultStoreContent(SqliteConnection db, long storeId, string storeName)
-{
-    var defaultPolicies = new (string Key, string Title, string Text)[]
-    {
-        ("iade", "İade Politikası",
-         "Teslimattan itibaren 14 gün içinde fatura ibrazı gerekmeden iade talebi oluşturabilirsiniz. Hasarlı, ezik veya çürük ürünlerin fotoğrafını İade Talebi ekranından yüklediğinizde tutar kesintisiz olarak anında cüzdanınıza iade edilir."),
-        ("iptal", "İptal Politikası",
-         "Siparişiniz hazırlanma aşamasındayken ve kargoya/kuryeye teslim edilmeden önce ücretsiz iptal edilebilir. İptal edilen sipariş tutarı anında hesabınıza geri ödenir."),
-        ("kargo_muafiyeti", "Kargo Ücreti Muafiyeti",
-         "Standart teslimat ve kargo ücreti 49,90 TL'dir. 500 TL ve üzeri tüm siparişlerde kargo ücreti muafiyeti uygulanır ve teslimat tamamen ücretsizdir."),
-        ("kampanyalar", "Kampanyalar",
-         "Haftalık seçili taze meyve ve sebze ürünlerinde %15 sepet indirimi uygulanmaktadır. Ayrıca 750 TL ve üzeri alışverişlerde otomatik %10 sadakat indirimi tanımlanır."),
-        ("adres_degisikligi", "Adres Değişikliği",
-         "Siparişiniz kargoya çıkmadan önce teslimat adresinizi ücretsiz güncelleyebilirsiniz. Kargoya teslim edilmiş siparişlerde adres değişikliği için canlı müşteri temsilcimize bağlanabilirsiniz.")
-    };
-
-    string now = NowStr();
-    foreach (var (key, title, text) in defaultPolicies)
-    {
-        using var cmd = db.CreateCommand();
-        cmd.CommandText = """
-            INSERT OR IGNORE INTO store_policies (store_id, policy_key, title, policy_text, updated_at)
-            VALUES ($s, $k, $t, $p, $u)
-            """;
-        cmd.Parameters.AddWithValue("$s", storeId);
-        cmd.Parameters.AddWithValue("$k", key);
-        cmd.Parameters.AddWithValue("$t", title);
-        cmd.Parameters.AddWithValue("$p", text);
-        cmd.Parameters.AddWithValue("$u", now);
-        cmd.ExecuteNonQuery();
-    }
-
-    var defaultFaqs = new (string Q, string A, int Order)[]
-    {
-        ("İade işlemi için fatura gerekli mi?",
-         "Hayır, fatura gerekmez. Siparişlerinizden ilgili ürünü seçip fotoğrafını yükleyerek 14 gün içinde kolayca iade başlatabilirsiniz.", 1),
-        ("Kaç TL üzeri alışverişte kargo ücretsiz?",
-         "500 TL ve üzeri tüm siparişlerinizde kargo ücreti muafiyeti geçerlidir; kargo tamamen ücretsizdir (500 TL altı 49,90 TL).", 2),
-        ("Siparişimi nasıl iptal edebilirim?",
-         "Siparişiniz kargoya teslim edilmeden önce iptal edebilirsiniz; ödediğiniz tutar kesintisiz şekilde anında bakiyenize aktarılır.", 3),
-        ("Güncel kampanyalarınız nelerdir?",
-         "Seçili mevsim ürünlerinde %15 indirim ve 750 TL üzeri sepetlerde ek %10 sadakat indirimi aktif olarak uygulanmaktadır.", 4),
-        ("Teslimat adresimi siparişten sonra değiştirebilir miyim?",
-         "Siparişiniz kargoya verilmeden önce adres değişikliği yapılabilir. Kargodaki siparişler için müşteri temsilcimiz yönlendirme sağlamaktadır.", 5)
-    };
-
-    foreach (var (q, a, ord) in defaultFaqs)
-    {
-        using var cmd = db.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO store_faqs (store_id, question, answer, sort_order)
-            VALUES ($s, $q, $a, $o)
-            """;
-        cmd.Parameters.AddWithValue("$s", storeId);
-        cmd.Parameters.AddWithValue("$q", q);
-        cmd.Parameters.AddWithValue("$a", a);
-        cmd.Parameters.AddWithValue("$o", ord);
-        cmd.ExecuteNonQuery();
-    }
-
-    TrainAndPersistStoreModel(db, storeId, storeName);
 }
 
 object? BuildUserSessionPayload(SqliteConnection db, long userId, string authMethod, string? existingToken = null)
@@ -400,63 +405,20 @@ app.MapGet("/health", () => Results.Ok(new
     offline = true
 }));
 
-// ================= AUTHENTICATION =================
-app.MapPost("/api/auth/register", (JsonElement body) =>
+// ================= AUTHENTICATION (WITH REGISTRATION PDF POLICY KNOWLEDGE BASE & OPTIONAL MULTI-FACE) =================
+app.MapPost("/api/auth/register", async (HttpRequest req) =>
 {
-    string fullName = StrProp(body, "fullName").Trim();
-    string storeName = StrProp(body, "storeName").Trim();
-    string username = StrProp(body, "username").Trim().ToLowerInvariant();
-    string password = StrProp(body, "password");
+    string fullName = "";
+    string storeName = "";
+    string username = "";
+    string password = "";
+    byte[]? pdfBytes = null;
+    string pdfFileName = "magaza_politikasi.pdf";
+    var pendingFaces = new List<(string Name, string Role, List<string> Frames)>();
 
-    if (fullName.Length < 2 || storeName.Length < 2)
-        return Results.BadRequest(new { detail = "Ad soyad ve mağaza adı en az 2 karakter olmalıdır." });
-    if (username.Length < 3)
-        return Results.BadRequest(new { detail = "Kullanıcı adı veya e-posta en az 3 karakter olmalıdır." });
-    if (password.Length < 6)
-        return Results.BadRequest(new { detail = "Şifre en az 6 karakter olmalıdır." });
-
-    using var db = OpenDb();
-    using var check = db.CreateCommand();
-    check.CommandText = "SELECT 1 FROM users WHERE username=$u";
-    check.Parameters.AddWithValue("$u", username);
-    if (check.ExecuteScalar() != null)
-        return Results.BadRequest(new { detail = "Bu kullanıcı adı / e-posta zaten HelpNest'e kayıtlı." });
-
-    long userId;
-    long storeId;
-    string widgetKey = GenerateWidgetKey();
-
-    using (var insUser = db.CreateCommand())
+    void ParseAuthorizedFacesElement(JsonElement authFacesEl)
     {
-        insUser.CommandText = """
-            INSERT INTO users (full_name, username, password_hash, created_at)
-            VALUES ($f, $u, $p, $c);
-            SELECT last_insert_rowid();
-            """;
-        insUser.Parameters.AddWithValue("$f", fullName);
-        insUser.Parameters.AddWithValue("$u", username);
-        insUser.Parameters.AddWithValue("$p", HashPassword(password));
-        insUser.Parameters.AddWithValue("$c", NowStr());
-        userId = Convert.ToInt64(insUser.ExecuteScalar());
-    }
-
-    using (var insStore = db.CreateCommand())
-    {
-        insStore.CommandText = """
-            INSERT INTO stores (owner_id, store_name, widget_key)
-            VALUES ($o, $n, $k);
-            SELECT last_insert_rowid();
-            """;
-        insStore.Parameters.AddWithValue("$o", userId);
-        insStore.Parameters.AddWithValue("$n", storeName);
-        insStore.Parameters.AddWithValue("$k", widgetKey);
-        storeId = Convert.ToInt64(insStore.ExecuteScalar());
-    }
-
-    SeedDefaultStoreContent(db, storeId, storeName);
-
-    if (body.TryGetProperty("authorizedFaces", out var authFacesEl) && authFacesEl.ValueKind == JsonValueKind.Array)
-    {
+        if (authFacesEl.ValueKind != JsonValueKind.Array) return;
         foreach (var item in authFacesEl.EnumerateArray())
         {
             string authName = StrProp(item, "authorizedName").Trim();
@@ -466,14 +428,171 @@ app.MapPost("/api/auth/register", (JsonElement body) =>
             var frameList = frEl.EnumerateArray().Select(x => x.GetString() ?? "").ToList();
             if (frameList.Count >= 4)
             {
-                faceService.EnrollAuthorizedFace(storeId, userId, authName, roleTitle, frameList);
+                pendingFaces.Add((authName, roleTitle, frameList));
             }
         }
     }
 
+    if (req.HasFormContentType)
+    {
+        var form = await req.ReadFormAsync(new Microsoft.AspNetCore.Http.Features.FormOptions
+        {
+            MultipartBodyLengthLimit = 25 * 1024 * 1024,
+            ValueLengthLimit = 20 * 1024 * 1024
+        });
+        fullName = form["fullName"].ToString().Trim();
+        storeName = form["storeName"].ToString().Trim();
+        username = form["username"].ToString().Trim().ToLowerInvariant();
+        password = form["password"].ToString();
+
+        var pdfFile = form.Files.GetFile("policyPdf") ?? form.Files.GetFile("file");
+        if (pdfFile == null || pdfFile.Length == 0)
+            return Results.BadRequest(new { detail = "Mağaza kaydı sırasında mağaza politikalarını içeren PDF dosyasını yükleyin." });
+
+        pdfFileName = Path.GetFileName(pdfFile.FileName);
+        using (var ms = new MemoryStream())
+        {
+            await pdfFile.CopyToAsync(ms);
+            pdfBytes = ms.ToArray();
+        }
+
+        string facesJson = form["authorizedFaces"].ToString();
+        if (!string.IsNullOrWhiteSpace(facesJson))
+        {
+            using var doc = JsonDocument.Parse(facesJson);
+            ParseAuthorizedFacesElement(doc.RootElement);
+        }
+    }
+    else
+    {
+        using var doc = await JsonDocument.ParseAsync(req.Body);
+        var body = doc.RootElement;
+        fullName = StrProp(body, "fullName").Trim();
+        storeName = StrProp(body, "storeName").Trim();
+        username = StrProp(body, "username").Trim().ToLowerInvariant();
+        password = StrProp(body, "password");
+
+        string pdfB64 = StrProp(body, "policyPdfBase64").Trim();
+        if (!string.IsNullOrEmpty(pdfB64))
+        {
+            try
+            {
+                pdfBytes = Convert.FromBase64String(pdfB64.Contains(',') ? pdfB64[(pdfB64.IndexOf(',') + 1)..] : pdfB64);
+                string customName = StrProp(body, "policyPdfName").Trim();
+                if (!string.IsNullOrEmpty(customName)) pdfFileName = Path.GetFileName(customName);
+            }
+            catch
+            {
+                return Results.BadRequest(new { detail = "Geçersiz PDF verisi." });
+            }
+        }
+
+        if (body.TryGetProperty("authorizedFaces", out var authFacesEl))
+            ParseAuthorizedFacesElement(authFacesEl);
+    }
+
+    if (fullName.Length < 2 || storeName.Length < 2)
+        return Results.BadRequest(new { detail = "Ad soyad ve mağaza adı en az 2 karakter olmalıdır." });
+    if (username.Length < 3)
+        return Results.BadRequest(new { detail = "Kullanıcı adı veya e-posta en az 3 karakter olmalıdır." });
+    if (password.Length < 6)
+        return Results.BadRequest(new { detail = "Şifre en az 6 karakter olmalıdır." });
+
+    // Pre-validate PDF before creating user/store records so corrupt/scanned PDFs fail cleanly
+    if (pdfBytes != null)
+    {
+        PdfKnowledgeService.ExtractPages(pdfBytes);
+    }
+
+    using var db = OpenDb();
+    using (var check = db.CreateCommand())
+    {
+        check.CommandText = "SELECT 1 FROM users WHERE username=$u";
+        check.Parameters.AddWithValue("$u", username);
+        if (check.ExecuteScalar() != null)
+            return Results.BadRequest(new { detail = "Bu kullanıcı adı / e-posta zaten HelpNest'e kayıtlı." });
+    }
+
+    long userId = 0;
+    long storeId = 0;
+    string widgetKey = GenerateWidgetKey();
+
+    try
+    {
+        using (var insUser = db.CreateCommand())
+        {
+            insUser.CommandText = """
+                INSERT INTO users (full_name, username, password_hash, created_at)
+                VALUES ($f, $u, $p, $c);
+                SELECT last_insert_rowid();
+                """;
+            insUser.Parameters.AddWithValue("$f", fullName);
+            insUser.Parameters.AddWithValue("$u", username);
+            insUser.Parameters.AddWithValue("$p", HashPassword(password));
+            insUser.Parameters.AddWithValue("$c", NowStr());
+            userId = Convert.ToInt64(insUser.ExecuteScalar());
+        }
+
+        using (var insStore = db.CreateCommand())
+        {
+            insStore.CommandText = """
+                INSERT INTO stores (owner_id, store_name, widget_key)
+                VALUES ($o, $n, $k);
+                SELECT last_insert_rowid();
+                """;
+            insStore.Parameters.AddWithValue("$o", userId);
+            insStore.Parameters.AddWithValue("$n", storeName);
+            insStore.Parameters.AddWithValue("$k", widgetKey);
+            storeId = Convert.ToInt64(insStore.ExecuteScalar());
+        }
+
+        // Enroll optional multi-authorized faces if provided
+        foreach (var (authName, roleTitle, frameList) in pendingFaces)
+        {
+            faceService.EnrollAuthorizedFace(storeId, userId, authName, roleTitle, frameList);
+        }
+
+        // Process uploaded store policy PDF -> extract, chunk, vectorize into store knowledge base (no fake hardcoded defaults!)
+        if (pdfBytes != null)
+        {
+            var indexed = PdfKnowledgeService.IndexPdfForStore(
+                db, storeId, pdfFileName, pdfBytes, NowStr(), replaceExistingStoreKnowledge: true);
+            ApplyExtractedRulesToCommercePolicy(storeId, indexed.ExtractedRules);
+        }
+
+        TrainAndPersistStoreModel(db, storeId, storeName);
+        TryAutoBindCommerceStoreIfUnbound(widgetKey);
+    }
+    catch
+    {
+        // Rollback partially created user/store/knowledge records if face or PDF indexing throws
+        if (storeId > 0)
+        {
+            using var cleanupStore = db.CreateCommand();
+            cleanupStore.CommandText = """
+                DELETE FROM store_policy_chunks WHERE store_id=$s;
+                DELETE FROM store_policy_documents WHERE store_id=$s;
+                DELETE FROM store_policies WHERE store_id=$s;
+                DELETE FROM store_faqs WHERE store_id=$s;
+                DELETE FROM store_authorized_faces WHERE store_id=$s;
+                DELETE FROM stores WHERE id=$s;
+                """;
+            cleanupStore.Parameters.AddWithValue("$s", storeId);
+            cleanupStore.ExecuteNonQuery();
+        }
+        if (userId > 0)
+        {
+            using var cleanupUser = db.CreateCommand();
+            cleanupUser.CommandText = "DELETE FROM users WHERE id=$u";
+            cleanupUser.Parameters.AddWithValue("$u", userId);
+            cleanupUser.ExecuteNonQuery();
+        }
+        throw;
+    }
+
     var payload = BuildUserSessionPayload(db, userId, "password");
     return Results.Ok(payload);
-});
+}).DisableAntiforgery();
 
 app.MapPost("/api/auth/login", (JsonElement body) =>
 {
@@ -598,7 +717,7 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
                 AVG(rating),
                 COUNT(rating)
             FROM tickets
-            WHERE store_id=$s AND EXISTS(SELECT 1 FROM ticket_messages m WHERE m.ticket_id=tickets.id AND m.sender='Müşteri')
+            WHERE store_id=$s AND (state='TEMSILCI' OR EXISTS(SELECT 1 FROM ticket_messages m WHERE m.ticket_id=tickets.id AND m.sender='Müşteri'))
             """;
         scmd.Parameters.AddWithValue("$s", storeId);
         using var r = scmd.ExecuteReader();
@@ -617,15 +736,15 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
     using (var tcmd = db.CreateCommand())
     {
         tcmd.CommandText = """
-            SELECT id, customer_name, state, escalation_reason, rating, created_at, updated_at
+            SELECT id, customer_name, state, escalation_reason, context_summary, rating, created_at, updated_at
             FROM tickets
-            WHERE store_id=$s AND EXISTS(SELECT 1 FROM ticket_messages m WHERE m.ticket_id=tickets.id AND m.sender='Müşteri')
+            WHERE store_id=$s AND (state='TEMSILCI' OR EXISTS(SELECT 1 FROM ticket_messages m WHERE m.ticket_id=tickets.id AND m.sender='Müşteri'))
             ORDER BY CASE WHEN state='TEMSILCI' THEN 0 ELSE 1 END, updated_at DESC
             LIMIT 40
             """;
         tcmd.Parameters.AddWithValue("$s", storeId);
         using var r = tcmd.ExecuteReader();
-        var rawTickets = new List<(string Id, string Customer, string State, string Reason, int? Rating, string Created, string Updated)>();
+        var rawTickets = new List<(string Id, string Customer, string State, string Reason, string ContextSummary, int? Rating, string Created, string Updated)>();
         while (r.Read())
         {
             rawTickets.Add((
@@ -633,9 +752,10 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
                 r.GetString(1),
                 r.GetString(2),
                 r.GetString(3),
-                r.IsDBNull(4) ? null : r.GetInt32(4),
-                r.GetString(5),
-                r.GetString(6)
+                r.IsDBNull(4) ? "" : r.GetString(4),
+                r.IsDBNull(5) ? null : r.GetInt32(5),
+                r.GetString(6),
+                r.GetString(7)
             ));
         }
         r.Close();
@@ -669,6 +789,7 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
                 customerName = t.Customer,
                 state = t.State,
                 escalationReason = t.Reason,
+                contextSummary = t.ContextSummary,
                 rating = t.Rating,
                 createdAt = t.Created,
                 updatedAt = t.Updated,
@@ -693,6 +814,9 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
         }
     }
 
+    var policyDocuments = PdfKnowledgeService.ListStoreDocuments(db, storeId);
+    int pdfChunkCount = PdfKnowledgeService.CountStoreChunks(db, storeId);
+
     return Results.Ok(new
     {
         store = new
@@ -702,9 +826,11 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
             widgetKey = st.Value.WidgetKey,
             modelTrainedAt,
             modelAccuracy,
-            modelSamples
+            modelSamples,
+            pdfChunkCount
         },
         policies,
+        policyDocuments,
         faqs,
         authorizedFaces,
         stats = new
@@ -751,6 +877,14 @@ app.MapPost("/api/policies/save", (JsonElement body, HttpRequest req) =>
     if (st == null) return Results.NotFound();
 
     string now = NowStr();
+    using (var delManual = db.CreateCommand())
+    {
+        delManual.CommandText = "DELETE FROM store_policy_chunks WHERE store_id=$s AND document_id=0";
+        delManual.Parameters.AddWithValue("$s", st.Value.StoreId);
+        delManual.ExecuteNonQuery();
+    }
+
+    int manualIdx = 0;
     foreach (var item in arr.EnumerateArray())
     {
         string key = StrProp(item, "key").Trim();
@@ -759,21 +893,46 @@ app.MapPost("/api/policies/save", (JsonElement body, HttpRequest req) =>
         if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(title) || string.IsNullOrEmpty(text))
             continue;
 
-        using var cmd = db.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO store_policies (store_id, policy_key, title, policy_text, updated_at)
-            VALUES ($s, $k, $t, $p, $u)
-            ON CONFLICT(store_id, policy_key)
-            DO UPDATE SET title=excluded.title, policy_text=excluded.policy_text, updated_at=excluded.updated_at
-            """;
-        cmd.Parameters.AddWithValue("$s", st.Value.StoreId);
-        cmd.Parameters.AddWithValue("$k", key);
-        cmd.Parameters.AddWithValue("$t", title);
-        cmd.Parameters.AddWithValue("$p", text);
-        cmd.Parameters.AddWithValue("$u", now);
-        cmd.ExecuteNonQuery();
+        using (var cmd = db.CreateCommand())
+        {
+            cmd.CommandText = """
+                INSERT INTO store_policies (store_id, policy_key, title, policy_text, updated_at)
+                VALUES ($s, $k, $t, $p, $u)
+                ON CONFLICT(store_id, policy_key)
+                DO UPDATE SET title=excluded.title, policy_text=excluded.policy_text, updated_at=excluded.updated_at
+                """;
+            cmd.Parameters.AddWithValue("$s", st.Value.StoreId);
+            cmd.Parameters.AddWithValue("$k", key);
+            cmd.Parameters.AddWithValue("$t", title);
+            cmd.Parameters.AddWithValue("$p", text);
+            cmd.Parameters.AddWithValue("$u", now);
+            cmd.ExecuteNonQuery();
+        }
+
+        // If store has no PDF chunks for this section, mirror manual policy edits into vector chunks
+        using var chkChunk = db.CreateCommand();
+        chkChunk.CommandText = "SELECT COUNT(*) FROM store_policy_chunks WHERE store_id=$s AND document_id>0 AND section_key=$k";
+        chkChunk.Parameters.AddWithValue("$s", st.Value.StoreId);
+        chkChunk.Parameters.AddWithValue("$k", key);
+        if (Convert.ToInt32(chkChunk.ExecuteScalar()) == 0)
+        {
+            using var insChunk = db.CreateCommand();
+            insChunk.CommandText = """
+                INSERT INTO store_policy_chunks
+                (store_id, document_id, chunk_index, page_number, section_key, section_title, chunk_text, vector_json, created_at)
+                VALUES ($s, 0, $idx, 1, $k, $t, $p, '{}', $cr)
+                """;
+            insChunk.Parameters.AddWithValue("$s", st.Value.StoreId);
+            insChunk.Parameters.AddWithValue("$idx", manualIdx++);
+            insChunk.Parameters.AddWithValue("$k", key);
+            insChunk.Parameters.AddWithValue("$t", title);
+            insChunk.Parameters.AddWithValue("$p", text);
+            insChunk.Parameters.AddWithValue("$cr", now);
+            insChunk.ExecuteNonQuery();
+        }
     }
 
+    PdfKnowledgeService.RebuildStoreChunkVectors(db, st.Value.StoreId);
     var trained = TrainAndPersistStoreModel(db, st.Value.StoreId, st.Value.StoreName);
     return Results.Ok(new
     {
@@ -824,7 +983,7 @@ app.MapPost("/api/model/test", (JsonElement body, HttpRequest req) =>
     if (st == null) return Results.NotFound();
 
     var model = GetOrLoadStoreModel(db, st.Value.StoreId, st.Value.StoreName);
-    var pred = PolicyMlEngine.Predict(model, question);
+    var pred = PdfKnowledgeService.AnswerFromStoreKnowledge(db, st.Value.StoreId, st.Value.StoreName, model, question);
     return Results.Ok(new
     {
         escalate = pred.Escalate,
@@ -972,209 +1131,404 @@ app.MapPost("/api/tickets/{ticketId}/close", (string ticketId, HttpRequest req) 
     return Results.Ok(new { ok = true });
 });
 
-// ================= WIDGET / PUBLIC ENDPOINTS =================
-app.MapGet("/api/widget/config", (string key) =>
+// ================= PUBLIC STORE WIDGET API (KEY-AUTHENTICATED PER STORE, AUTOMATIC HANDOFF ONLY) =================
+app.MapGet("/api/widget/config", (HttpRequest req) =>
 {
+    string key = req.Query["key"].ToString().Trim();
     using var db = OpenDb();
     var st = GetStoreByKey(db, key);
-    if (st == null) return Results.NotFound(new { detail = "Geçersiz Widget API anahtarı." });
+    if (st == null)
+    {
+        return Results.NotFound(new
+        {
+            detail = "Geçersiz Widget API Anahtarı. Önce HelpNest platformuna kayıt olup mağazanıza özel üretilen anahtarı girin."
+        });
+    }
 
     var faqs = LoadStoreFaqs(db, st.Value.StoreId)
         .Select(f => new { id = f.Id, question = f.Question, answer = f.Answer })
         .ToList();
 
+    var policies = LoadStorePolicies(db, st.Value.StoreId)
+        .Select(p => p.Title)
+        .ToList();
+
+    int pdfChunkCount = PdfKnowledgeService.CountStoreChunks(db, st.Value.StoreId);
+
     return Results.Ok(new
     {
         storeId = st.Value.StoreId,
         storeName = st.Value.StoreName,
+        widgetKey = key,
         modelTrainedAt = st.Value.ModelTrainedAt,
         modelAccuracy = st.Value.ModelAccuracy,
+        pdfChunkCount,
+        policyTopics = policies,
         faqs
     });
 });
 
-app.MapPost("/api/widget/chat", (JsonElement body) =>
+app.MapPost("/api/widget/start", (JsonElement body) =>
 {
-    string key = StrProp(body, "widgetKey").Trim();
+    string key = StrProp(body, "key").Trim();
+    if (string.IsNullOrEmpty(key)) key = StrProp(body, "widgetKey").Trim();
     string customerName = StrProp(body, "customerName").Trim();
-    if (string.IsNullOrWhiteSpace(customerName)) customerName = "Mağaza Müşterisi";
-    string message = StrProp(body, "message").Trim();
-    string ticketId = StrProp(body, "ticketId").Trim();
-    bool requestAgent = body.TryGetProperty("requestAgent", out var raEl) && raEl.ValueKind == JsonValueKind.True;
+    if (string.IsNullOrEmpty(customerName)) customerName = "Mağaza Müşterisi";
 
     using var db = OpenDb();
     var st = GetStoreByKey(db, key);
-    if (st == null) return Results.NotFound(new { detail = "Geçersiz Widget API anahtarı." });
+    if (st == null)
+        return Results.NotFound(new { detail = "Geçersiz Widget API Anahtarı." });
 
-    if (string.IsNullOrWhiteSpace(ticketId))
-        ticketId = Guid.NewGuid().ToString("N")[..12];
+    var topics = LoadStorePolicies(db, st.Value.StoreId).Select(p => p.Title).Distinct().Take(5).ToList();
+    string topicLine = topics.Count > 0
+        ? $"Mağazamızın yüklenen politika bilgi tabanına ({string.Join(", ", topics)}) göre sorularınızı yanıtlayabilirim."
+        : "Mağaza politikaları ve işleyiş kuralları hakkında sorunuzu yazabilirsiniz.";
+
+    string ticketId = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24))
+        .Replace("+", "-").Replace("/", "_").TrimEnd('=');
+    string now = NowStr();
+
+    using (var ins = db.CreateCommand())
+    {
+        ins.CommandText = """
+            INSERT INTO tickets (id, store_id, customer_name, state, created_at, updated_at)
+            VALUES ($id, $s, $c, 'AI', $now, $now)
+            """;
+        ins.Parameters.AddWithValue("$id", ticketId);
+        ins.Parameters.AddWithValue("$s", st.Value.StoreId);
+        ins.Parameters.AddWithValue("$c", customerName);
+        ins.Parameters.AddWithValue("$now", now);
+        ins.ExecuteNonQuery();
+    }
+
+    using (var welcome = db.CreateCommand())
+    {
+        welcome.CommandText = """
+            INSERT INTO ticket_messages (ticket_id, sender, message, category, confidence, created_at)
+            VALUES ($tid, 'Politika Modeli', $msg, 'Karşılama', 1.0, $now)
+            """;
+        welcome.Parameters.AddWithValue("$tid", ticketId);
+        welcome.Parameters.AddWithValue("$msg", $"Merhaba! {st.Value.StoreName} destek asistanıyım. {topicLine}");
+        welcome.Parameters.AddWithValue("$now", now);
+        welcome.ExecuteNonQuery();
+    }
+
+    return Results.Ok(new { ticketId, state = "AI" });
+});
+
+app.MapPost("/api/widget/chat", (JsonElement body) =>
+{
+    string key = StrProp(body, "key").Trim();
+    if (string.IsNullOrEmpty(key)) key = StrProp(body, "widgetKey").Trim();
+    string ticketId = StrProp(body, "ticketId").Trim();
+
+    if (!string.IsNullOrEmpty(ticketId))
+    {
+        using var commerceDb = new StoreDb(ManavDbPath(), dbPath);
+        commerceDb.Initialize();
+        if (commerceDb.Number("SELECT count(*) FROM customer_tickets WHERE ticket=$p0", ticketId) > 0)
+            return Results.Json(new { detail = "Bu görüşme için müşteri oturumu gereklidir." }, statusCode: 403);
+    }
+
+    string message = StrProp(body, "message").Trim();
+    string customerName = StrProp(body, "customerName").Trim();
+
+    using var db = OpenDb();
+    var st = GetStoreByKey(db, key);
+    if (st == null)
+        return Results.NotFound(new { detail = "Geçersiz Widget API Anahtarı." });
+
+    if (string.IsNullOrEmpty(ticketId))
+        return Results.BadRequest(new { detail = "Geçerli bir destek oturumu (ticketId) gerekli." });
+
+    string state = "";
+    string escalationReason = "";
+    int? rating = null;
+
+    using (var tcmd = db.CreateCommand())
+    {
+        tcmd.CommandText = "SELECT state, escalation_reason, rating FROM tickets WHERE id=$id AND store_id=$s";
+        tcmd.Parameters.AddWithValue("$id", ticketId);
+        tcmd.Parameters.AddWithValue("$s", st.Value.StoreId);
+        using var r = tcmd.ExecuteReader();
+        if (!r.Read())
+            return Results.NotFound(new { detail = "Destek oturumu bulunamadı." });
+        state = r.GetString(0);
+        escalationReason = r.GetString(1);
+        rating = r.IsDBNull(2) ? null : r.GetInt32(2);
+    }
 
     string now = NowStr();
-    using (var chk = db.CreateCommand())
+    if (!string.IsNullOrEmpty(customerName))
     {
-        chk.CommandText = "SELECT state FROM tickets WHERE id=$id";
-        chk.Parameters.AddWithValue("$id", ticketId);
-        var existing = chk.ExecuteScalar() as string;
-        if (existing == null)
-        {
-            using var insT = db.CreateCommand();
-            insT.CommandText = """
-                INSERT INTO tickets (id, store_id, customer_name, state, created_at, updated_at)
-                VALUES ($id, $s, $c, 'AI', $cr, $up)
-                """;
-            insT.Parameters.AddWithValue("$id", ticketId);
-            insT.Parameters.AddWithValue("$s", st.Value.StoreId);
-            insT.Parameters.AddWithValue("$c", customerName);
-            insT.Parameters.AddWithValue("$cr", now);
-            insT.Parameters.AddWithValue("$up", now);
-            insT.ExecuteNonQuery();
-        }
+        using var upName = db.CreateCommand();
+        upName.CommandText = "UPDATE tickets SET customer_name=$c WHERE id=$id AND store_id=$s";
+        upName.Parameters.AddWithValue("$c", customerName);
+        upName.Parameters.AddWithValue("$id", ticketId);
+        upName.Parameters.AddWithValue("$s", st.Value.StoreId);
+        upName.ExecuteNonQuery();
     }
 
-    if (!string.IsNullOrWhiteSpace(message))
+    void AddMsg(string sender, string text, string category = "", double? conf = null)
     {
-        using var insM = db.CreateCommand();
-        insM.CommandText = """
+        using var m = db.CreateCommand();
+        m.CommandText = """
             INSERT INTO ticket_messages (ticket_id, sender, message, category, confidence, created_at)
-            VALUES ($tid, 'Müşteri', $msg, 'customer', 1.0, $c)
+            VALUES ($tid, $sender, $msg, $cat, $conf, $now)
             """;
-        insM.Parameters.AddWithValue("$tid", ticketId);
-        insM.Parameters.AddWithValue("$msg", message);
-        insM.Parameters.AddWithValue("$c", now);
-        insM.ExecuteNonQuery();
+        m.Parameters.AddWithValue("$tid", ticketId);
+        m.Parameters.AddWithValue("$sender", sender);
+        m.Parameters.AddWithValue("$msg", text);
+        m.Parameters.AddWithValue("$cat", category);
+        m.Parameters.AddWithValue("$conf", (object?)conf ?? DBNull.Value);
+        m.Parameters.AddWithValue("$now", now);
+        m.ExecuteNonQuery();
     }
 
-    if (requestAgent)
+    // 1. Clicked a store FAQ chip directly
+    if (body.TryGetProperty("faqId", out var faqEl) && faqEl.ValueKind == JsonValueKind.Number)
     {
-        string reason = "Müşteri canlı temsilciye bağlanmak istedi.";
-        using (var upT = db.CreateCommand())
+        if (state is "COZULDU" or "KAPATILDI")
+            return Results.Conflict(new { detail = "Bu görüşme kapatılmıştır. Yeni görüşme başlatabilirsiniz." });
+
+        long faqId = faqEl.GetInt64();
+        var faq = LoadStoreFaqs(db, st.Value.StoreId).FirstOrDefault(f => f.Id == faqId);
+        if (faq != null)
         {
-            upT.CommandText = "UPDATE tickets SET state='TEMSILCI', escalation_reason=$r, updated_at=$u WHERE id=$id";
-            upT.Parameters.AddWithValue("$r", reason);
-            upT.Parameters.AddWithValue("$u", now);
-            upT.Parameters.AddWithValue("$id", ticketId);
-            upT.ExecuteNonQuery();
+            AddMsg("Müşteri", faq.Question, "Sık Sorulan Soru");
+            AddMsg("Politika Modeli", faq.Answer, "En Çok Sorulan Sorular", 1.0);
+            using var up = db.CreateCommand();
+            up.CommandText = "UPDATE tickets SET updated_at=$u WHERE id=$id";
+            up.Parameters.AddWithValue("$u", now);
+            up.Parameters.AddWithValue("$id", ticketId);
+            up.ExecuteNonQuery();
         }
-        string reply = "Talebiniz canlı müşteri temsilcisine aktarıldı. En kısa sürede size dönüş yapılacaktır.";
-        using (var insR = db.CreateCommand())
+    }
+    // 2. Free-text chat message (NO manual requestAgent button/option permitted; automatic handoff only!)
+    else if (!string.IsNullOrEmpty(message))
+    {
+        if (state is "COZULDU" or "KAPATILDI")
+            return Results.Conflict(new { detail = "Bu görüşme sonlandırıldı. Yeni görüşme başlatın." });
+
+        string cleanMsg = message[..Math.Min(message.Length, 2000)];
+        AddMsg("Müşteri", cleanMsg);
+
+        if (state == "AI")
         {
-            insR.CommandText = """
-                INSERT INTO ticket_messages (ticket_id, sender, message, category, confidence, created_at)
-                VALUES ($tid, 'Sistem', $msg, 'escalated', 1.0, $c)
-                """;
-            insR.Parameters.AddWithValue("$tid", ticketId);
-            insR.Parameters.AddWithValue("$msg", reply);
-            insR.Parameters.AddWithValue("$c", now);
-            insR.ExecuteNonQuery();
+            var model = GetOrLoadStoreModel(db, st.Value.StoreId, st.Value.StoreName);
+            var pred = PdfKnowledgeService.AnswerFromStoreKnowledge(db, st.Value.StoreId, st.Value.StoreName, model, cleanMsg);
+
+            if (!pred.Escalate)
+            {
+                AddMsg(
+                    "Politika Modeli",
+                    $"{pred.Answer}\n(Kaynak: {pred.CategoryTitle} · Güven: %{Math.Round(pred.Confidence * 100)})",
+                    pred.CategoryTitle,
+                    pred.Confidence
+                );
+                using var up = db.CreateCommand();
+                up.CommandText = "UPDATE tickets SET updated_at=$u WHERE id=$id";
+                up.Parameters.AddWithValue("$u", now);
+                up.Parameters.AddWithValue("$id", ticketId);
+                up.ExecuteNonQuery();
+            }
+            else
+            {
+                state = "TEMSILCI";
+                escalationReason = pred.Reason;
+                int chunkCount = PdfKnowledgeService.CountStoreChunks(db, st.Value.StoreId);
+                string contextSummary =
+                    $"Kanal: Harici Widget ({st.Value.StoreName}) | PDF Bilgi Tabanı: {chunkCount} parça | " +
+                    $"Güven Skoru: %{Math.Round(pred.Confidence * 100)} | Son Müşteri Sorusu: \"{cleanMsg}\" | " +
+                    $"Otomatik Aktarım Nedeni: {pred.Reason}";
+
+                AddMsg(
+                    "Sistem",
+                    $"Sorunuz mağaza bilgi tabanı ve otomatik kurallar kapsamında çözülemedi ({pred.Reason}). Konuşmanız tüm geçmiş bağlamıyla otomatik olarak canlı müşteri temsilcimize aktarıldı.",
+                    "Otomatik Temsilci Aktarımı",
+                    pred.Confidence
+                );
+
+                using var up = db.CreateCommand();
+                up.CommandText = """
+                    UPDATE tickets
+                    SET state='TEMSILCI', escalation_reason=$r, context_summary=$cs, updated_at=$u
+                    WHERE id=$id
+                    """;
+                up.Parameters.AddWithValue("$r", escalationReason);
+                up.Parameters.AddWithValue("$cs", contextSummary);
+                up.Parameters.AddWithValue("$u", now);
+                up.Parameters.AddWithValue("$id", ticketId);
+                up.ExecuteNonQuery();
+            }
         }
-        return Results.Ok(new { ticketId, state = "TEMSILCI", escalate = true, reply });
+        else
+        {
+            using var up = db.CreateCommand();
+            up.CommandText = "UPDATE tickets SET updated_at=$u WHERE id=$id";
+            up.Parameters.AddWithValue("$u", now);
+            up.Parameters.AddWithValue("$id", ticketId);
+            up.ExecuteNonQuery();
+        }
     }
 
-    var model = GetOrLoadStoreModel(db, st.Value.StoreId, st.Value.StoreName);
-    var pred = PolicyMlEngine.Predict(model, message);
-
-    if (pred.Escalate)
+    // 3. Mark resolved by customer
+    if (body.TryGetProperty("resolved", out var resEl) && resEl.ValueKind == JsonValueKind.True && state == "AI")
     {
-        using (var upT = db.CreateCommand())
-        {
-            upT.CommandText = "UPDATE tickets SET state='TEMSILCI', escalation_reason=$r, updated_at=$u WHERE id=$id";
-            upT.Parameters.AddWithValue("$r", pred.Reason ?? "Politika modeli kapsamı dışında.");
-            upT.Parameters.AddWithValue("$u", now);
-            upT.Parameters.AddWithValue("$id", ticketId);
-            upT.ExecuteNonQuery();
-        }
-        string escMsg = "Sorunuzu şirket politikası modelimiz doğrudan yanıtlayamadı; talebiniz canlı müşteri temsilcisine iletildi.";
-        using (var insR = db.CreateCommand())
-        {
-            insR.CommandText = """
-                INSERT INTO ticket_messages (ticket_id, sender, message, category, confidence, created_at)
-                VALUES ($tid, 'Sistem', $msg, 'escalated', $conf, $c)
-                """;
-            insR.Parameters.AddWithValue("$tid", ticketId);
-            insR.Parameters.AddWithValue("$msg", escMsg);
-            insR.Parameters.AddWithValue("$conf", pred.Confidence);
-            insR.Parameters.AddWithValue("$c", now);
-            insR.ExecuteNonQuery();
-        }
-        return Results.Ok(new
-        {
-            ticketId,
-            state = "TEMSILCI",
-            escalate = true,
-            categoryTitle = pred.CategoryTitle,
-            confidence = pred.Confidence,
-            reply = escMsg
-        });
+        state = "COZULDU";
+        AddMsg("Sistem", "Müşteri sorununun mağaza bilgi tabanı asistanı tarafından çözüldüğünü onayladı.", "Çözüldü");
+        using var up = db.CreateCommand();
+        up.CommandText = "UPDATE tickets SET state='COZULDU', updated_at=$u WHERE id=$id";
+        up.Parameters.AddWithValue("$u", now);
+        up.Parameters.AddWithValue("$id", ticketId);
+        up.ExecuteNonQuery();
     }
 
-    using (var insAi = db.CreateCommand())
+    // 4. Rating (1..5)
+    if (body.TryGetProperty("rating", out var rateEl) && rateEl.ValueKind == JsonValueKind.Number)
     {
-        insAi.CommandText = """
-            INSERT INTO ticket_messages (ticket_id, sender, message, category, confidence, created_at)
-            VALUES ($tid, 'Politika Modeli', $msg, $cat, $conf, $c)
+        int rVal = rateEl.GetInt32();
+        if (rVal is >= 1 and <= 5)
+        {
+            rating = rVal;
+            using var up = db.CreateCommand();
+            up.CommandText = "UPDATE tickets SET rating=$r WHERE id=$id";
+            up.Parameters.AddWithValue("$r", rVal);
+            up.Parameters.AddWithValue("$id", ticketId);
+            up.ExecuteNonQuery();
+        }
+    }
+
+    var allMessages = new List<object>();
+    using (var mcmd = db.CreateCommand())
+    {
+        mcmd.CommandText = """
+            SELECT sender, message, category, confidence, created_at
+            FROM ticket_messages
+            WHERE ticket_id=$tid
+            ORDER BY id
             """;
-        insAi.Parameters.AddWithValue("$tid", ticketId);
-        insAi.Parameters.AddWithValue("$msg", pred.Answer);
-        insAi.Parameters.AddWithValue("$cat", pred.CategoryTitle);
-        insAi.Parameters.AddWithValue("$conf", pred.Confidence);
-        insAi.Parameters.AddWithValue("$c", now);
-        insAi.ExecuteNonQuery();
-    }
-
-    using (var upT = db.CreateCommand())
-    {
-        upT.CommandText = "UPDATE tickets SET updated_at=$u WHERE id=$id";
-        upT.Parameters.AddWithValue("$u", now);
-        upT.Parameters.AddWithValue("$id", ticketId);
-        upT.ExecuteNonQuery();
+        mcmd.Parameters.AddWithValue("$tid", ticketId);
+        using var mr = mcmd.ExecuteReader();
+        while (mr.Read())
+        {
+            allMessages.Add(new
+            {
+                sender = mr.GetString(0),
+                message = mr.GetString(1),
+                category = mr.GetString(2),
+                confidence = mr.IsDBNull(3) ? (double?)null : mr.GetDouble(3),
+                createdAt = mr.GetString(4)
+            });
+        }
     }
 
     return Results.Ok(new
     {
         ticketId,
-        state = "AI",
-        escalate = false,
-        categoryTitle = pred.CategoryTitle,
-        confidence = pred.Confidence,
-        reply = pred.Answer
+        state,
+        rating,
+        escalationReason,
+        messages = allMessages
     });
 });
 
-app.MapGet("/api/widget/ticket/{ticketId}", (string ticketId) =>
+// Standalone embeddable script
+app.MapGet("/widget.js", (HttpRequest req) =>
 {
-    using var db = OpenDb();
-    string state = "";
-    using (var tcmd = db.CreateCommand())
-    {
-        tcmd.CommandText = "SELECT state FROM tickets WHERE id=$id";
-        tcmd.Parameters.AddWithValue("$id", ticketId);
-        state = tcmd.ExecuteScalar() as string ?? "";
-    }
-    if (string.IsNullOrEmpty(state)) return Results.NotFound();
-
-    var msgs = new List<object>();
-    using var mcmd = db.CreateCommand();
-    mcmd.CommandText = "SELECT sender, message, created_at FROM ticket_messages WHERE ticket_id=$tid ORDER BY id";
-    mcmd.Parameters.AddWithValue("$tid", ticketId);
-    using var mr = mcmd.ExecuteReader();
-    while (mr.Read())
-    {
-        msgs.Add(new { sender = mr.GetString(0), message = mr.GetString(1), createdAt = mr.GetString(2) });
-    }
-    return Results.Ok(new { ticketId, state, messages = msgs });
+    string key = req.Query["key"].ToString().Trim();
+    string host = $"{req.Scheme}://{req.Host}";
+    string js = $$"""
+    (() => {
+      const KEY = {{JsonSerializer.Serialize(key)}};
+      const HOST = {{JsonSerializer.Serialize(host)}};
+      if (!KEY) { console.warn("HelpNest: Widget API anahtarı eksik."); return; }
+      const btn = document.createElement("button");
+      btn.textContent = "💬 Destek Asistanı";
+      Object.assign(btn.style, {position:"fixed",right:"20px",bottom:"20px",zIndex:9999,padding:"12px 18px",borderRadius:"999px",border:"0",background:"#1e1b4b",color:"#fff",fontWeight:"700",cursor:"pointer",boxShadow:"0 12px 28px rgba(0,0,0,.22)"});
+      const box = document.createElement("iframe");
+      box.src = `${HOST}/embed.html?key=${encodeURIComponent(KEY)}`;
+      Object.assign(box.style, {position:"fixed",right:"20px",bottom:"76px",width:"min(380px,94vw)",height:"540px",border:"1px solid #cbd5e1",borderRadius:"18px",zIndex:9999,display:"none",background:"#fff",boxShadow:"0 20px 45px rgba(0,0,0,.2)"});
+      btn.onclick = () => { box.style.display = box.style.display === "none" ? "block" : "none"; };
+      document.body.append(btn, box);
+    })();
+    """;
+    return Results.Content(js, "application/javascript; charset=utf-8");
 });
 
-app.MapPost("/api/widget/ticket/{ticketId}/resolve", (string ticketId, JsonElement body) =>
+// ================= PDF POLICY KNOWLEDGE BASE ENDPOINTS =================
+app.MapGet("/api/policies/sample-pdf", (string? store) =>
 {
-    int? rating = body.TryGetProperty("rating", out var rEl) && rEl.ValueKind == JsonValueKind.Number ? rEl.GetInt32() : null;
+    string label = string.IsNullOrWhiteSpace(store) ? "Örnek Mağaza" : store.Trim();
+    byte[] bytes = PdfKnowledgeService.BuildSamplePolicyPdf(label);
+    return Results.File(bytes, "application/pdf", "ornek_magaza_politikalari.pdf");
+});
+
+app.MapGet("/api/policies/documents", (HttpRequest req) =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return Results.Unauthorized();
     using var db = OpenDb();
-    using var cmd = db.CreateCommand();
-    cmd.CommandText = "UPDATE tickets SET state='COZULDU', rating=COALESCE($r, rating), updated_at=$u WHERE id=$id";
-    cmd.Parameters.AddWithValue("$r", (object?)rating ?? DBNull.Value);
-    cmd.Parameters.AddWithValue("$u", NowStr());
-    cmd.Parameters.AddWithValue("$id", ticketId);
-    cmd.ExecuteNonQuery();
-    return Results.Ok(new { ok = true });
+    var st = GetStoreByOwner(db, auth.Value.UserId);
+    if (st == null) return Results.NotFound();
+    return Results.Ok(new
+    {
+        chunkCount = PdfKnowledgeService.CountStoreChunks(db, st.Value.StoreId),
+        documents = PdfKnowledgeService.ListStoreDocuments(db, st.Value.StoreId)
+    });
+});
+
+app.MapPost("/api/policies/pdf", async (HttpRequest req) =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return Results.Unauthorized();
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, auth.Value.UserId);
+    if (st == null) return Results.NotFound();
+
+    var form = await req.ReadFormAsync();
+    var file = form.Files.GetFile("file") ?? form.Files.GetFile("policyPdf");
+    if (file == null || file.Length == 0 || file.Length > 10 * 1024 * 1024)
+        throw new StoreError(400, "En fazla 10 MB boyutunda geçerli bir PDF yükleyin.");
+
+    bool replaceExisting = string.Equals(form["replace"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
+
+    using var buffer = new MemoryStream();
+    await file.CopyToAsync(buffer);
+    var indexed = PdfKnowledgeService.IndexPdfForStore(
+        db,
+        st.Value.StoreId,
+        file.FileName,
+        buffer.ToArray(),
+        NowStr(),
+        replaceExistingStoreKnowledge: replaceExisting
+    );
+
+    ApplyExtractedRulesToCommercePolicy(st.Value.StoreId, indexed.ExtractedRules);
+    var trained = TrainAndPersistStoreModel(db, st.Value.StoreId, st.Value.StoreName);
+
+    return Results.Ok(new
+    {
+        ok = true,
+        documentId = indexed.DocumentId,
+        fileName = indexed.FileName,
+        pageCount = indexed.PageCount,
+        chunkCount = indexed.ChunkCount,
+        characters = indexed.TotalCharacters,
+        extractedRules = indexed.ExtractedRules,
+        trainAccuracy = trained.TrainAccuracy,
+        detail = $"PDF ayrıştırıldı ({indexed.PageCount} sayfa, {indexed.ChunkCount} bilgi parçası) ve mağaza vektör bilgi tabanına aktarıldı."
+    });
+}).DisableAntiforgery();
+
+// ================= LOCAL E-COMMERCE STOREFRONT & COMMERCE TOOLS API =================
+StoreApi.Map(app, projectRoot, dbPath, req =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return null;
+    using var db = OpenDb();
+    return GetStoreByOwner(db, auth.Value.UserId)?.StoreId;
 });
 
 app.Run();

@@ -216,6 +216,9 @@ function switchView(viewName) {
   $(`#hn-view-${viewName}`).classList.remove("hidden");
   $$(".hn-nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === viewName));
   if (viewName === "face") loadAuthorizedFaces().catch(() => renderAuthorizedFacesList());
+  if (viewName === "policies" && typeof loadCommerceAdmin === "function") {
+    loadCommerceAdmin().catch(() => {});
+  }
 }
 
 /* ================= Pending Registration Authorized Faces ================= */
@@ -263,6 +266,7 @@ async function loadDashboard(renderPoliciesToo = false) {
   renderKpis(data.stats);
   renderTickets(data.tickets);
   renderWidgetSection(data.store, data.faqs);
+  renderPdfKnowledgeSummary(data.store, data.policyDocuments || []);
   if (renderPoliciesToo || !$("#hn-policies-inputs").children.length) {
     renderPoliciesForm(data.policies);
   }
@@ -300,7 +304,8 @@ function renderTickets(tickets) {
             </div>
             <button class="btn btn-danger btn-xs" type="button" data-close-ticket="${esc(t.id)}">Çözüldü &amp; Kapat</button>
           </div>
-          ${t.escalationReason ? `<div class="ticket-reason">⚠️ Yönlendirme Nedeni: ${esc(t.escalationReason)}</div>` : ""}
+          ${t.escalationReason ? `<div class="ticket-reason">⚠️ Otomatik Yönlendirme Nedeni: ${esc(t.escalationReason)}</div>` : ""}
+          ${t.contextSummary ? `<div class="metrics-box" style="margin-bottom:8px;font-size:0.8rem"><strong>📋 Aktarılan Müşteri &amp; Süreç Bağlamı:</strong><br/>${esc(t.contextSummary)}</div>` : ""}
           <div class="ticket-messages">
             ${t.messages
               .map((m) => {
@@ -369,7 +374,32 @@ function renderWidgetSection(store, faqs) {
     .join("");
 }
 
+function renderPdfKnowledgeSummary(store, docs) {
+  const el = $("#hn-pdf-kb-summary");
+  if (!el) return;
+  const chunks = store?.pdfChunkCount ?? 0;
+  if (!docs.length) {
+    el.innerHTML = `<div><strong>📚 Vektör Bilgi Tabanı:</strong> ${chunks} aktif metin parçası (chunk). Henüz yüklenmiş PDF kaydı yok.</div>`;
+    return;
+  }
+  el.innerHTML = `
+    <div><strong>📚 Aktif PDF Vektör Bilgi Tabanı:</strong> ${docs.length} PDF belgesi · Toplam <strong>${chunks}</strong> parçalanmış (chunk) vektör kaydı</div>
+    <div style="margin-top:6px;display:flex;flex-direction:column;gap:4px">
+      ${docs
+        .map(
+          (d) =>
+            `<div style="font-size:0.82rem">📄 <strong>${esc(d.fileName)}</strong> — ${d.pageCount} sayfa · ${d.chunkCount} chunk · ${d.charCount} karakter <small style="color:var(--ink-muted)">(${esc(d.uploadedAt)})</small></div>`
+        )
+        .join("")}
+    </div>
+  `;
+}
+
 function renderPoliciesForm(policies) {
+  if (!policies.length) {
+    $("#hn-policies-inputs").innerHTML = `<div class="empty-box">Henüz çıkarılmış politika bölümü yok. Yukarıdan PDF yükleyerek mağaza bilgi tabanını oluşturabilirsiniz.</div>`;
+    return;
+  }
   const hints = {
     iade: "İade süresi, fatura şartı, hasarlı ürün prosedürü ve geri ödeme yöntemi",
     iptal: "Siparişin hangi aşamaya kadar iptal edilebileceği ve geri ödeme süresi",
@@ -391,15 +421,16 @@ function renderPoliciesForm(policies) {
 }
 
 function renderModelSummary(store, extra = null) {
-  $("#model-badge-summary").textContent = `Model Hazır · %${store.modelAccuracy || 100} Doğruluk`;
+  const chunks = store.pdfChunkCount ?? 0;
+  $("#model-badge-summary").textContent = `Bilgi Tabanı Hazır · ${chunks} PDF Chunk · %${store.modelAccuracy || 100} Doğruluk`;
   $("#hn-train-metrics").innerHTML = `
     <div><strong>Mağaza:</strong> ${esc(store.storeName)}</div>
-    <div><strong>Model Mimarisi:</strong> TF-IDF + Türkçe Kök/Karakter N-Gram + L2 Softmax Lojistik Regresyon</div>
-    <div><strong>Son Eğitim Zamanı:</strong> ${esc(extra?.trainedAt || store.modelTrainedAt || "-")}</div>
-    <div><strong>Eğitim Veri Örneği:</strong> ${extra?.sampleCount ?? store.modelSamples} sentezlenmiş soru-politika çifti</div>
+    <div><strong>Bilgi Tabanı &amp; Mimari:</strong> PdfPig Chunking (${chunks} vektör parçası) + TF-IDF Kosinüs Vektör Arama + L2 Softmax Sınıflandırıcı</div>
+    <div><strong>Son İndeksleme / Eğitim:</strong> ${esc(extra?.trainedAt || store.modelTrainedAt || "-")}</div>
+    <div><strong>Eğitim Veri Örneği:</strong> ${extra?.sampleCount ?? store.modelSamples} soru-politika çifti</div>
     ${extra ? `<div><strong>Öznitelik Dağarcığı:</strong> ${extra.vocabularySize} terim · <strong>Epoch:</strong> ${extra.epochs} · <strong>Loss:</strong> ${extra.finalLoss}</div>` : ""}
     ${extra ? `<div><strong>Eğitim Süresi:</strong> ${extra.durationMs} ms (Tamamen Yerel CPU)</div>` : ""}
-    <div><strong>Eğitim Doğruluğu:</strong> <span class="badge badge-emerald">%${extra?.trainAccuracy ?? store.modelAccuracy}</span></div>
+    <div><strong>Model Doğruluğu:</strong> <span class="badge badge-emerald">%${extra?.trainAccuracy ?? store.modelAccuracy}</span></div>
   `;
 }
 
@@ -559,29 +590,72 @@ function bindEvents() {
     renderPendingRegAuthorizedFaces();
   };
 
-  // Store Registration
+  // Store Registration PDF Selection Preview & Multipart Submission
+  const regPdfInput = $("#hn-reg-policy-pdf");
+  if (regPdfInput) {
+    regPdfInput.onchange = (e) => {
+      const file = e.target.files?.[0];
+      const info = $("#hn-reg-pdf-info");
+      if (!info) return;
+      if (!file) {
+        info.classList.add("hidden");
+        return;
+      }
+      const kb = Math.max(1, Math.round(file.size / 1024));
+      info.className = "status-note ok";
+      info.textContent = `✅ Seçilen PDF: ${file.name} (${kb} KB) — Kayıt sırasında ayrıştırılıp vektör deposuna aktarılacak.`;
+      info.classList.remove("hidden");
+    };
+  }
+
   $("#hn-form-register").onsubmit = async (e) => {
     e.preventDefault();
+    const pdfFile = $("#hn-reg-policy-pdf")?.files?.[0];
+    if (!pdfFile) {
+      toast("Lütfen mağaza politikalarını içeren PDF dosyasını seçin.", true);
+      return;
+    }
+    if (pdfFile.size > 10 * 1024 * 1024) {
+      toast("Politika PDF dosyası en fazla 10 MB olabilir.", true);
+      return;
+    }
+
     const enableFace = Boolean($("#hn-reg-enable-face")?.checked);
     const authorizedFaces = enableFace ? hnState.pendingAuthorizedFaces : [];
+    const submitBtn = $("#hn-form-register button[type='submit']");
+    const prevBtnText = submitBtn ? submitBtn.textContent : "";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "PDF Ayrıştırılıyor & Bilgi Tabanı Oluşturuluyor...";
+    }
+
     try {
+      const fd = new FormData();
+      fd.append("fullName", $("#hn-reg-name").value.trim());
+      fd.append("storeName", $("#hn-reg-store").value.trim());
+      fd.append("username", $("#hn-reg-user").value.trim());
+      fd.append("password", $("#hn-reg-pass").value);
+      fd.append("policyPdf", pdfFile);
+      fd.append("authorizedFaces", JSON.stringify(authorizedFaces));
+
       const payload = await hnApi("/api/auth/register", {
         method: "POST",
-        json: {
-          fullName: $("#hn-reg-name").value.trim(),
-          storeName: $("#hn-reg-store").value.trim(),
-          username: $("#hn-reg-user").value.trim(),
-          password: $("#hn-reg-pass").value,
-          authorizedFaces,
-        },
+        body: fd,
       });
       hnState.pendingAuthorizedFaces = [];
       renderPendingRegAuthorizedFaces();
-      toast("Mağaza kaydınız ve özel Widget API anahtarınız oluşturuldu!");
-      hnState.view = "widget";
+      e.target.reset();
+      $("#hn-reg-pdf-info")?.classList.add("hidden");
+      toast("Mağaza kaydınız tamamlandı, PDF politikalarınız vektör bilgi tabanına aktarıldı!");
+      hnState.view = "policies";
       saveHnSession(payload, "");
     } catch (err) {
       toast(err.message, true);
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevBtnText;
+      }
     }
   };
 
