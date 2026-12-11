@@ -42,6 +42,19 @@ public static class StoreApi
             alter.CommandText = "ALTER TABLE tickets ADD COLUMN context_summary TEXT NOT NULL DEFAULT ''";
             alter.ExecuteNonQuery();
         }
+        bool hasUrgencyCol = false;
+        using (var info = hnConn.CreateCommand())
+        {
+            info.CommandText = "PRAGMA table_info(tickets)";
+            using var reader = info.ExecuteReader();
+            while (reader.Read()) if (reader.GetString(1) == "urgency_score") hasUrgencyCol = true;
+        }
+        if (!hasUrgencyCol)
+        {
+            using var alter = hnConn.CreateCommand();
+            alter.CommandText = "ALTER TABLE tickets ADD COLUMN urgency_score INTEGER NOT NULL DEFAULT 0";
+            alter.ExecuteNonQuery();
+        }
     }
 
     private static string BuildCustomerContextSummary(StoreDb db, long uid, long store, string reason, string latestDetail)
@@ -85,7 +98,7 @@ public static class StoreApi
                $"Tetikleyen Mesaj/İşlem: \"{cleanDetail}\" | Aktarım Nedeni: {reason}";
     }
 
-    public static void Map(WebApplication app, string root, string helpnest, Func<HttpRequest, long?> ownerStore, IProductAnalyzer? analyzer = null)
+    public static void Map(WebApplication app, string root, string helpnest, Func<HttpRequest, long?> ownerStore, IProductAnalyzer? analyzer = null, ILLMProvider? llmProvider = null)
     {
         var file = Environment.GetEnvironmentVariable("MANAV_DB") ?? Path.Combine(root, "manav_v2.db");
         var uploads = Path.Combine(Path.GetDirectoryName(file)!, "uploads");
@@ -96,12 +109,14 @@ public static class StoreApi
         using (var db = Open())
         {
             db.Initialize();
+            ConversationAgent.EnsureSchema(db);
             var legacyStore = CommerceTools.Store(db);
             if (legacyStore > 0)
                 db.Execute("UPDATE siparisler SET store_id=$p0 WHERE store_id=0", legacyStore);
         }
 
         var vision = new VisionService(root);
+        var agent = new ConversationAgent(Open, llmProvider ?? new OllamaLlmProvider());
         app.Lifetime.ApplicationStopped.Register(vision.Dispose);
         var sessions = new ConcurrentDictionary<string, (long Id, DateTime Expiry)>();
 
@@ -152,10 +167,17 @@ public static class StoreApi
         void EscalateToRepresentative(StoreDb db, long uid, long store, string ticket, string reason, string triggerText, string aiNotice)
         {
             string ctx = BuildCustomerContextSummary(db, uid, store, reason, triggerText);
+            var memory = agent.Load(db, ticket, uid, store);
+            var recent = db.Rows("SELECT sender,message FROM hn.ticket_messages WHERE ticket_id=$p0 ORDER BY id DESC LIMIT 8", ticket);
+            string history = string.Join(" | ", recent.AsEnumerable().Reverse().Select(row => $"{row["sender"]}: {row["message"]}"));
+            if (history.Length > 1200) history = history[^1200..];
+            ctx += $" | Aktif işlem: {memory.Intent}/{memory.Status}; Özet: {memory.Summary} | Son konuşma: {history}";
+            int urgency = reason.Contains("ödeme", StringComparison.OrdinalIgnoreCase) || reason.Contains("hesap silme", StringComparison.OrdinalIgnoreCase) ? 85
+                : reason.Contains("kargoya", StringComparison.OrdinalIgnoreCase) || reason.Contains("teslimat", StringComparison.OrdinalIgnoreCase) ? 65 : 40;
             Message(db, ticket, "HelpNest AI", aiNotice);
             db.Execute(
-                "UPDATE hn.tickets SET state='TEMSILCI', escalation_reason=$p0, context_summary=$p1, updated_at=datetime('now') WHERE id=$p2",
-                reason, ctx, ticket
+                "UPDATE hn.tickets SET state='TEMSILCI', escalation_reason=$p0, context_summary=$p1, urgency_score=$p2, updated_at=datetime('now') WHERE id=$p3",
+                reason, ctx, urgency, ticket
             );
         }
 
@@ -164,6 +186,9 @@ public static class StoreApi
             ticketId = ticket,
             suggestedTool,
             state = db.Text("SELECT state FROM hn.tickets WHERE id=$p0", ticket),
+            urgencyScore = db.Number("SELECT urgency_score FROM hn.tickets WHERE id=$p0", ticket),
+            conversation = db.Rows("SELECT uid,store_id FROM customer_tickets WHERE ticket=$p0", ticket) is var owners && owners.Count == 1
+                ? agent.Load(db, ticket, Convert.ToInt64(owners[0]["uid"]), Convert.ToInt64(owners[0]["store_id"])) : null,
             messages = db.Rows("SELECT sender,message FROM hn.ticket_messages WHERE ticket_id=$p0 ORDER BY id", ticket)
         };
 
@@ -298,7 +323,7 @@ public static class StoreApi
             return Results.Ok(new { ticketId = ticket, state = "AI" });
         });
 
-        app.MapPost("/magaza/widget/chat", (JsonElement b, HttpRequest req) =>
+        app.MapPost("/magaza/widget/chat", async (JsonElement b, HttpRequest req) =>
         {
             var uid = User(req);
             using var db = Open();
@@ -318,6 +343,17 @@ public static class StoreApi
                 if (db.Text("SELECT state FROM hn.tickets WHERE id=$p0", ticket) == "TEMSILCI")
                 {
                     db.Execute("UPDATE hn.tickets SET updated_at=datetime('now') WHERE id=$p0", ticket);
+                    return Results.Ok(Chat(db, ticket, suggestedTool));
+                }
+
+                var turn = await agent.HandleAsync(db, ticket, uid, store, message, req.HttpContext.RequestAborted);
+                if (turn.Handled)
+                {
+                    suggestedTool = turn.SuggestedTool;
+                    if (turn.EscalationReason is { } reason)
+                        EscalateToRepresentative(db, uid, store, ticket, reason, message, turn.Answer);
+                    else
+                        Message(db, ticket, "HelpNest AI", turn.Answer);
                     return Results.Ok(Chat(db, ticket, suggestedTool));
                 }
 

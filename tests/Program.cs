@@ -8,6 +8,7 @@ using SixLabors.ImageSharp.PixelFormats;
 
 if(args.Contains("--smoke")){ await SmokeTests.Run(); return; }
 SQLitePCL.Batteries_V2.Init();
+Environment.SetEnvironmentVariable("HELPNEST_LLM_MODEL", "");
 var root=Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(),".test-runs",Guid.NewGuid().ToString("N")));
 Directory.CreateDirectory(root);
 var hn=Path.Combine(root,"helpnest.db");var store=Path.Combine(root,"store.db");
@@ -26,6 +27,9 @@ using(var db=new StoreDb(store,hn))
 var builder=WebApplication.CreateBuilder();builder.WebHost.UseUrls("http://127.0.0.1:18891");builder.Logging.ClearProviders();
 var app=builder.Build();
 app.Use(async (ctx,next)=> {try{await next(ctx);}catch(StoreError e){ctx.Response.StatusCode=e.Status;await ctx.Response.WriteAsJsonAsync(new {detail=e.Message});}});
+app.MapPost("/api/chat", (JsonElement body) => body.GetProperty("stream").GetBoolean()
+    ? Results.Text("{\"message\":{\"content\":\"Mer\"},\"done\":false}\n{\"message\":{\"content\":\"haba\"},\"done\":true}\n", "application/x-ndjson")
+    : Results.Json(new { message = new { content = "", tool_calls = new[] { new { function = new { name = "route_message", arguments = new { action = "order", product = "Muz", quantity = 1 } } } } } }));
 var analyzer=new TestAnalyzer();
 StoreApi.Map(app,Directory.GetCurrentDirectory(),hn,req=>req.Headers.Authorization=="Bearer owner"?1L:null,analyzer);
 using(var db=new StoreDb(store,hn)) db.Execute("INSERT INTO magaza_ayarlari VALUES('widget_api_key','test-key')");
@@ -112,6 +116,72 @@ try
     Check(chat.GetProperty("suggestedTool").GetString()=="create_order","Turkish order intent selects commerce tool");
     await Send("/magaza/widget/chat",new{ticketId=chatTicket.GetProperty("ticketId").GetString()},stranger,expected:404);
     Check(true,"cross-customer conversation access denied");
+    var agentTicket=await Send("/magaza/widget/start",new{},token);
+    string agentId=agentTicket.GetProperty("ticketId").GetString()!;
+    var askQty=await Send("/magaza/widget/chat",new{ticketId=agentId,message="Muz almak istiyorum"},token);
+    Check(askQty.GetProperty("conversation").GetProperty("missing").GetString()=="quantity","natural order asks for quantity without menu");
+    var quotedTwo=await Send("/magaza/widget/chat",new{ticketId=agentId,message="2 kilo"},token);
+    long twoTotal=quotedTwo.GetProperty("conversation").GetProperty("quotedTotal").GetInt64();
+    Check(quotedTwo.GetProperty("conversation").GetProperty("status").GetString()=="AWAITING_CONFIRMATION","cart quoted before approval");
+    var freeShipping=await Send("/magaza/widget/chat",new{ticketId=agentId,message="Kargo ücretsiz olsun"},token);
+    Check(freeShipping.GetProperty("messages").EnumerateArray().Last().GetProperty("message").GetString()!.Contains("Onayınız olmadan eklemem")
+        && freeShipping.GetProperty("conversation").GetProperty("items").GetArrayLength()==1,"shipping suggestion does not add items without consent");
+    var quotedOne=await Send("/magaza/widget/chat",new{ticketId=agentId,message="2 kilo değil, 1 kilo olsun"},token);
+    Check(quotedOne.GetProperty("conversation").GetProperty("quotedTotal").GetInt64()<twoTotal,"cart revision reprices and invalidates old approval");
+    long ordersBefore;using(var db=new StoreDb(store,hn))ordersBefore=db.Number("SELECT count(*) FROM siparisler WHERE kullanici_id=$p0",uid);
+    var abandoned=await Send("/magaza/widget/chat",new{ticketId=agentId,message="Vazgeçtim"},token);
+    Check(abandoned.GetProperty("conversation").GetProperty("status").GetString()=="CANCELLED","draft cancellation persists");
+    using(var db=new StoreDb(store,hn))Check(db.Number("SELECT count(*) FROM siparisler WHERE kullanici_id=$p0",uid)==ordersBefore,"draft cancellation does not create order");
+    await Send("/magaza/widget/chat",new{ticketId=agentId,message="1 kilo muz almak istiyorum"},token);
+    var confirmedOrder=await Send("/magaza/widget/chat",new{ticketId=agentId,message="Evet"},token);
+    Check(confirmedOrder.GetProperty("conversation").GetProperty("status").GetString()=="COMPLETED"&&confirmedOrder.GetProperty("conversation").GetProperty("orderId").GetInt64()>0,"natural conversation creates order after confirmation");
+    var reload=await Send("/magaza/widget/chat",new{ticketId=agentId},token);
+    Check(reload.GetProperty("conversation").GetProperty("orderId").GetInt64()>0,"conversation survives reload");
+    long naturalOrderId=confirmedOrder.GetProperty("conversation").GetProperty("orderId").GetInt64();
+    long naturalLine;using(var db=new StoreDb(store,hn))naturalLine=db.Number("SELECT id FROM siparis_kalemleri WHERE siparis_id=$p0",naturalOrderId);
+    analyzer.Confidence=0.2;
+    var naturalReturn=await Return(naturalLine,token);
+    long naturalReturnId;using(var db=new StoreDb(store,hn))naturalReturnId=db.Number("SELECT max(id) FROM iadeler WHERE kalem_id=$p0",naturalLine);
+    var withdrawAsk=await Send("/magaza/widget/chat",new{ticketId=agentId,message="İademden vazgeçtim"},token);
+    Check(withdrawAsk.GetProperty("conversation").GetProperty("returnId").GetInt64()==naturalReturnId&&withdrawAsk.GetProperty("conversation").GetProperty("status").GetString()=="AWAITING_CONFIRMATION","natural return withdrawal asks approval");
+    await Send("/magaza/widget/chat",new{ticketId=agentId,message="Evet"},token);
+    using(var db=new StoreDb(store,hn))Check(db.Text("SELECT karar FROM iadeler WHERE id=$p0",naturalReturnId)=="VAZGECILDI","natural return withdrawal calls authorized tool");
+    var cancelAsk=await Send("/magaza/widget/chat",new{ticketId=agentId,message="Siparişimi iptal et"},token);
+    Check(cancelAsk.GetProperty("conversation").GetProperty("status").GetString()=="AWAITING_CONFIRMATION","natural order cancellation asks approval");
+    await Send("/magaza/widget/chat",new{ticketId=agentId,message="Evet"},token);
+    using(var db=new StoreDb(store,hn))Check(db.Text("SELECT durum FROM siparisler WHERE id=$p0",naturalOrderId)=="IPTAL","natural order cancellation calls authorized tool");
+    var addressTicket=await Send("/magaza/widget/start",new{},token);
+    string addressTicketId=addressTicket.GetProperty("ticketId").GetString()!;
+    await Send("/magaza/widget/chat",new{ticketId=addressTicketId,message="Adresimi değiştir"},token);
+    var addressAsk=await Send("/magaza/widget/chat",new{ticketId=addressTicketId,message="Yeni Mahallesi 4. Sokak No 12 Ankara"},token);
+    Check(addressAsk.GetProperty("conversation").GetProperty("status").GetString()=="AWAITING_CONFIRMATION","natural address change asks approval");
+    await Send("/magaza/widget/chat",new{ticketId=addressTicketId,message="Evet"},token);
+    using(var db=new StoreDb(store,hn))Check(db.Text("SELECT adres FROM kullanicilar WHERE id=$p0",uid).Contains("Yeni Mahallesi"),"natural address change calls authorized tool");
+    var returnTicket=await Send("/magaza/widget/start",new{},token);
+    var returnPrompt=await Send("/magaza/widget/chat",new{ticketId=returnTicket.GetProperty("ticketId").GetString(),message="Elmalar çürük geldi"},token);
+    Check(returnPrompt.GetProperty("suggestedTool").GetString()=="create_return","damaged product routes to existing image return flow");
+    var handoffTicket=await Send("/magaza/widget/start",new{},token);
+    var handoff=await Send("/magaza/widget/chat",new{ticketId=handoffTicket.GetProperty("ticketId").GetString(),message="Bir insan temsilciyle görüşmek istiyorum"},token);
+    Check(handoff.GetProperty("state").GetString()=="TEMSILCI"&&handoff.GetProperty("urgencyScore").GetInt64()>0,"explicit human request automatically hands off with urgency");
+    var deletionTicket=await Send("/magaza/widget/start",new{},token);
+    var deletion=await Send("/magaza/widget/chat",new{ticketId=deletionTicket.GetProperty("ticketId").GetString(),message="Hesabımı sil"},token);
+    Check(deletion.GetProperty("state").GetString()=="TEMSILCI","missing account deletion contract escalates safely");
+    var incidentTicket=await Send("/magaza/widget/start",new{},token);
+    var incident=await Send("/magaza/widget/chat",new{ticketId=incidentTicket.GetProperty("ticketId").GetString(),message="Yanlış ürün geldi"},token);
+    Check(incident.GetProperty("state").GetString()=="TEMSILCI"&&incident.GetProperty("urgencyScore").GetInt64()>=40,"wrong delivery incident escalates safely");
+    var provider=new OllamaLlmProvider("test-model","http://127.0.0.1:18891");
+    var routed=await provider.CompleteAsync("system","user",[],CancellationToken.None);
+    Check(routed?.ToolCall?.Name=="route_message"&&routed.ToolCall.Arguments.GetProperty("action").GetString()=="order","Ollama function calling response parsed");
+    var streamed=new List<string>();await foreach(var chunk in provider.StreamAsync("system","user",CancellationToken.None))streamed.Add(chunk);
+    Check(string.Concat(streamed)=="Merhaba","Ollama NDJSON streaming parsed");
+    using(var agentDb=new StoreDb(store,hn))
+    {
+        var modelAgent=new ConversationAgent(()=>new StoreDb(store,hn),provider);
+        var modelTurn=await modelAgent.HandleAsync(agentDb,"model-ticket",uid,1,"Sarı olanı sepete ekle",CancellationToken.None);
+        Check(modelTurn.Handled&&modelAgent.Load(agentDb,"model-ticket",uid,1).Items.Single().urun_id==7,"model function call is validated against product catalog");
+    }
+    var offline=new OllamaLlmProvider("test-model","http://127.0.0.1:19999");
+    Check(await offline.CompleteAsync("system","user",[],CancellationToken.None)==null,"local LLM outage returns safe fallback signal");
     Console.WriteLine($"SUCCESS: {assertions} assertions. Isolated data: {root}");
 }
 finally {await app.StopAsync();await app.DisposeAsync();}

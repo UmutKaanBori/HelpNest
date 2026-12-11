@@ -61,3 +61,9 @@ dotnet run --project tests/IntegrationTests.csproj --disable-build-servers
 Testler `.test-runs` altında izole veritabanları oluşturur ve `127.0.0.1:18891` üzerinde geçici sunucu açar. Parasal karar dalları test sınıflandırıcısıyla deterministik doğrulanır; gerçek ONNX modelleri ayrıca çalıştırılır. Test sınıflandırıcısı üretim HTTP uç noktalarından seçilemez.
 
 `MANAV_DB`, `HELPNEST_DB` ve `HELPNEST_MODELS_DIR` değişkenleri izolasyon veya farklı veri konumu için kullanılabilir. `local_nuget` yerel paket kaynağıdır; ilk restore için mevcut kullanıcı paket önbelleği de kullanılır. Eski FastAPI, Streamlit ve ayrı Commerce sunucusu kaldırılmıştır.
+
+## Yerel konuşma modeli ve kural onayı
+
+`HELPNEST_LLM_MODEL` değerini kurulu bir Ollama modelinin adına ayarlayın. İsteğe bağlı `HELPNEST_LLM_URL` varsayılan olarak `http://127.0.0.1:11434` adresidir. Model yoksa mevcut politika cevaplama ve otomatik temsilci aktarımı çalışır. C# sağlayıcı function calling ve NDJSON akışını destekler; mağaza widget'ı konuşma taslağını veritabanında saklar. Testte ayrı port kullanmak için `HELPNEST_SHOP_PORT` ayarlanabilir.
+
+PDF yükleme sırasında çıkarılan parasal kurallar bekleyen öneri olarak saklanır. Mağaza sahibi `GET /api/policies/proposals` ile sürüm ve kaynakları inceler; `POST /api/policies/proposals/{id}/approve` ile onaylar veya `/reject` ile reddeder. Çelişkili öneride onay gövdesinde `{"acceptConflicts":true}` gerekir. Görsel analiz güven eşiği bu onayla etkinleştirilmez; ayrıca kalibre edilmelidir.

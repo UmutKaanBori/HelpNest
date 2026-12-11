@@ -38,7 +38,9 @@ app.Use(async (context, next) =>
 });
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path == "/" && context.Connection.LocalPort == 8000)
+    int shopPort = int.TryParse(Environment.GetEnvironmentVariable("HELPNEST_SHOP_PORT"), out var configuredShopPort)
+        ? configuredShopPort : 8000;
+    if (context.Request.Path == "/" && context.Connection.LocalPort == shopPort)
     {
         context.Response.ContentType = "text/html; charset=utf-8";
         await context.Response.SendFileAsync(Path.Combine(Directory.GetParent(resolvedHelpNestDir)!.FullName, "frontend_web", "index.html"));
@@ -203,6 +205,7 @@ void InitDatabase()
     }
 
     PdfKnowledgeService.EnsureSchema(db);
+    PolicyRuleProposalService.EnsureSchema(db);
 }
 
 string ManavDbPath() => Environment.GetEnvironmentVariable("MANAV_DB") ?? Path.Combine(projectRoot, "manav_v2.db");
@@ -252,6 +255,7 @@ void TryAutoBindCommerceStoreIfUnbound(string widgetKey)
 InitDatabase();
 
 var faceService = new FaceService(projectRoot, dbPath);
+var llmProvider = new OllamaLlmProvider();
 faceService.Initialize();
 app.Lifetime.ApplicationStopped.Register(faceService.Dispose);
 
@@ -584,7 +588,7 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
         {
             var indexed = PdfKnowledgeService.IndexPdfForStore(
                 db, storeId, pdfFileName, pdfBytes, NowStr(), replaceExistingStoreKnowledge: true);
-            ApplyExtractedRulesToCommercePolicy(storeId, indexed.ExtractedRules);
+            await PolicyRuleProposalService.CreateAsync(db, storeId, indexed, llmProvider, req.HttpContext.RequestAborted);
         }
 
         TrainAndPersistStoreModel(db, storeId, storeName);
@@ -763,15 +767,15 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
     using (var tcmd = db.CreateCommand())
     {
         tcmd.CommandText = """
-            SELECT id, customer_name, state, escalation_reason, context_summary, rating, created_at, updated_at
+            SELECT id, customer_name, state, escalation_reason, context_summary, rating, created_at, updated_at, urgency_score
             FROM tickets
             WHERE store_id=$s AND (state='TEMSILCI' OR EXISTS(SELECT 1 FROM ticket_messages m WHERE m.ticket_id=tickets.id AND m.sender='Müşteri'))
-            ORDER BY CASE WHEN state='TEMSILCI' THEN 0 ELSE 1 END, updated_at DESC
+            ORDER BY CASE WHEN state='TEMSILCI' THEN 0 ELSE 1 END, urgency_score DESC, updated_at DESC
             LIMIT 40
             """;
         tcmd.Parameters.AddWithValue("$s", storeId);
         using var r = tcmd.ExecuteReader();
-        var rawTickets = new List<(string Id, string Customer, string State, string Reason, string ContextSummary, int? Rating, string Created, string Updated)>();
+        var rawTickets = new List<(string Id, string Customer, string State, string Reason, string ContextSummary, int? Rating, string Created, string Updated, int Urgency)>();
         while (r.Read())
         {
             rawTickets.Add((
@@ -782,7 +786,8 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
                 r.IsDBNull(4) ? "" : r.GetString(4),
                 r.IsDBNull(5) ? null : r.GetInt32(5),
                 r.GetString(6),
-                r.GetString(7)
+                r.GetString(7),
+                r.GetInt32(8)
             ));
         }
         r.Close();
@@ -817,6 +822,7 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
                 state = t.State,
                 escalationReason = t.Reason,
                 contextSummary = t.ContextSummary,
+                urgencyScore = t.Urgency,
                 rating = t.Rating,
                 createdAt = t.Created,
                 updatedAt = t.Updated,
@@ -1343,8 +1349,12 @@ app.MapPost("/api/widget/chat", (JsonElement body) =>
 
         if (state == "AI")
         {
-            var model = GetOrLoadStoreModel(db, st.Value.StoreId, st.Value.StoreName);
-            var pred = PdfKnowledgeService.AnswerFromStoreKnowledge(db, st.Value.StoreId, st.Value.StoreName, model, cleanMsg);
+            string folded = PolicyMlEngine.FoldTurkishAscii(PolicyMlEngine.NormalizeTurkish(cleanMsg));
+            bool humanRequested = folded.Contains("temsilci") || folded.Contains("canli destek") || folded.Contains("insanla gorus");
+            var pred = humanRequested
+                ? new PolicyPrediction(true, "Müşteri açıkça insan desteği istedi", "Temsilci", "", 1.0)
+                : PdfKnowledgeService.AnswerFromStoreKnowledge(db, st.Value.StoreId, st.Value.StoreName,
+                    GetOrLoadStoreModel(db, st.Value.StoreId, st.Value.StoreName), cleanMsg);
 
             if (!pred.Escalate)
             {
@@ -1365,10 +1375,19 @@ app.MapPost("/api/widget/chat", (JsonElement body) =>
                 state = "TEMSILCI";
                 escalationReason = pred.Reason;
                 int chunkCount = PdfKnowledgeService.CountStoreChunks(db, st.Value.StoreId);
+                var recent = new List<string>();
+                using (var history = db.CreateCommand())
+                {
+                    history.CommandText = "SELECT sender,message FROM ticket_messages WHERE ticket_id=$id ORDER BY id DESC LIMIT 8";
+                    history.Parameters.AddWithValue("$id", ticketId);
+                    using var rows = history.ExecuteReader();
+                    while (rows.Read()) recent.Add($"{rows.GetString(0)}: {rows.GetString(1)}");
+                }
+                recent.Reverse();
                 string contextSummary =
                     $"Kanal: Harici Widget ({st.Value.StoreName}) | PDF Bilgi Tabanı: {chunkCount} parça | " +
                     $"Güven Skoru: %{Math.Round(pred.Confidence * 100)} | Son Müşteri Sorusu: \"{cleanMsg}\" | " +
-                    $"Otomatik Aktarım Nedeni: {pred.Reason}";
+                    $"Otomatik Aktarım Nedeni: {pred.Reason} | Son konuşma: {string.Join(" | ", recent)[..Math.Min(1200, string.Join(" | ", recent).Length)]}";
 
                 AddMsg(
                     "Sistem",
@@ -1380,11 +1399,12 @@ app.MapPost("/api/widget/chat", (JsonElement body) =>
                 using var up = db.CreateCommand();
                 up.CommandText = """
                     UPDATE tickets
-                    SET state='TEMSILCI', escalation_reason=$r, context_summary=$cs, updated_at=$u
+                    SET state='TEMSILCI', escalation_reason=$r, context_summary=$cs, urgency_score=$urgency, updated_at=$u
                     WHERE id=$id
                     """;
                 up.Parameters.AddWithValue("$r", escalationReason);
                 up.Parameters.AddWithValue("$cs", contextSummary);
+                up.Parameters.AddWithValue("$urgency", humanRequested ? 50 : PdfKnowledgeService.ContainsIncidentEscalationCue(cleanMsg) ? 85 : 40);
                 up.Parameters.AddWithValue("$u", now);
                 up.Parameters.AddWithValue("$id", ticketId);
                 up.ExecuteNonQuery();
@@ -1532,7 +1552,7 @@ app.MapPost("/api/policies/pdf", async (HttpRequest req) =>
         replaceExistingStoreKnowledge: replaceExisting
     );
 
-    ApplyExtractedRulesToCommercePolicy(st.Value.StoreId, indexed.ExtractedRules);
+    long proposalId = await PolicyRuleProposalService.CreateAsync(db, st.Value.StoreId, indexed, llmProvider, req.HttpContext.RequestAborted);
     var trained = TrainAndPersistStoreModel(db, st.Value.StoreId, st.Value.StoreName);
 
     return Results.Ok(new
@@ -1544,10 +1564,52 @@ app.MapPost("/api/policies/pdf", async (HttpRequest req) =>
         chunkCount = indexed.ChunkCount,
         characters = indexed.TotalCharacters,
         extractedRules = indexed.ExtractedRules,
+        proposalId,
         trainAccuracy = trained.TrainAccuracy,
         detail = $"PDF ayrıştırıldı ({indexed.PageCount} sayfa, {indexed.ChunkCount} bilgi parçası) ve mağaza vektör bilgi tabanına aktarıldı."
     });
 }).DisableAntiforgery();
+
+app.MapGet("/api/policies/proposals", (HttpRequest req) =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return Results.Unauthorized();
+    using var db = OpenDb();
+    var store = GetStoreByOwner(db, auth.Value.UserId);
+    return store == null ? Results.NotFound() : Results.Ok(PolicyRuleProposalService.List(db, store.Value.StoreId));
+});
+
+app.MapPost("/api/policies/proposals/{id:long}/approve", (long id, JsonElement body, HttpRequest req) =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return Results.Unauthorized();
+    using var db = OpenDb();
+    var store = GetStoreByOwner(db, auth.Value.UserId);
+    if (store == null) return Results.NotFound();
+    var proposal = PolicyRuleProposalService.Get(db, store.Value.StoreId, id);
+    if (proposal == null) return Results.NotFound();
+    if (proposal.Value.Status != "PENDING") return Results.Conflict(new { detail = "Kural önerisi artık beklemede değil." });
+    bool acceptConflicts = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("acceptConflicts", out var flag) && flag.ValueKind == JsonValueKind.True;
+    if (proposal.Value.Uncertainty.Contains("çelişen", StringComparison.OrdinalIgnoreCase) && !acceptConflicts)
+        return Results.Conflict(new { detail = "Çelişen kuralları inceleyin; kabul ediyorsanız acceptConflicts=true gönderin." });
+    var rules = proposal.Value.Rules;
+    // LLM güven eşiği kalibre edilmeden parasal iade kararına bağlanmaz.
+    ApplyExtractedRulesToCommercePolicy(store.Value.StoreId,
+        new ExtractedCommerceRules(rules.ReturnDays, rules.FreeShippingKurus, rules.ShippingKurus, null, rules.ReturnsEnabled));
+    PolicyRuleProposalService.SetStatus(db, store.Value.StoreId, id, "PENDING", "APPROVED");
+    return Results.Ok(new { ok = true, proposalId = id, status = "APPROVED", confidenceThresholdApplied = false });
+});
+
+app.MapPost("/api/policies/proposals/{id:long}/reject", (long id, HttpRequest req) =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return Results.Unauthorized();
+    using var db = OpenDb();
+    var store = GetStoreByOwner(db, auth.Value.UserId);
+    if (store == null) return Results.NotFound();
+    PolicyRuleProposalService.SetStatus(db, store.Value.StoreId, id, "PENDING", "REJECTED");
+    return Results.Ok(new { ok = true, proposalId = id, status = "REJECTED" });
+});
 
 // ================= LOCAL E-COMMERCE STOREFRONT & COMMERCE TOOLS API =================
 StoreApi.Map(app, projectRoot, dbPath, req =>
@@ -1556,6 +1618,6 @@ StoreApi.Map(app, projectRoot, dbPath, req =>
     if (auth == null) return null;
     using var db = OpenDb();
     return GetStoreByOwner(db, auth.Value.UserId)?.StoreId;
-});
+}, llmProvider: llmProvider);
 
 app.Run();
