@@ -88,7 +88,16 @@ public sealed class CommerceTools
     public static readonly string[] Names=["account","orders","returns","quote_order","create_order","cancel_order","change_address","create_return","cancel_return"];
     public static string S(JsonElement b,string key) => b.TryGetProperty(key,out var x)&&x.ValueKind==JsonValueKind.String?x.GetString()!.Trim():"";
     public static long N(JsonElement b,string key) => b.TryGetProperty(key,out var x)&&x.ValueKind==JsonValueKind.Number&&x.TryGetInt64(out var n)?n:0;
-    public static long Store(StoreDb db) => db.Number("SELECT id FROM hn.stores WHERE widget_key=(SELECT deger FROM magaza_ayarlari WHERE anahtar='widget_api_key')");
+    public static long Store(StoreDb db)
+    {
+        try
+        {
+            var connStore = db.Number("SELECT store_id FROM store_connections ORDER BY updated_at DESC, store_id DESC LIMIT 1");
+            if (connStore > 0) return connStore;
+        }
+        catch { }
+        return db.Number("SELECT id FROM hn.stores WHERE widget_key=(SELECT deger FROM magaza_ayarlari WHERE anahtar='widget_api_key')");
+    }
     public static CommercePolicy Policy(StoreDb db,long store)
     {
         db.Execute("INSERT OR IGNORE INTO commerce_policy(store_id) VALUES($p0)",store);

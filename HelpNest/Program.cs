@@ -35,6 +35,7 @@ app.Use(async (context, next) =>
     try { await next(context); }
     catch (StoreError error) { context.Response.StatusCode = error.Status; await context.Response.WriteAsJsonAsync(new { detail = error.Message }); }
     catch (JsonException) { context.Response.StatusCode = 400; await context.Response.WriteAsJsonAsync(new { detail = "Geçersiz JSON verisi." }); }
+    catch (Exception ex) { context.Response.StatusCode = 500; await context.Response.WriteAsJsonAsync(new { detail = ex.Message }); }
 });
 app.Use(async (context, next) =>
 {

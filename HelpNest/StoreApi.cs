@@ -120,14 +120,97 @@ public static class StoreApi
         app.Lifetime.ApplicationStopped.Register(vision.Dispose);
         var sessions = new ConcurrentDictionary<string, (long Id, DateTime Expiry)>();
 
-        long User(HttpRequest req)
+        var widgetSigningKey = System.Text.Encoding.UTF8.GetBytes(
+            Environment.GetEnvironmentVariable("WIDGET_SESSION_SECRET")
+            ?? Environment.GetEnvironmentVariable("HELPNEST_WIDGET_SECRET")
+            ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+
+        static string ToBase64Url(byte[] data) =>
+            Convert.ToBase64String(data).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        static byte[] FromBase64Url(string input)
         {
-            var token = req.Headers.Authorization.ToString();
-            if (!token.StartsWith("Bearer ") || !sessions.TryGetValue(token[7..], out var session) || session.Expiry < DateTime.UtcNow)
-                throw new StoreError(401, "Oturum açın.");
-            return session.Id;
+            string s = input.Replace('-', '+').Replace('_', '/');
+            switch (s.Length % 4)
+            {
+                case 2: s += "=="; break;
+                case 3: s += "="; break;
+            }
+            return Convert.FromBase64String(s);
         }
 
+        string IssueWidgetSessionToken(long uid, long storeId, TimeSpan? ttl = null)
+        {
+            long exp = DateTimeOffset.UtcNow.Add(ttl ?? TimeSpan.FromHours(2)).ToUnixTimeSeconds();
+            string payloadJson = $"{{\"uid\":{uid},\"storeId\":{storeId},\"exp\":{exp}}}";
+            string payloadB64 = ToBase64Url(System.Text.Encoding.UTF8.GetBytes(payloadJson));
+            string signingInput = $"w1.{payloadB64}";
+            byte[] sigBytes = HMACSHA256.HashData(widgetSigningKey, System.Text.Encoding.ASCII.GetBytes(signingInput));
+            return $"{signingInput}.{ToBase64Url(sigBytes)}";
+        }
+
+        bool TryValidateWidgetSessionToken(string rawToken, long? expectedStoreId, out long uid, out long storeId)
+        {
+            uid = 0;
+            storeId = 0;
+            if (!rawToken.StartsWith("w1.", StringComparison.Ordinal)) return false;
+
+            string[] parts = rawToken.Split('.');
+            if (parts.Length != 3) return false;
+
+            string signingInput = $"{parts[0]}.{parts[1]}";
+            byte[] actualSig;
+            try { actualSig = FromBase64Url(parts[2]); }
+            catch { return false; }
+
+            byte[] expectedSig = HMACSHA256.HashData(widgetSigningKey, System.Text.Encoding.ASCII.GetBytes(signingInput));
+            if (!CryptographicOperations.FixedTimeEquals(actualSig, expectedSig)) return false;
+
+            byte[] payloadBytes;
+            try { payloadBytes = FromBase64Url(parts[1]); }
+            catch { return false; }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(payloadBytes);
+                var rootEl = doc.RootElement;
+                if (!rootEl.TryGetProperty("uid", out var uidEl) || !uidEl.TryGetInt64(out uid) || uid <= 0) return false;
+                if (!rootEl.TryGetProperty("storeId", out var stEl) || !stEl.TryGetInt64(out storeId) || storeId < 0) return false;
+                if (!rootEl.TryGetProperty("exp", out var expEl) || !expEl.TryGetInt64(out long exp)) return false;
+                if (exp < DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return false;
+                if (expectedStoreId.HasValue && storeId != expectedStoreId.Value) return false;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        long User(HttpRequest req)
+        {
+            var authHeader = req.Headers.Authorization.ToString();
+            string rawToken = "";
+            if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                rawToken = authHeader[7..].Trim();
+            else if (req.Headers.TryGetValue("X-Widget-Token", out var wHeader))
+                rawToken = wHeader.ToString().Trim();
+
+            if (string.IsNullOrEmpty(rawToken))
+                throw new StoreError(401, "Oturum aÃ§Ä±n.");
+
+            long? expectedStoreId = null;
+            if (req.Headers.TryGetValue("X-Widget-Store-Id", out var stHeader) && long.TryParse(stHeader.ToString(), out long parsedStore))
+                expectedStoreId = parsedStore;
+
+            if (TryValidateWidgetSessionToken(rawToken, expectedStoreId, out long widgetUid, out _))
+                return widgetUid;
+
+            if (!sessions.TryGetValue(rawToken, out var session) || session.Expiry < DateTime.UtcNow)
+                throw new StoreError(401, "Oturum aÃ§Ä±n.");
+
+            return session.Id;
+        }
         object Session(StoreDb db, long uid)
         {
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -217,7 +300,8 @@ public static class StoreApi
             db.Begin();
             if (db.Number("SELECT count(*) FROM kullanicilar WHERE email=$p0", login) > 0)
                 throw new StoreError(409, "Kullanıcı adı kayıtlı.");
-            long uid = db.Number("INSERT INTO kullanicilar(ad,email,sifre) VALUES($p0,$p1,$p2); SELECT last_insert_rowid()", name, login, StoreDb.Hash(password));
+            db.Execute("INSERT INTO kullanicilar(ad,email,sifre) VALUES($p0,$p1,$p2)", name, login, StoreDb.Hash(password));
+            long uid = db.Number("SELECT last_insert_rowid()");
             // Explicit demo seed; never infer deposits from a balance read.
             db.Execute("INSERT INTO ledger VALUES($p0,'demo',100000)", uid);
             db.Commit();
@@ -297,13 +381,73 @@ public static class StoreApi
             });
         });
 
-        // Binding is owner-authenticated, not writable by arbitrary customers with a public key.
+                // Binding is owner-authenticated, not writable by arbitrary customers with a public key.
         app.MapPost("/api/store/bind-commerce", (HttpRequest req) =>
         {
-            var store = ownerStore(req) ?? throw new StoreError(401, "Mağaza sahibi oturumu gerekli.");
+            var store = ownerStore(req) ?? throw new StoreError(401, "MaÄŸaza sahibi oturumu gerekli.");
             using var db = Open();
             db.Execute("INSERT INTO magaza_ayarlari VALUES('widget_api_key',(SELECT widget_key FROM hn.stores WHERE id=$p0)) ON CONFLICT(anahtar) DO UPDATE SET deger=excluded.deger", store);
             return Results.Ok(new { ok = true });
+        });
+
+        app.MapGet("/api/store/connection", (long? storeId, HttpRequest req) =>
+        {
+            var resolver = new StoreConnectorResolver(Open, helpnest);
+            long resolvedStore = storeId ?? ownerStore(req) ?? throw new StoreError(401, "MaÄŸaza sahibi oturumu veya storeId gerekli.");
+            if (ownerStore(req).HasValue && storeId.HasValue && ownerStore(req)!.Value != storeId.Value)
+                throw new StoreError(403, "BaÅŸka bir maÄŸazanÄ±n baÄŸlantÄ± bilgisine eriÅŸilemez.");
+            var info = resolver.GetConnectionInfo(resolvedStore);
+            return Results.Ok(new
+            {
+                info.StoreId,
+                info.ConnectorType,
+                info.ApiBaseUrl,
+                info.CredentialRef,
+                info.Status,
+                info.AllowedTools,
+                info.LastTestedAt,
+                info.LastError
+            });
+        });
+
+        app.MapPost("/api/store/connection", (JsonElement body, HttpRequest req) =>
+        {
+            var resolver = new StoreConnectorResolver(Open, helpnest);
+            long targetStore = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("storeId", out var sEl) && sEl.TryGetInt64(out var sVal) && sVal > 0
+                ? sVal
+                : (ownerStore(req) ?? throw new StoreError(401, "MaÄŸaza sahibi oturumu veya storeId gerekli."));
+            if (ownerStore(req).HasValue && targetStore != ownerStore(req)!.Value)
+                throw new StoreError(403, "BaÅŸka bir maÄŸazanÄ±n baÄŸlantÄ± ayarlarÄ± deÄŸiÅŸtirilemez.");
+
+            string connectorType = CommerceTools.S(body, "connectorType");
+            string apiBaseUrl = CommerceTools.S(body, "apiBaseUrl");
+            string credentialRef = CommerceTools.S(body, "credentialRef");
+            string[]? allowedTools = null;
+            if (body.ValueKind == JsonValueKind.Object && body.TryGetProperty("allowedTools", out var tEl) && tEl.ValueKind == JsonValueKind.Array)
+                allowedTools = tEl.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToArray();
+
+            var updated = resolver.UpsertConnection(targetStore, connectorType, apiBaseUrl, credentialRef, allowedTools);
+            return Results.Ok(new
+            {
+                updated.StoreId,
+                updated.ConnectorType,
+                updated.ApiBaseUrl,
+                updated.CredentialRef,
+                updated.Status,
+                updated.AllowedTools,
+                updated.LastTestedAt,
+                updated.LastError
+            });
+        });
+
+        app.MapPost("/api/store/connection/test", async (long? storeId, HttpRequest req, CancellationToken ct) =>
+        {
+            var resolver = new StoreConnectorResolver(Open, helpnest);
+            long targetStore = storeId ?? ownerStore(req) ?? throw new StoreError(401, "MaÄŸaza sahibi oturumu veya storeId gerekli.");
+            if (ownerStore(req).HasValue && targetStore != ownerStore(req)!.Value)
+                throw new StoreError(403, "BaÅŸka bir maÄŸazanÄ±n baÄŸlantÄ±sÄ± test edilemez.");
+            var res = await resolver.TestConnectionAsync(targetStore, ct);
+            return Results.Ok(res);
         });
 
         app.MapPost("/magaza/widget-bagla", () => Results.Json(new { detail = "Mağaza bağlantısını HelpNest yönetim panelinden yapın." }, statusCode: 403));
@@ -320,7 +464,8 @@ public static class StoreApi
             Message(db, ticket, "HelpNest AI",
                 $"Merhaba! {storeName} yapay zeka destek asistanıyım. Mağaza politikalarımız hakkında soru sorabilir veya sipariş, iade, adres ve bakiye işlemleri için işlem araçlarını kullanabilirsiniz.");
             db.Commit();
-            return Results.Ok(new { ticketId = ticket, state = "AI" });
+            string widgetToken = IssueWidgetSessionToken(uid, store);
+            return Results.Ok(new { ticketId = ticket, state = "AI", widgetToken });
         });
 
         app.MapPost("/magaza/widget/chat", async (JsonElement b, HttpRequest req) =>
@@ -515,7 +660,7 @@ public static class StoreApi
             return Results.Ok(ToolCatalog.Definitions());
         });
 
-        app.MapPost("/magaza/widget/tools/{name}", (string name, JsonElement b, HttpRequest req) =>
+        app.MapPost("/magaza/widget/tools/{name}", async (string name, JsonElement b, HttpRequest req) =>
         {
             var uid = User(req);
             using var db = Open();
@@ -525,7 +670,7 @@ public static class StoreApi
 
             try
             {
-                var result = CommerceTools.Execute(db, uid, name, b, req.Headers["Idempotency-Key"].ToString());
+                var resolver = new StoreConnectorResolver(Open, helpnest); var result = await ExecuteConnectorToolAsync(resolver, db, store, uid, name, b, req.Headers["Idempotency-Key"].ToString(), req.HttpContext.RequestAborted);
                 if (ticket != "" && name is not ("account" or "orders" or "returns" or "quote_order"))
                 {
                     var resultJson = JsonSerializer.SerializeToElement(result);
@@ -734,6 +879,48 @@ public static class StoreApi
                 store, p.ReturnDays, p.Threshold, p.FreeShipping, p.Shipping, p.ReturnsEnabled ? 1 : 0);
             return Results.Ok(p);
         });
+    }
+
+    private static async Task<object> ExecuteConnectorToolAsync(
+        StoreConnectorResolver resolver,
+        StoreDb db,
+        long storeId,
+        long customerId,
+        string toolName,
+        JsonElement body,
+        string idempotencyKey,
+        CancellationToken ct)
+    {
+        var connInfo = resolver.GetConnectionInfo(storeId);
+        if (!connInfo.AllowedTools.Contains(toolName, StringComparer.OrdinalIgnoreCase))
+            throw new StoreError(403, $"'{toolName}' aracÄ± bu maÄŸaza baÄŸlantÄ±sÄ± iÃ§in etkin deÄŸil.");
+
+        var connector = resolver.Resolve(storeId);
+        string idem = string.IsNullOrWhiteSpace(idempotencyKey) ? Guid.NewGuid().ToString("N") : idempotencyKey.Trim();
+
+        long ReadLong(string key) =>
+            body.ValueKind == JsonValueKind.Object && body.TryGetProperty(key, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt64(out var n) ? n : 0;
+        int ReadInt(string key, int defVal) =>
+            body.ValueKind == JsonValueKind.Object && body.TryGetProperty(key, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var n) ? n : defVal;
+
+        return toolName switch
+        {
+            "account" => await connector.VerifyCustomerAsync(storeId, customerId, null, ct),
+            "orders" => await connector.GetOrdersAsync(storeId, customerId, ct),
+            "get_order_items" => await connector.GetOrderItemsAsync(storeId, customerId, ReadLong("orderId"), ct),
+            "returns" => Task.FromResult<object>(CommerceTools.Execute(db, customerId, "returns", body, idem)).GetAwaiter().GetResult(),
+            "search_products" => await connector.SearchProductsAsync(storeId, CommerceTools.S(body, "query"), ReadInt("limit", 20), ct),
+            "get_product_stock" => await connector.GetProductStockAsync(storeId, ReadLong("productId"), ct),
+            "get_eligible_campaigns" => await connector.GetEligibleCampaignsAsync(storeId, customerId, string.IsNullOrWhiteSpace(CommerceTools.S(body, "context")) ? "general" : CommerceTools.S(body, "context"), ct),
+            "quote_order" => await connector.QuoteOrderAsync(storeId, customerId, body, ct),
+            "create_order" => await connector.CreateOrderAsync(storeId, customerId, body, idem, ct),
+            "cancel_order" => await connector.CancelOrderAsync(storeId, customerId, body, idem, ct),
+            "change_address" => await connector.ChangeAddressAsync(storeId, customerId, body, idem, ct),
+            "create_return" => await connector.CreateReturnAsync(storeId, customerId, body, idem, ct),
+            "cancel_return" => await connector.CancelReturnAsync(storeId, customerId, body, idem, ct),
+            "request_account_deletion" => await connector.RequestAccountDeletionAsync(storeId, customerId, body, idem, ct),
+            _ => throw new StoreError(404, $"Bilinmeyen araÃ§: {toolName}")
+        };
     }
 
     private static bool TryAnswerStoreCatalogQuery(StoreDb db, string asciiQuery, out string answer)
