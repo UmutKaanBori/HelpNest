@@ -15,7 +15,7 @@ Windows x64 ve .NET 11 SDK ile:
 - Mağaza: http://localhost:8000
 - Yönetim: http://localhost:5090
 
-Mağaza sahibi yönetim panelinde kayıt olur. **Şirket Politikaları → Bu mağazayı yerel satış sitesine bağla** ile bağlantıyı kurar. Müşteri mağazada kayıt olur; widget üzerinden önce teslimat adresini kaydeder. Yerel örnek uygulamada yeni müşteri hesabına bir kere 1.000 TL demo bakiyesi verilir. Bu bakiye gerçek ödeme değildir; banka/ödeme sağlayıcısı entegrasyonu bulunmaz.
+Mağaza sahibi HelpNest yönetim panelinde (5090) kayıt olur. Ardından mağazanın kendi **Mağaza Yönetimi** sayfasına (`http://localhost:8000/magaza/yonetim`) aynı mağaza sahibi hesabıyla girip HelpNest widget'ını etkinleştirir. Bu sayfa yerel örnek mağazanın entegrasyon ekranıdır; WooCommerce/WordPress yönetim paneli değildir. Müşteri mağazada kayıt olur; widget üzerinden önce teslimat adresini kaydeder. Yerel örnek uygulamada yeni müşteri hesabına bir kere 1.000 TL demo bakiyesi verilir. Bu bakiye gerçek ödeme değildir; banka/ödeme sağlayıcısı entegrasyonu bulunmaz.
 
 Mevcut `manav_v2.db` ve `helpnest_v1.db` dosyaları korunur; yeni alanlar eklenerek şema güncellenir. Eski bağlı mağazanın `store_id=0` siparişleri ilk açılışta mevcut bağlantıya atanır. Python yüz profilleri ONNX embedding profilleriyle uyumlu değildir; kullanıcıların şifreyle giriş yapıp yüz profilini yeniden kaydetmesi gerekir.
 
