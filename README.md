@@ -10,6 +10,8 @@ Windows x64 ve .NET 11 SDK ile:
 .\baslat.bat
 ```
 
+İnternetsiz sunumdan önce aynı makinede bir kez `dotnet restore HelpNest/HelpNest.csproj` çalıştırın. `baslat.bat` hazır paketlerle `--no-restore` kullanır; ilk kurulumda paketler hazır değilse geri yüklemeyi dener. `NU1900`, NuGet güvenlik verisine erişilemediğini belirtir; bir pakette açık bulunduğu anlamına gelmez.
+
 - Mağaza: http://localhost:8000
 - Yönetim: http://localhost:5090
 
@@ -40,6 +42,12 @@ Metin/PDF politikaları destek cevapları içindir. Parasal kararlar bu bölümd
 
 Bu dağıtım tek yerel satış sitesinin bir HelpNest mağazasına bağlanması içindir. Genel `/widget.js` gömülebilir anonim destek bileşeni soru-cevap sunar; müşteri hesabı gerektiren araçlar kimliği doğrulanmış mağaza widget'ındadır.
 
+## Mağaza platformu bağlantıları
+
+HelpNest'in mağaza işlemleri `IStoreConnector` üzerinden platformdan ayrılmıştır. Yerel örnek mağaza (`manav_local`) tam işlem akışını kullanır. WooCommerce (`woocommerce`) bağlayıcısı şu anda gerçek WooCommerce REST API'sinden ürün arama ve stok/fiyat okumayı destekler. WooCommerce müşteri oturumunu HelpNest müşterisine güvenli biçimde bağlayan eklenti henüz bulunmadığı için WooCommerce sipariş, adres, iade ve bakiye araçları kapalıdır; yerel örnek mağazanın bakiyesi WooCommerce ödemesi olarak gösterilmemelidir.
+
+Mağaza sahibi **Şirket Politikaları → Mağaza platformu bağlantısı** bölümünden WooCommerce adresini ve sunucu ortam değişkeninin adını kaydeder. Sunucudaki değişkenin değeri `ck_...:cs_...` biçiminde bir WooCommerce REST API anahtar çiftidir. Anahtarlar arayüze veya widget JavaScript'ine yazılmaz. Yerel gösterimde `http://127.0.0.1:...` kullanılabilir; uzak mağazada HTTPS zorunludur. **Bağlantıyı test et** ürün API'sine gerçek bir istek gönderir. Bu ayarlar yalnızca oturum açmış mağaza sahibine açıktır.
+
 ## Modeller
 
 - `model/best.onnx`: mevcut `best.pt` dosyasından dışa aktarılan 224×224 RGB sınıflandırıcı; sınıf isimleri `best_classes.json` içindedir. Eğitim sonrası güncellemek için `python export_model.py` kullanılabilir.
@@ -60,10 +68,12 @@ dotnet run --project tests/IntegrationTests.csproj --disable-build-servers
 
 Testler `.test-runs` altında izole veritabanları oluşturur ve `127.0.0.1:18891` üzerinde geçici sunucu açar. Parasal karar dalları test sınıflandırıcısıyla deterministik doğrulanır; gerçek ONNX modelleri ayrıca çalıştırılır. Test sınıflandırıcısı üretim HTTP uç noktalarından seçilemez.
 
+Güncel ImageSharp güvenlik düzeltmeleri `3.2.1` sürümündedir. Bu sürüm Debug derlemesini lisans anahtarı olmadan çalıştırır; Release derlemesi için Six Labors lisans anahtarı gerekir. Anahtarı depoya eklemeyin; uygun lisansı edinip derleme ortamında `SixLaborsLicenseKey` olarak sağlayın.
+
 `MANAV_DB`, `HELPNEST_DB` ve `HELPNEST_MODELS_DIR` değişkenleri izolasyon veya farklı veri konumu için kullanılabilir. `local_nuget` yerel paket kaynağıdır; ilk restore için mevcut kullanıcı paket önbelleği de kullanılır. Eski FastAPI, Streamlit ve ayrı Commerce sunucusu kaldırılmıştır.
 
 ## Yerel konuşma modeli ve kural onayı
 
-`HELPNEST_LLM_MODEL` değerini kurulu bir Ollama modelinin adına ayarlayın. İsteğe bağlı `HELPNEST_LLM_URL` varsayılan olarak `http://127.0.0.1:11434` adresidir. Model yoksa mevcut politika cevaplama ve otomatik temsilci aktarımı çalışır. C# sağlayıcı function calling ve NDJSON akışını destekler; mağaza widget'ı konuşma taslağını veritabanında saklar. Testte ayrı port kullanmak için `HELPNEST_SHOP_PORT` ayarlanabilir.
+`baslat.bat` sunum akışında harici model çağrısını kapatır. Mevcut politika cevaplama, konuşma taslağı ve otomatik temsilci aktarımı çevrimdışı çalışır. Önceki Ollama sağlayıcısı kodda kalır; yeni model yaklaşımı ayrı değerlendirilecektir. Testte ayrı port kullanmak için `HELPNEST_SHOP_PORT` ayarlanabilir.
 
 PDF yükleme sırasında çıkarılan parasal kurallar bekleyen öneri olarak saklanır. Mağaza sahibi `GET /api/policies/proposals` ile sürüm ve kaynakları inceler; `POST /api/policies/proposals/{id}/approve` ile onaylar veya `/reject` ile reddeder. Çelişkili öneride onay gövdesinde `{"acceptConflicts":true}` gerekir. Görsel analiz güven eşiği bu onayla etkinleştirilmez; ayrıca kalibre edilmelidir.

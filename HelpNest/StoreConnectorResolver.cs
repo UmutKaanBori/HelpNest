@@ -14,6 +14,7 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
         "quote_order", "create_order", "cancel_order", "change_address",
         "create_return", "cancel_return", "request_account_deletion"
     ];
+    static readonly string[] WooCommerceAllowedTools = ["search_products", "get_product_stock"];
 
     public void EnsureSchema()
     {
@@ -63,7 +64,7 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
         string testedRaw = Convert.ToString(r["last_tested_at"]) ?? "";
         string errRaw = Convert.ToString(r["last_error"]) ?? "";
 
-        IReadOnlyList<string> allowed = DefaultAllowedTools;
+        IReadOnlyList<string> allowed = type == "woocommerce" ? WooCommerceAllowedTools : DefaultAllowedTools;
         if (!string.IsNullOrWhiteSpace(toolsJson))
         {
             try
@@ -78,7 +79,7 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
             ? dt
             : null;
 
-        string status = !string.IsNullOrWhiteSpace(errRaw) ? "error" : "connected";
+        string status = !string.IsNullOrWhiteSpace(errRaw) ? "error" : testedAt.HasValue ? "connected" : "not_tested";
         return new StoreConnectionInfo(
             StoreId: storeId,
             ConnectorType: type,
@@ -103,30 +104,38 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
         EnsureSchema();
 
         string normalizedType = (connectorType ?? "manav_local").Trim().ToLowerInvariant();
-        if (normalizedType is not ("manav_local" or "custom_rest"))
-            throw new StoreError(400, "Desteklenmeyen connectorType: manav_local veya custom_rest olmalıdır.");
+        if (normalizedType is not ("manav_local" or "custom_rest" or "woocommerce"))
+            throw new StoreError(400, "Desteklenmeyen connectorType.");
 
         string cleanUrl = "";
-        if (normalizedType == "custom_rest")
+        if (normalizedType is "custom_rest" or "woocommerce")
             cleanUrl = CustomRestConnector.ValidateAndNormalizeBaseUrl(apiBaseUrl ?? "");
+        if (normalizedType == "woocommerce" && new Uri(cleanUrl).Scheme != Uri.UriSchemeHttps && !new Uri(cleanUrl).IsLoopback)
+            throw new StoreError(400, "WooCommerce API anahtarları için HTTPS gereklidir.");
 
         string cleanCredRef = (credentialRef ?? "").Trim();
-        var tools = (allowedTools ?? DefaultAllowedTools)
+        if (normalizedType == "woocommerce" &&
+            (cleanCredRef.Length == 0 || !System.Text.RegularExpressions.Regex.IsMatch(cleanCredRef, "^[A-Z_][A-Z0-9_]*$")))
+            throw new StoreError(400, "WooCommerce için geçerli bir sunucu ortam değişkeni adı gereklidir.");
+        var tools = (allowedTools ?? (normalizedType == "woocommerce" ? WooCommerceAllowedTools : DefaultAllowedTools))
             .Where(t => !string.IsNullOrWhiteSpace(t))
             .Select(t => t.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        if (tools.Length == 0) tools = DefaultAllowedTools;
+        if (tools.Length == 0) tools = normalizedType == "woocommerce" ? WooCommerceAllowedTools : DefaultAllowedTools;
+        if (normalizedType == "woocommerce" && tools.Except(WooCommerceAllowedTools, StringComparer.OrdinalIgnoreCase).Any())
+            throw new StoreError(400, "WooCommerce bağlantısında şimdilik yalnızca ürün arama ve stok araçları desteklenir.");
 
         using var db = dbFactory();
         db.Execute("""
-        INSERT INTO store_connections(store_id, connector_type, api_base_url, credential_ref, allowed_tools_json, last_error, updated_at)
-        VALUES($p0, $p1, $p2, $p3, $p4, '', datetime('now'))
+        INSERT INTO store_connections(store_id, connector_type, api_base_url, credential_ref, allowed_tools_json, last_tested_at, last_error, updated_at)
+        VALUES($p0, $p1, $p2, $p3, $p4, '', '', datetime('now'))
         ON CONFLICT(store_id) DO UPDATE SET
             connector_type = excluded.connector_type,
             api_base_url = excluded.api_base_url,
             credential_ref = excluded.credential_ref,
             allowed_tools_json = excluded.allowed_tools_json,
+            last_tested_at = '',
             last_error = '',
             updated_at = datetime('now')
         """, storeId, normalizedType, cleanUrl, cleanCredRef, JsonSerializer.Serialize(tools));
@@ -167,6 +176,11 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
     public IStoreConnector Resolve(long storeId)
     {
         var info = GetConnectionInfo(storeId);
+        if (info.ConnectorType == "woocommerce")
+        {
+            string? credentials = string.IsNullOrWhiteSpace(info.CredentialRef) ? null : Environment.GetEnvironmentVariable(info.CredentialRef);
+            return new WooCommerceConnector(info.ApiBaseUrl, credentials ?? "");
+        }
         if (info.ConnectorType == "custom_rest")
         {
             string? secret = null;

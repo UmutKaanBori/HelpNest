@@ -59,6 +59,30 @@ async Task<JsonElement> Return(long line,string token,int expected=200)
 }
 try
 {
+    await Send("/api/store/connection?storeId=1", token:null, method:"GET", expected:401);
+    await Send("/api/store/connection", new{storeId=1,connectorType="manav_local"}, expected:401);
+    await Send("/api/store/connection/test?storeId=1", expected:401);
+    Check(true,"mağaza bağlantı ayarları yalnızca mağaza sahibine açıktır");
+    using (var fakeHttp = new HttpClient(new WooHandler()))
+    {
+        var woo = new WooCommerceConnector("http://127.0.0.1:8888", "ck_test:cs_test", fakeHttp);
+        var catalog = JsonSerializer.SerializeToElement(await woo.SearchProductsAsync(1,"Muz"));
+        Check(catalog.GetProperty("products")[0].GetProperty("fiyat_kurus").GetInt64()==6050,
+            "WooCommerce ürün fiyatı kuruşa çevrilir");
+        var stock = JsonSerializer.SerializeToElement(await woo.GetProductStockAsync(1,12));
+        Check(stock.GetProperty("inStock").GetBoolean()&&stock.GetProperty("stok").GetInt64()==3,
+            "WooCommerce stok durumu gerçek API yanıtından okunur");
+        try { await woo.GetOrdersAsync(1,2); throw new Exception("Müşteri doğrulaması olmadan sipariş açıldı."); }
+        catch (UnsupportedConnectorOperationException) { Check(true,"doğrulanmamış WooCommerce sipariş erişimi kapalı"); }
+    }
+    try { new WooCommerceConnector("http://example.com", "ck_test:cs_test"); throw new Exception("Uzak HTTP kabul edildi."); }
+    catch (StoreError) { Check(true,"uzak WooCommerce anahtarları için HTTPS zorunlu"); }
+    var wooSettings=await Send("/api/store/connection",new{connectorType="woocommerce",apiBaseUrl="http://127.0.0.1:8888",credentialRef="HELPNEST_WOO_TEST"},token:"owner");
+    Check(wooSettings.GetProperty("allowedTools").GetArrayLength()==2,"WooCommerce bağlantısında yalnızca güvenli katalog araçları açık");
+    Check(wooSettings.GetProperty("status").GetString()=="not_tested", "kaydedilen bağlantı test edilmeden doğrulandı gösterilmez");
+    await Send("/api/store/connection",new{connectorType="woocommerce",apiBaseUrl="http://127.0.0.1:8888",credentialRef="HELPNEST_WOO_TEST",allowedTools=new[]{"cancel_order"}},token:"owner",expected:400);
+    Check(true,"WooCommerce için doğrulanmamış parasal araç açılamaz");
+    await Send("/api/store/connection",new{connectorType="manav_local"},token:"owner");
     await Send("/magaza/widget/tools/account",new{},expected:401);Check(true,"anonymous tools denied");
     var user=await Send("/kayit",new{ad="Test Customer",username="customer",sifre="password123"});string token=user.GetProperty("token").GetString()!;long uid=user.GetProperty("id").GetInt64();
     var other=await Send("/kayit",new{ad="Other Customer",username="other",sifre="password123"});string stranger=other.GetProperty("token").GetString()!;
@@ -189,6 +213,20 @@ sealed class TestAnalyzer : IProductAnalyzer
 {
     public double Confidence {get;set;}=0.99;
     public (string Label,double Confidence) Classify(byte[] bytes)=>("rottentomato",Confidence);
+}
+
+sealed class WooHandler : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (request.Headers.Authorization?.Scheme != "Basic" ||
+            request.RequestUri?.AbsolutePath is not ("/wp-json/wc/v3/products" or "/wp-json/wc/v3/products/12"))
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        const string product = "{\"id\":12,\"name\":\"Muz\",\"price\":\"60.50\",\"stock_status\":\"instock\",\"stock_quantity\":3}";
+        string json = request.RequestUri.AbsolutePath.EndsWith("/12") ? product : "["+product+"]";
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") });
+    }
 }
 
 

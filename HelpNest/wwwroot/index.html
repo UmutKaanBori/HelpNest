@@ -200,14 +200,14 @@
         <div class="view-head">
           <div>
             <h2>Mağazaya Özel Widget Kurulumu &amp; En Çok Sorulan Sorular</h2>
-            <p>Mağazanıza özel üretilen API anahtarı ile widget'ı sitenize bağlayın ve müşterilerin göreceği sık sorulan soruları yönetin.</p>
+            <p>Mağaza bağlantısını yönetim panelinden kurun; müşterilerin göreceği sık sorulan soruları buradan yönetin.</p>
           </div>
         </div>
 
         <div class="two-col">
           <div class="card">
             <h3>🔑 Mağazanıza Özel Widget Bağlantı Yöntemi</h3>
-            <p class="muted-p">Bu anahtar yalnızca <strong id="widget-store-name-label">mağazanız</strong> için üretilmiştir. Mağaza arayüzündeki <strong>"Widget API Anahtarı Bağla"</strong> alanına bu anahtarı girdiğinizde sitenize özel SSS ve eğitilmiş politika modeliniz aktifleşir.</p>
+            <p class="muted-p">Bu genel widget anahtarı <strong id="widget-store-name-label">mağazanızın</strong> anonim destek ve SSS bileşeni içindir. Müşteriler anahtar girmez; hesap ve sipariş işlemleri için ayrıca güvenli platform bağlantısı gerekir.</p>
 
             <div class="key-display-box">
               <div>
@@ -252,6 +252,21 @@
         <div class="card">
           <h3>Mağaza İşlemleri</h3>
           <button id="commerce-bind" type="button" class="btn">Bu mağazayı yerel satış sitesine bağla</button>
+          <form id="store-connection-form" class="stack-form">
+            <h4>Mağaza platformu bağlantısı</h4>
+            <label>Platform
+              <select id="store-connector-type">
+                <option value="manav_local">Yerel örnek mağaza</option>
+                <option value="woocommerce">WooCommerce</option>
+              </select>
+            </label>
+            <label>WooCommerce mağaza adresi<input id="store-api-url" type="url" placeholder="http://127.0.0.1:8888"></label>
+            <label>Sunucudaki API anahtarı değişkeninin adı<input id="store-credential-ref" placeholder="HELPNEST_WOO_CREDENTIALS" autocomplete="off"></label>
+            <p>WooCommerce için sunucuda değişken değeri <code>ck_...:cs_...</code> biçiminde olmalıdır. Anahtarları bu forma yazmayın. Müşteri işlemleri için güvenli oturum bağlantısı henüz tamamlanmadığından bu bağlantı şu anda ürün arama ve stok okuma ile sınırlıdır.</p>
+            <button type="submit" class="btn">Bağlantıyı kaydet</button>
+            <button id="store-connection-test" type="button" class="btn">Bağlantıyı test et</button>
+            <p id="store-connection-status" aria-live="polite"></p>
+          </form>
           <button id="commerce-refresh" type="button" class="btn">İşlem politikasını ve iadeleri yükle</button>
           <form id="commerce-policy-form" class="stack-form">
             <label>İade süresi (gün)<input id="cp-days" type="number" min="0" max="365" value="14" required></label>

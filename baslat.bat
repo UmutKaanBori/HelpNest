@@ -3,7 +3,13 @@ chcp 65001 >nul
 cd /d "%~dp0"
 set DOTNET_CLI_TELEMETRY_OPTOUT=1
 set DOTNET_NOLOGO=1
+set "HELPNEST_LLM_MODEL="
 if exist "%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe" set "PATH=%LOCALAPPDATA%\Microsoft\dotnet;%PATH%"
 echo Magaza: http://localhost:8000
 echo HelpNest: http://localhost:5090
-dotnet run --project HelpNest/HelpNest.csproj --no-launch-profile -- --urls "http://127.0.0.1:8000;http://127.0.0.1:5090"
+if not exist "HelpNest\obj\project.assets.json" (
+  echo Ilk kurulum icin NuGet paketleri hazirlaniyor...
+  dotnet restore HelpNest/HelpNest.csproj
+  if errorlevel 1 exit /b 1
+)
+dotnet run --project HelpNest/HelpNest.csproj --no-launch-profile --no-restore -- --urls "http://127.0.0.1:8000;http://127.0.0.1:5090"

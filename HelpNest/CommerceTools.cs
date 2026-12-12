@@ -90,12 +90,7 @@ public sealed class CommerceTools
     public static long N(JsonElement b,string key) => b.TryGetProperty(key,out var x)&&x.ValueKind==JsonValueKind.Number&&x.TryGetInt64(out var n)?n:0;
     public static long Store(StoreDb db)
     {
-        try
-        {
-            var connStore = db.Number("SELECT store_id FROM store_connections ORDER BY updated_at DESC, store_id DESC LIMIT 1");
-            if (connStore > 0) return connStore;
-        }
-        catch { }
+        // Yerel vitrinin mağazası, başka bir sahibin son güncellediği bağlantıdan seçilemez.
         return db.Number("SELECT id FROM hn.stores WHERE widget_key=(SELECT deger FROM magaza_ayarlari WHERE anahtar='widget_api_key')");
     }
     public static CommercePolicy Policy(StoreDb db,long store)

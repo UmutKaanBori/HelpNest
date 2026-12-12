@@ -393,8 +393,9 @@ public static class StoreApi
         app.MapGet("/api/store/connection", (long? storeId, HttpRequest req) =>
         {
             var resolver = new StoreConnectorResolver(Open, helpnest);
-            long resolvedStore = storeId ?? ownerStore(req) ?? throw new StoreError(401, "MaÄŸaza sahibi oturumu veya storeId gerekli.");
-            if (ownerStore(req).HasValue && storeId.HasValue && ownerStore(req)!.Value != storeId.Value)
+            long owner = ownerStore(req) ?? throw new StoreError(401, "Mağaza sahibi oturumu gerekli.");
+            long resolvedStore = storeId ?? owner;
+            if (resolvedStore != owner)
                 throw new StoreError(403, "BaÅŸka bir maÄŸazanÄ±n baÄŸlantÄ± bilgisine eriÅŸilemez.");
             var info = resolver.GetConnectionInfo(resolvedStore);
             return Results.Ok(new
@@ -413,10 +414,11 @@ public static class StoreApi
         app.MapPost("/api/store/connection", (JsonElement body, HttpRequest req) =>
         {
             var resolver = new StoreConnectorResolver(Open, helpnest);
+            long owner = ownerStore(req) ?? throw new StoreError(401, "Mağaza sahibi oturumu gerekli.");
             long targetStore = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("storeId", out var sEl) && sEl.TryGetInt64(out var sVal) && sVal > 0
                 ? sVal
-                : (ownerStore(req) ?? throw new StoreError(401, "MaÄŸaza sahibi oturumu veya storeId gerekli."));
-            if (ownerStore(req).HasValue && targetStore != ownerStore(req)!.Value)
+                : owner;
+            if (targetStore != owner)
                 throw new StoreError(403, "BaÅŸka bir maÄŸazanÄ±n baÄŸlantÄ± ayarlarÄ± deÄŸiÅŸtirilemez.");
 
             string connectorType = CommerceTools.S(body, "connectorType");
@@ -443,8 +445,9 @@ public static class StoreApi
         app.MapPost("/api/store/connection/test", async (long? storeId, HttpRequest req, CancellationToken ct) =>
         {
             var resolver = new StoreConnectorResolver(Open, helpnest);
-            long targetStore = storeId ?? ownerStore(req) ?? throw new StoreError(401, "MaÄŸaza sahibi oturumu veya storeId gerekli.");
-            if (ownerStore(req).HasValue && targetStore != ownerStore(req)!.Value)
+            long owner = ownerStore(req) ?? throw new StoreError(401, "Mağaza sahibi oturumu gerekli.");
+            long targetStore = storeId ?? owner;
+            if (targetStore != owner)
                 throw new StoreError(403, "BaÅŸka bir maÄŸazanÄ±n baÄŸlantÄ±sÄ± test edilemez.");
             var res = await resolver.TestConnectionAsync(targetStore, ct);
             return Results.Ok(res);

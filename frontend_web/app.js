@@ -410,19 +410,10 @@ function applyWidgetConnectionState(res) {
   state.widgetConnected = Boolean(res.connected && res.config);
   state.widgetConfig = res.config || null;
 
-  const openBtn = $("#widget-key-open-btn");
-  const btnText = $("#widget-connect-btn-text");
-  const disconnectBtn = $("#widget-disconnect-btn");
   const widgetRoot = $("#helpnest-widget-root");
 
   if (state.widgetConnected) {
     const cfg = state.widgetConfig;
-    openBtn.classList.add("connected");
-    btnText.textContent = `Widget Bağlı (${cfg.storeName})`;
-    $("#widget-key-input").value = cfg.widgetKey || "";
-    $("#widget-connect-desc").textContent =
-      `${cfg.storeName} mağazasına özel HelpNest widget'ı aktif (${cfg.pdfChunkCount ?? 0} PDF politika bilgi parçası yüklü).`;
-    disconnectBtn.classList.remove("hidden");
     widgetRoot.classList.remove("hidden");
 
     $("#widget-store-title").textContent = `${cfg.storeName} Canlı Destek`;
@@ -430,12 +421,6 @@ function applyWidgetConnectionState(res) {
     renderWidgetFaqs(cfg.faqs || []);
     startWidgetPolling();
   } else {
-    openBtn.classList.remove("connected");
-    btnText.textContent = "Widget API Anahtarı Bağla";
-    $("#widget-key-input").value = "";
-    $("#widget-connect-desc").textContent =
-      "Mağaza sahibi HelpNest panelindeki Şirket Politikaları bölümünden satış sitesini bağlayabilir.";
-    disconnectBtn.classList.add("hidden");
     widgetRoot.classList.add("hidden");
     $("#support-popover").classList.add("hidden");
     if (state.supportPollTimer) clearInterval(state.supportPollTimer);
@@ -599,45 +584,6 @@ function bindEvents() {
       await api("/cikis", { method: "POST" });
     } catch {}
     clearSession();
-  };
-
-  // Widget API Key Connector UI
-  $("#widget-key-open-btn").onclick = () => {
-    $("#widget-connect-panel").classList.toggle("hidden");
-  };
-  $("#widget-panel-close-btn").onclick = () => {
-    $("#widget-connect-panel").classList.add("hidden");
-  };
-
-  $("#form-widget-connect").onsubmit = async (e) => {
-    e.preventDefault();
-    const key = $("#widget-key-input").value.trim();
-    if (!key) return;
-    try {
-      const res = await api("/magaza/widget-bagla", {
-        method: "POST",
-        json: { key },
-      });
-      sessionStorage.removeItem("helpnestStoreTicket");
-      state.supportTicket = "";
-      applyWidgetConnectionState(res);
-      $("#widget-connect-panel").classList.add("hidden");
-      toast(`${res.config.storeName} mağazasına özel HelpNest widget'ı başarıyla eklendi!`);
-    } catch (err) {
-      toast(err.message, true);
-    }
-  };
-
-  $("#widget-disconnect-btn").onclick = async () => {
-    try {
-      await api("/magaza/widget-bagla", { method: "DELETE" });
-      sessionStorage.removeItem("helpnestStoreTicket");
-      state.supportTicket = "";
-      applyWidgetConnectionState({ connected: false });
-      toast("Widget bağlantısı kaldırıldı.");
-    } catch (err) {
-      toast(err.message, true);
-    }
   };
 
   // Store catalog interactions
