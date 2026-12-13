@@ -8,5 +8,9 @@ uploads/
 *.db-wal
 *.db-shm
 *.db
+llm_training/train.jsonl
+llm_training/test.jsonl
+llm_training/output/
+*.gguf
 test.jpg
 .yolo_cfg/

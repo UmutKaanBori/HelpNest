@@ -30,6 +30,9 @@ app.Use(async (ctx,next)=> {try{await next(ctx);}catch(StoreError e){ctx.Respons
 app.MapPost("/api/chat", (JsonElement body) => body.GetProperty("stream").GetBoolean()
     ? Results.Text("{\"message\":{\"content\":\"Mer\"},\"done\":false}\n{\"message\":{\"content\":\"haba\"},\"done\":true}\n", "application/x-ndjson")
     : Results.Json(new { message = new { content = "", tool_calls = new[] { new { function = new { name = "route_message", arguments = new { action = "order", product = "Muz", quantity = 1 } } } } } }));
+app.MapPost("/v1/chat/completions", (JsonElement body) => body.GetProperty("stream").GetBoolean()
+    ? Results.Text("data: {\"choices\":[{\"delta\":{\"content\":\"Mer\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"haba\"}}]}\n\ndata: [DONE]\n\n", "text/event-stream")
+    : Results.Json(new { choices = new[] { new { message = new { content = "{\"action\":\"order\",\"product\":\"Muz\",\"quantity\":1}" } } } }));
 var analyzer=new TestAnalyzer();
 StoreApi.Map(app,Directory.GetCurrentDirectory(),hn,req=>req.Headers.Authorization=="Bearer owner"?1L:null,analyzer);
 using(var db=new StoreDb(store,hn)) db.Execute("INSERT INTO magaza_ayarlari VALUES('widget_api_key','test-key')");
@@ -230,6 +233,17 @@ try
     Check(routed?.ToolCall?.Name=="route_message"&&routed.ToolCall.Arguments.GetProperty("action").GetString()=="order","Ollama function calling response parsed");
     var streamed=new List<string>();await foreach(var chunk in provider.StreamAsync("system","user",CancellationToken.None))streamed.Add(chunk);
     Check(string.Concat(streamed)=="Merhaba","Ollama NDJSON streaming parsed");
+    var localModel = new LlamaCppLlmProvider("http://127.0.0.1:18891", "helpnest-test");
+    var localTools = new object[] { new { type = "function", function = new { name = "route_message", parameters = new { type = "object", properties = new { action = new { type = "string" } }, required = new[] { "action" } } } } };
+    var routedLocal = await localModel.CompleteAsync("system", "user", localTools, CancellationToken.None);
+    Check(routedLocal?.ToolCall?.Name == "route_message" && routedLocal.ToolCall.Arguments.GetProperty("action").GetString() == "order",
+        "trained local model JSON tool route parsed");
+    var localStream = new List<string>();
+    await foreach (var chunk in localModel.StreamAsync("system", "user", CancellationToken.None)) localStream.Add(chunk);
+    Check(string.Concat(localStream) == "Merhaba", "local model SSE streaming parsed");
+    var offlineLocal = new LlamaCppLlmProvider("http://127.0.0.1:19999", "helpnest-test");
+    Check(await offlineLocal.CompleteAsync("system", "user", localTools, CancellationToken.None) == null,
+        "trained local model outage returns safe fallback signal");
     using(var agentDb=new StoreDb(store,hn))
     {
         var modelAgent=new ConversationAgent(()=>new StoreDb(store,hn),provider);

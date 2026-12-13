@@ -256,7 +256,10 @@ void TryAutoBindCommerceStoreIfUnbound(string widgetKey)
 InitDatabase();
 
 var faceService = new FaceService(projectRoot, dbPath);
-var llmProvider = new OllamaLlmProvider();
+ILLMProvider llmProvider = string.Equals(Environment.GetEnvironmentVariable("HELPNEST_LLM_BACKEND"),
+    "llamacpp", StringComparison.OrdinalIgnoreCase)
+    ? new LlamaCppLlmProvider()
+    : new OllamaLlmProvider();
 faceService.Initialize();
 app.Lifetime.ApplicationStopped.Register(faceService.Dispose);
 
