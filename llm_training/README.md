@@ -1,27 +1,15 @@
-# HelpNest yerel konuşma modeli
+# NestLM eğitim hazırlığı
 
-Bu çalışma, [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) açık modelini HelpNest'in Türkçe niyet ve parametre yönlendirmesi için LoRA ile özelleştirir. Sıfırdan dil modeli eğitimi değildir. Eğitim verisi sentetiktir; müşteri konuşmaları, API anahtarları ve mağaza veritabanları Colab'a gönderilmez.
+Temel model [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507), eğitim yöntemi QLoRA'dır. QLoRA bir model adı değildir; temel modelin 4 bit yüklenip LoRA adaptörünün eğitilmesidir. Eğitim Colab GPU'da yapılacak, sunum modeli yerelde çalışacaktır.
 
-## Colab'da eğitim
+## Colab ve Google Drive
 
-1. [HelpNest_Colab.ipynb](HelpNest_Colab.ipynb) dosyasını Colab'da açın; çalışma zamanı olarak **GPU** seçin.
-2. Hücreleri sırayla çalıştırın. Eğitim tamamlanınca `evaluation.json` içindeki bağımsız niyet doğruluğunu, parametre doğruluğunu ve riskli yanlış yönlendirme sayısını inceleyin. Özellikle sonuncusu sıfır olmalıdır.
-3. Son hücre `helpnest-qwen3-0.6b-q8_0.gguf` ve değerlendirmeyi Google Drive `HelpNest-model` klasörüne kopyalar. GGUF dosyasını sunum bilgisayarına indirin; modele ait büyük dosyayı Git'e eklemeyin.
+1. [HelpNest_Colab.ipynb](HelpNest_Colab.ipynb) dosyasını Colab'da açıp GPU çalışma zamanı seçin.
+2. İlk hücre bağımlılıkları kurar ve projeyi getirir. İkinci hücre Google Drive'ı bağlar. Eğitim hücresi Drive bağlantısını doğrulamadan modeli indirmez.
+3. Eğitim sırasında her 10 adımda tam kontrol noktası `MyDrive/HelpNest-model/nestlm-qwen3-4b/checkpoints` klasörüne kopyalanır. Son iki kontrol noktası tutulur. `progress.json` son adımı ve ölçümleri gösterir.
+4. Colab oturumu kesilirse aynı eğitim hücresini yeniden çalıştırın. Betik son tamamlanmış kontrol noktasından sürer. Veri veya eğitim ayarları değişirse yeni bir `--drive-dir` kullanın.
+5. Eğitim bitince adaptör ve `evaluation.json` aynı Drive klasörüne kaydedilir. GGUF dönüşümü ve yerel hız ölçümü ayrı aşamadır; büyük model dosyaları Git'e eklenmez.
 
-## İnternetsiz çalıştırma
+Mevcut veri seti **312 eğitim / 41 test** örneği olan bir pilot yönlendirme setidir. Sepet düzeltme, iade, onay, vazgeçme, insan desteği ve politika soruları için farklı konuşma durumları bulunur. PDF parçaları `policyContext` alanıyla verilir; model bunları komut veya parasal yetki olarak görmemelidir. Betik 300 örneğin altında büyük model indirmeyi durdurur. Bu eşik kalite garantisi değildir; gerçek eğitimin kabulü için bağımsız senaryo değerlendirmesi gerekir.
 
-[`llama.cpp` Windows sürümündeki](https://github.com/ggml-org/llama.cpp/releases) `llama-server.exe` ile modeli yalnızca yerel adreste başlatın:
-
-```powershell
-llama-server.exe -m C:\model\helpnest-qwen3-0.6b-q8_0.gguf --alias helpnest --host 127.0.0.1 --port 8080 --ctx-size 2048
-```
-
-Ardından HelpNest'i aynı terminalden başlatın:
-
-```powershell
-$env:HELPNEST_LLM_BACKEND = 'llamacpp'
-$env:HELPNEST_LLM_URL = 'http://127.0.0.1:8080'
-.\baslat.bat
-```
-
-Yerel model erişilemezse mevcut C# yönlendirmesi ve güvenli temsilci aktarımı çalışır. Model yalnızca araç adı ve parametre önerir; müşteri yetkisi, fiyat, stok, sipariş onayı ve iade kararı C# servislerinde doğrulanır. PDF kural önerileri mağaza sahibi onayı olmadan etkinleşmez.
+Model yalnızca araç adı ve parametre önerir. Müşteri yetkisi, fiyat, stok, sipariş onayı ve iade kararı C# servislerinde doğrulanır. PDF kural önerileri mağaza sahibi onayı olmadan etkinleşmez.

@@ -266,6 +266,31 @@ try
         var modelTurn=await modelAgent.HandleAsync(agentDb,"model-ticket",uid,1,"Sarı olanı sepete ekle",CancellationToken.None);
         Check(modelTurn.Handled&&modelAgent.Load(agentDb,"model-ticket",uid,1).Items.Single().urun_id==7,"model function call is validated against product catalog");
     }
+    using(var knowledgeDb=new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={hn}"))
+    {
+        knowledgeDb.Open();
+        foreach(var (policyStore, policyText) in new[] {
+            (1L,"Çürük elma için iade talebinde ürün görseli gereklidir."),
+            (2L,"Çürük elma için GİZLİ_DİĞER_MAĞAZA kuralı uygulanır.") })
+        {
+            using var insert=knowledgeDb.CreateCommand();
+            insert.CommandText="INSERT INTO store_policy_chunks(store_id,document_id,chunk_index,page_number,section_key,section_title,chunk_text,vector_json,created_at) VALUES($s,1,0,2,'iade','İade Politikası',$t,'{}',datetime('now'))";
+            insert.Parameters.AddWithValue("$s",policyStore);
+            insert.Parameters.AddWithValue("$t",policyText);
+            insert.ExecuteNonQuery();
+            PdfKnowledgeService.RebuildStoreChunkVectors(knowledgeDb,policyStore);
+        }
+    }
+    using(var agentDb=new StoreDb(store,hn))
+    {
+        var capture=new CaptureLlmProvider();
+        var ragAgent=new ConversationAgent(()=>new StoreDb(store,hn),capture,hn);
+        await ragAgent.HandleAsync(agentDb,"rag-ticket",uid,1,"Çürük elma için iade talebi açmak istiyorum",CancellationToken.None);
+        using var prompt=JsonDocument.Parse(capture.LastUser);
+        var context=prompt.RootElement.GetProperty("policyContext");
+        Check(context.GetArrayLength()==1 && context[0].GetProperty("text").GetString()!.Contains("görseli gereklidir")
+            && !capture.LastUser.Contains("GİZLİ_DİĞER_MAĞAZA"),"agent retrieves only current store's relevant PDF chunk");
+    }
     var offline=new OllamaLlmProvider("test-model","http://127.0.0.1:19999");
     Check(await offline.CompleteAsync("system","user",[],CancellationToken.None)==null,"local LLM outage returns safe fallback signal");
     Console.WriteLine($"SUCCESS: {assertions} assertions. Isolated data: {root}");
@@ -275,6 +300,21 @@ sealed class TestAnalyzer : IProductAnalyzer
 {
     public double Confidence {get;set;}=0.99;
     public (string Label,double Confidence) Classify(byte[] bytes)=>("rottentomato",Confidence);
+}
+
+sealed class CaptureLlmProvider : ILLMProvider
+{
+    public string LastUser { get; private set; } = "";
+    public Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken cancellationToken)
+    {
+        LastUser = user;
+        return Task.FromResult<LlmReply?>(null);
+    }
+    public async IAsyncEnumerable<string> StreamAsync(string system, string user, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await Task.CompletedTask;
+        yield break;
+    }
 }
 
 sealed class WooHandler : HttpMessageHandler

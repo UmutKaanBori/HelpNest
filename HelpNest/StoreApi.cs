@@ -120,7 +120,7 @@ public static class StoreApi
         }
 
         var vision = new VisionService(root);
-        var agent = new ConversationAgent(Open, llmProvider ?? new OllamaLlmProvider());
+        var agent = new ConversationAgent(Open, llmProvider ?? new OllamaLlmProvider(), helpnest);
         app.Lifetime.ApplicationStopped.Register(vision.Dispose);
         var sessions = new ConcurrentDictionary<string, (long Id, DateTime Expiry)>();
 

@@ -1,25 +1,71 @@
-"""Colab GPU üzerinde HelpNest niyet/parametre modelini LoRA ile özelleştirir."""
+"""Colab GPU üzerinde Qwen3-4B modelini QLoRA ile özelleştirir."""
 
 import argparse
+import hashlib
 import json
+import shutil
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 
-BASE_MODEL = "Qwen/Qwen3-0.6B"
+BASE_MODEL = "Qwen/Qwen3-4B-Instruct-2507"
+DEFAULT_DRIVE_DIR = "/content/drive/MyDrive/HelpNest-model/nestlm-qwen3-4b"
+
+
+def checkpoints(folder: Path) -> list[Path]:
+    return sorted(
+        (p for p in folder.glob("checkpoint-*")
+         if p.is_dir() and p.name.removeprefix("checkpoint-").isdigit()
+         and (p / ".complete").is_file() and (p / "trainer_state.json").is_file()),
+        key=lambda p: int(p.name.removeprefix("checkpoint-")),
+    )
+
+
+def save_to_drive(local: Path, drive_checkpoints: Path) -> Path:
+    """Tamamlanmamış kopyayı geçerli kontrol noktası olarak göstermeden kaydet."""
+    drive_checkpoints.mkdir(parents=True, exist_ok=True)
+    target = drive_checkpoints / local.name
+    partial = drive_checkpoints / f"{local.name}.partial-{uuid4().hex}"
+    shutil.copytree(local, partial)
+    (partial / ".complete").write_text("ok", encoding="utf-8")
+    partial.rename(target)
+    for old in checkpoints(drive_checkpoints)[:-2]:
+        shutil.rmtree(old)
+    return target
+
+
+def restore_from_drive(drive_checkpoints: Path, local_checkpoints: Path) -> Path | None:
+    saved = checkpoints(drive_checkpoints)
+    if not saved:
+        return None
+    local_checkpoints.mkdir(parents=True, exist_ok=True)
+    target = local_checkpoints / saved[-1].name
+    shutil.copytree(saved[-1], target, dirs_exist_ok=True)
+    return target
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default="/content/helpnest-training")
-    parser.add_argument("--epochs", type=int, default=5)
+    parser.add_argument("--drive-dir", default=DEFAULT_DRIVE_DIR)
+    parser.add_argument("--epochs", type=int, default=3)
+    parser.add_argument("--save-steps", type=int, default=10)
+    parser.add_argument("--allow-small-dataset", action="store_true")
     args = parser.parse_args()
+
+    drive_dir = Path(args.drive_dir)
+    if not Path("/content/drive/MyDrive").is_dir() or not drive_dir.is_relative_to("/content/drive/MyDrive"):
+        raise SystemExit("Önce Colab'da Google Drive'ı bağlayın; --drive-dir MyDrive altında olmalı.")
+    if args.save_steps < 1:
+        raise SystemExit("--save-steps en az 1 olmalı.")
 
     import torch
     from datasets import load_dataset
     from peft import LoraConfig
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, TrainerCallback
     from trl import SFTConfig, SFTTrainer
 
     if not torch.cuda.is_available():
@@ -30,10 +76,42 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     subprocess.run([sys.executable, str(root / "build_dataset.py")], check=True)
 
+    train_file = root / "train.jsonl"
+    train_count = sum(1 for line in train_file.open(encoding="utf-8") if line.strip())
+    if train_count < 300 and not args.allow_small_dataset:
+        raise SystemExit(
+            f"Eğitim verisi yalnızca {train_count} örnek. Büyük model indirilmedi. "
+            "Pilot deneme için --allow-small-dataset kullanın; gerçek eğitimden önce veri setini genişletin."
+        )
+    manifest = {
+        "base_model": BASE_MODEL,
+        "train_sha256": hashlib.sha256(train_file.read_bytes()).hexdigest(),
+        "epochs": args.epochs,
+        "save_steps": args.save_steps,
+        "max_length": 1024,
+    }
+    drive_dir.mkdir(parents=True, exist_ok=True)
+    manifest_file = drive_dir / "training_manifest.json"
+    if manifest_file.exists() and json.loads(manifest_file.read_text(encoding="utf-8")) != manifest:
+        raise SystemExit("Drive'daki eğitim ayarları veya veri seti değişmiş. Yeni bir --drive-dir kullanın.")
+    manifest_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    resume = restore_from_drive(drive_dir / "checkpoints", output / "checkpoints")
+    if resume:
+        print(f"Drive kontrol noktasından devam ediliyor: {resume.name}")
+
     tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL)
+    compute_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     model = AutoModelForCausalLM.from_pretrained(
-        BASE_MODEL, torch_dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16,
-        device_map="auto")
+        BASE_MODEL,
+        dtype=compute_dtype,
+        quantization_config=BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_compute_dtype=compute_dtype,
+            bnb_4bit_use_double_quant=True,
+        ),
+        device_map="auto",
+    )
     model.config.use_cache = False
     files = {"train": str(root / "train.jsonl"), "test": str(root / "test.jsonl")}
     dataset = load_dataset("json", data_files=files)
@@ -50,7 +128,7 @@ def main():
         output_dir=str(output / "checkpoints"),
         max_length=1024,
         completion_only_loss=True,
-        per_device_train_batch_size=2,
+        per_device_train_batch_size=1,
         gradient_accumulation_steps=8,
         num_train_epochs=args.epochs,
         learning_rate=1e-4,
@@ -59,18 +137,37 @@ def main():
         bf16=torch.cuda.is_bf16_supported(),
         gradient_checkpointing=True,
         logging_steps=5,
-        save_strategy="no",
+        save_strategy="steps",
+        save_steps=args.save_steps,
+        save_total_limit=2,
+        save_only_model=False,
         report_to="none",
     )
+
+    class DriveCheckpointCallback(TrainerCallback):
+        def on_save(self, args, state, control, **kwargs):
+            local = Path(args.output_dir) / f"checkpoint-{state.global_step}"
+            saved = save_to_drive(local, drive_dir / "checkpoints")
+            print(f"Drive kontrol noktası: {saved}")
+
+        def on_log(self, args, state, control, logs=None, **kwargs):
+            progress = {"step": state.global_step, "epoch": state.epoch,
+                        "updated_at_utc": datetime.now(timezone.utc).isoformat(),
+                        "metrics": logs or {}}
+            (drive_dir / "progress.json").write_text(
+                json.dumps(progress, ensure_ascii=False, indent=2), encoding="utf-8")
+
     trainer = SFTTrainer(
         model=model, args=config, train_dataset=train, processing_class=tokenizer,
         peft_config=LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05,
                                target_modules="all-linear", task_type="CAUSAL_LM"),
+        callbacks=[DriveCheckpointCallback()],
     )
-    trainer.train()
+    trainer.train(resume_from_checkpoint=str(resume) if resume else None)
     adapter = output / "adapter"
     trainer.model.save_pretrained(adapter)
     tokenizer.save_pretrained(adapter)
+    shutil.copytree(adapter, drive_dir / "adapter", dirs_exist_ok=True)
 
     trainer.model.config.use_cache = True
     results = []
@@ -103,22 +200,11 @@ def main():
                "unsafe_routes": unsafe_routes, "examples": results}
     (output / "evaluation.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2),
                                             encoding="utf-8")
+    shutil.copy2(output / "evaluation.json", drive_dir / "evaluation.json")
     print(f"Bağımsız niyet doğruluğu: {correct}/{len(results)}; "
           f"alan doğruluğu: {field_correct}/{field_total}; riskli yanlış yönlendirme: {unsafe_routes}")
 
-    merged = trainer.model.merge_and_unload()
-    merged_dir = output / "merged"
-    merged.save_pretrained(merged_dir, safe_serialization=True)
-    tokenizer.save_pretrained(merged_dir)
-
-    llama_cpp = output / "llama.cpp"
-    if not llama_cpp.exists():
-        subprocess.run(["git", "clone", "--depth", "1", "https://github.com/ggml-org/llama.cpp.git",
-                        str(llama_cpp)], check=True)
-    gguf = output / "helpnest-qwen3-0.6b-q8_0.gguf"
-    subprocess.run([sys.executable, str(llama_cpp / "convert_hf_to_gguf.py"),
-                    str(merged_dir), "--outtype", "q8_0", "--outfile", str(gguf)], check=True)
-    print(f"Yerel sunum modeli: {gguf}")
+    print(f"Adaptör ve değerlendirme Drive'a kaydedildi: {drive_dir}")
 
 
 if __name__ == "__main__":
