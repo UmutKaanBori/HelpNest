@@ -113,10 +113,16 @@
 .chat-extra { padding: 6px 14px; display: flex; gap: 8px; }
 .chat-extra select { width: auto; padding: 4px 8px; font-size: 0.85rem; }
 .widget-tools { border-top: 1px solid var(--border); padding: 6px 14px; font-size: 0.9rem; max-height: 42%; overflow-y: auto; }
+.widget-tools.return-active { max-height: 60%; }
 .widget-tools summary { cursor: pointer; color: var(--text-2); padding: 4px 0; }
 .widget-tools label { font-size: 0.87rem; color: var(--text-2); display: flex; flex-direction: column; gap: 4px; }
 .widget-tools #tool-suggestions { display: flex; flex-direction: column; gap: 6px; }
 .widget-tools #tool-suggestions button { text-align: left; }
+.tool-step-intro { margin: 0; font-size: 0.85rem; color: var(--text-2); }
+.tool-photo-preview { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 0.8rem; color: var(--text-2); }
+.tool-photo-preview.hidden { display: none; }
+.tool-photo-preview img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
+.tool-photo-preview span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool-result { white-space: pre-wrap; font-size: 0.88rem; color: var(--text-2); }
 .tool-result:empty { display: none; }
 .chat-input { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--border); }
