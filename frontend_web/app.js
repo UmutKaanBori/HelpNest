@@ -534,10 +534,23 @@ async function syncHelpNestWidget(extra = {}) {
   const msgEl = $("#support-messages");
   const messages = data.messages || [];
   const nearBottom = msgEl.scrollHeight - msgEl.scrollTop - msgEl.clientHeight < 60;
-  msgEl.innerHTML = messages.map((m) => {
+  const lastBot = messages.map((m) => m.sender).lastIndexOf("HelpNest AI");
+  const open = data.state === "AI";
+  msgEl.innerHTML = messages.map((m, i) => {
     const cls = m.sender === "Müşteri" ? "user" : m.sender === "Müşteri Temsilcisi" ? "agent" : m.sender === "Sistem" ? "system" : "bot";
     const who = cls === "user" ? "" : `<span class="who">${esc(m.sender === "HelpNest AI" ? "Asistan" : m.sender)}</span>`;
-    return `<div class="msg ${cls}">${who}${esc(m.message)}</div>`;
+    let meta = {};
+    try { meta = m.meta ? JSON.parse(m.meta) : {}; } catch { meta = {}; }
+    // Where the answer came from: the store's own document or its live data.
+    const sources = (meta.sources || []).filter((s) => s.title);
+    const src = sources.length
+      ? `<div class="msg-source">Kaynak: ${sources.map((s) => esc(s.title) + (s.page ? `, sayfa ${s.page}` : "")).filter((v, k, a) => a.indexOf(v) === k).join(" · ")}</div>`
+      : "";
+    // Quick replies only under the newest assistant message, and only while the assistant is answering.
+    const quick = open && i === lastBot && i === messages.length - 1 && (meta.suggestions || []).length
+      ? `<div class="msg-quick">${meta.suggestions.map((q) => `<button class="chip" type="button" data-quick="${esc(q)}">${esc(q)}</button>`).join("")}</div>`
+      : "";
+    return `<div class="msg ${cls}">${who}<div class="msg-text">${esc(m.message)}</div>${src}</div>${quick}`;
   }).join("");
   if (nearBottom || messages.length !== state.lastMessageCount) msgEl.scrollTop = msgEl.scrollHeight;
   state.lastMessageCount = messages.length;
@@ -715,6 +728,12 @@ function bindEvents() {
     state.supportTicket = "";
     state.lastMessageCount = 0;
     await syncHelpNestWidget();
+  };
+  $("#support-messages").onclick = (e) => {
+    const q = e.target.closest("[data-quick]");
+    if (!q) return;
+    $("#support-input").value = q.dataset.quick;
+    $("#support-form").requestSubmit();
   };
   $("#support-form").onsubmit = async (e) => {
     e.preventDefault();

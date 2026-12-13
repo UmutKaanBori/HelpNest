@@ -54,9 +54,22 @@ Hedef: göz yormayan, süssüz ve işe odaklı bir arayüz.
 - **Sepet karışması:** Sepet artık kullanıcıya özel saklanıyor; aynı bilgisayarda başka hesapla girince önceki kişinin sepeti görünmüyor.
 - **Tutar biçimi:** Müşteriye giden mesajlarda tutarlar Türkçe biçimde (219,90 TL) yazılıyor.
 
+## 3c. Sohbet asistanı: uydurmadan, kayda dayalı cevaplar
+
+Asistan hâlâ serbest metin üreten bir dil modeli kullanmıyor (Ollama kurulu ama kapalı, gerek de yok). Bunun yerine her cümlesi ya mağazanın kendi politika belgesinden alınan, ya da veritabanından hesaplanan yeni bir cevap katmanı eklendi (`HelpNest/GroundedAnswerer.cs`).
+
+- **Cümle düzeyinde arama:** Politika PDF'i parçalar yerine cümlelere bölünüyor; soru Türkçe eş anlamlı gruplarıyla (teslimat/kargo/sevk, ödeme/kapıda/kart, iptal/vazgeç…) genişletiliyor. Önceden "Kargo ücreti ne kadar?" sorusuna iptal kuralı da yapışıyordu; artık sadece ilgili cümleler geliyor.
+- **Kişiye özel bilgi:** "İade süresi kaç gün?" sorusunda kural cümlesinin altına "#1 numaralı siparişinizde iade talebini 27 Aralık tarihine kadar açabilirsiniz" gibi, müşterinin kendi sipariş tarihinden hesaplanan son gün ekleniyor. "Siparişim ne zaman gelir?" artık temsilciye düşmüyor: siparişin gerçek durumu ve belgede yazan gönderim kuralı gösteriliyor; belgede yoksa tahmini tarih uydurulmuyor, bu açıkça söyleniyor.
+- **Ürün soruları:** "Domates kaç para?", "Ürünleriniz neler?" güncel katalogdan cevaplanıyor (önceden temsilciye aktarılıyordu).
+- **Bilinmeyeni itiraf etme:** "Organik ürününüz var mı?" gibi kayıtlarda olmayan bir özellik sorulursa asistan "bu bilgi kayıtlarımızda yok" diyor ve temsilciye aktarıyor; tahmin yürütmüyor.
+- **Güncel ayar uyarısı:** Kargo cevabında belgedeki rakamlar mağazanın şu an uyguladığı ayarla tutmuyorsa, uygulanan güncel ücret ayrıca belirtiliyor.
+- **Soru ile işlem ayrımı:** "Siparişimi iptal edersem param ne olur?" gibi koşullu sorular artık doğrudan iptal onayı açmıyor; kural cevabı veriliyor.
+- **Daha doğal metin:** Teknik "Güven: %47" ibaresi kaldırıldı; cevabın altında küçük bir "Kaynak: İade Politikası, sayfa 1" satırı var. Sipariş ve iade durumları "HAZIRLANIYOR" yerine "hazırlanıyor" gibi okunur hâlde, tutarlar Türkçe biçimde (94,90 TL). Temsilciye aktarma mesajı da sade: "Bu sorunun cevabını mağazanın kayıtlarında bulamadım. Tahminde bulunmak yerine…"
+- **Hızlı soru düğmeleri:** Son asistan mesajının altında konuya uygun 1–3 öneri çıkıyor ("İade yapmak istiyorum", "Siparişim ne zaman gelir?" gibi). Kaynak ve öneriler `ticket_messages.meta` sütununda saklanıyor; sütun mevcut veritabanlarına otomatik ekleniyor.
+
 ## 4. Testler
 
-Entegrasyon testleri 63 → **69** doğrulama, hepsi geçiyor. Yeni testler: adres kaydı (kısa adres reddi dahil), iade cevabının hangi kontrolün takıldığını doğru söylemesi, temsilci kuyruğu gerekçesi, ML genel bakışın yalnızca sahibe açık olması, ön kontrolün güven skorunu sızdırmaması.
+Entegrasyon testleri 63 → **74** doğrulama, hepsi geçiyor. Sohbet için eklenenler: karşılamada öneri düğmeleri, fiyatın katalogdan cevaplanması, bilinmeyen ürün özelliğinin itiraf edilip aktarılması, koşullu sorunun iptal başlatmaması, sipariş durumunun müşterinin kendi siparişinden cevaplanması. Yeni testler: adres kaydı (kısa adres reddi dahil), iade cevabının hangi kontrolün takıldığını doğru söylemesi, temsilci kuyruğu gerekçesi, ML genel bakışın yalnızca sahibe açık olması, ön kontrolün güven skorunu sızdırmaması.
 
 Tarayıcıda uçtan uca denendi: giriş → sepet → adresli sipariş → çürük ürün fotoğrafıyla iade → konsolda inceleme ve ret → kalibrasyona yansıma; ML laboratuvarında gerçek ONNX modeliyle görüntü analizi ve politika modeli açıklaması.
 

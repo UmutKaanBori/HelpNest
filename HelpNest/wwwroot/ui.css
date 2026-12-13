@@ -241,6 +241,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .msg.bot { align-self: flex-start; }
 .msg.agent { align-self: flex-start; background: var(--info-soft); border-color: #d6e1ee; }
 .msg.system { align-self: center; border: 0; background: transparent; color: var(--muted); font-size: 0.82rem; text-align: center; max-width: 95%; padding: 2px 6px; }
+.msg-source { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--border); font-size: 0.76rem; color: var(--muted); white-space: normal; }
+.msg-quick { align-self: flex-start; display: flex; flex-wrap: wrap; gap: 6px; max-width: 92%; }
+.msg-quick .chip { font-size: 0.8rem; }
 
 /* ---------- Toasts ---------- */
 .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 300; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }

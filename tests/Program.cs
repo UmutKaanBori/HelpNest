@@ -212,6 +212,19 @@ try
     var incidentTicket=await Send("/magaza/widget/start",new{},token);
     var incident=await Send("/magaza/widget/chat",new{ticketId=incidentTicket.GetProperty("ticketId").GetString(),message="Yanlış ürün geldi"},token);
     Check(incident.GetProperty("state").GetString()=="TEMSILCI"&&incident.GetProperty("urgencyScore").GetInt64()>=40,"wrong delivery incident escalates safely");
+    async Task<JsonElement> Ask(string text){var t=await Send("/magaza/widget/start",new{},token);return await Send("/magaza/widget/chat",new{ticketId=t.GetProperty("ticketId").GetString(),message=text},token);}
+    string LastText(JsonElement chat){var m=chat.GetProperty("messages");return m[m.GetArrayLength()-1].GetProperty("message").GetString()!;}
+    var greetStart=await Send("/magaza/widget/start",new{},token);
+    var greet=await Send("/magaza/widget/chat",new{ticketId=greetStart.GetProperty("ticketId").GetString(),message=""},token);
+    Check(greet.GetProperty("messages")[0].GetProperty("meta").GetString()!.Contains("suggestions"),"assistant greeting carries quick reply suggestions");
+    var price=await Ask("Domates kaç para?");
+    Check(price.GetProperty("state").GetString()=="AI"&&LastText(price).Contains("Domates")&&LastText(price).Contains("TL"),"product price answered from catalog, not escalated");
+    var organic=await Ask("Organik ürününüz var mı?");
+    Check(organic.GetProperty("state").GetString()=="TEMSILCI"&&LastText(organic).Contains("bilgisi bulunmuyor"),"unknown product attribute is admitted and escalated, not guessed");
+    var hypothetical=await Ask("Siparişimi iptal edersem param ne olur?");
+    Check(hypothetical.GetProperty("conversation").GetProperty("status").GetString()!="AWAITING_CONFIRMATION","conditional question does not start a cancellation");
+    var whereIsOrder=await Ask("Siparişim ne zaman gelir?");
+    Check(whereIsOrder.GetProperty("state").GetString()=="AI"&&LastText(whereIsOrder).Contains('#'),"order status question answered with the customer's own orders");
     var provider=new OllamaLlmProvider("test-model","http://127.0.0.1:18891");
     var routed=await provider.CompleteAsync("system","user",[],CancellationToken.None);
     Check(routed?.ToolCall?.Name=="route_message"&&routed.ToolCall.Arguments.GetProperty("action").GetString()=="order","Ollama function calling response parsed");

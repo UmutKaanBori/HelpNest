@@ -55,6 +55,20 @@ public static class StoreApi
             alter.CommandText = "ALTER TABLE tickets ADD COLUMN urgency_score INTEGER NOT NULL DEFAULT 0";
             alter.ExecuteNonQuery();
         }
+        // Sources and quick replies of an assistant message (JSON), shown under the bubble.
+        bool hasMetaCol = false;
+        using (var info = hnConn.CreateCommand())
+        {
+            info.CommandText = "PRAGMA table_info(ticket_messages)";
+            using var reader = info.ExecuteReader();
+            while (reader.Read()) if (reader.GetString(1) == "meta") hasMetaCol = true;
+        }
+        if (!hasMetaCol)
+        {
+            using var alter = hnConn.CreateCommand();
+            alter.CommandText = "ALTER TABLE ticket_messages ADD COLUMN meta TEXT";
+            alter.ExecuteNonQuery();
+        }
     }
 
     private static string BuildCustomerContextSummary(StoreDb db, long uid, long store, string reason, string latestDetail)
@@ -244,8 +258,9 @@ public static class StoreApi
             return ticket;
         }
 
-        void Message(StoreDb db, string ticket, string sender, string message) =>
-            db.Execute("INSERT INTO hn.ticket_messages(ticket_id,sender,message,created_at) VALUES($p0,$p1,$p2,datetime('now'))", ticket, sender, message);
+        void Message(StoreDb db, string ticket, string sender, string message, object? meta = null) =>
+            db.Execute("INSERT INTO hn.ticket_messages(ticket_id,sender,message,created_at,meta) VALUES($p0,$p1,$p2,datetime('now'),$p3)",
+                ticket, sender, message, meta == null ? null : JsonSerializer.Serialize(meta, JsonSerializerOptions.Web));
 
         void EscalateToRepresentative(StoreDb db, long uid, long store, string ticket, string reason, string triggerText, string aiNotice)
         {
@@ -272,7 +287,7 @@ public static class StoreApi
             urgencyScore = db.Number("SELECT urgency_score FROM hn.tickets WHERE id=$p0", ticket),
             conversation = db.Rows("SELECT uid,store_id FROM customer_tickets WHERE ticket=$p0", ticket) is var owners && owners.Count == 1
                 ? agent.Load(db, ticket, Convert.ToInt64(owners[0]["uid"]), Convert.ToInt64(owners[0]["store_id"])) : null,
-            messages = db.Rows("SELECT sender,message FROM hn.ticket_messages WHERE ticket_id=$p0 ORDER BY id", ticket)
+            messages = db.Rows("SELECT sender,message,meta FROM hn.ticket_messages WHERE ticket_id=$p0 ORDER BY id", ticket)
         };
 
         app.MapGet("/saglik", () => Results.Ok(new
@@ -475,8 +490,9 @@ public static class StoreApi
             long store = RequireStore(db);
             var ticket = Start(db, uid, store);
             string storeName = db.Text("SELECT store_name FROM hn.stores WHERE id=$p0", store);
-            Message(db, ticket, "HelpNest AI",
-                $"Merhaba! {storeName} yapay zeka destek asistanıyım. Mağaza politikalarımız hakkında soru sorabilir veya sipariş, iade, adres ve bakiye işlemleri için işlem araçlarını kullanabilirsiniz.");
+            var hello = GroundedAnswerer.TryAnswer(db, store, uid, "merhaba");
+            Message(db, ticket, "HelpNest AI", hello?.Text ?? $"Merhaba, {storeName} destek asistanıyım.",
+                hello == null ? null : new { sources = hello.Sources, suggestions = hello.Suggestions });
             db.Commit();
             string widgetToken = IssueWidgetSessionToken(uid, store);
             return Results.Ok(new { ticketId = ticket, state = "AI", widgetToken });
@@ -601,16 +617,25 @@ public static class StoreApi
                         uid, store
                     );
                     string text = rets.Count > 0
-                        ? "Son iade talepleriniz: " + string.Join(" · ", rets.Select(r => $"#{r["id"]} {r["ad"]} ({r["karar"]})"))
+                        ? "Son iade talepleriniz:\n" + string.Join("\n", rets.Select(r => $"#{r["id"]} {r["ad"]}: {GroundedAnswerer.StatusTr(Convert.ToString(r["karar"]) ?? "")}"))
                         : "Henüz kayıtlı bir iade talebiniz bulunmuyor.";
                     Message(db, ticket, "HelpNest AI", text);
+                }
+                // 4. Grounded answers: policy sentences, catalog and account facts only — never free text.
+                else if (GroundedAnswerer.TryAnswer(db, store, uid, message) is { } grounded)
+                {
+                    var meta = new { sources = grounded.Sources, suggestions = grounded.Suggestions };
+                    if (grounded.Escalate)
+                        EscalateToRepresentative(db, uid, store, ticket, grounded.EscalationReason, message, grounded.Text);
+                    else
+                        Message(db, ticket, "HelpNest AI", grounded.Text, meta);
                 }
                 else if (!looksLikePolicyQuestion && ascii.Contains("siparis"))
                 {
                     suggestedTool = "orders";
                     var ords = db.Rows("SELECT id, durum, toplam FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 ORDER BY id DESC LIMIT 5", uid, store);
                     string text = ords.Count > 0
-                        ? "Siparişleriniz: " + string.Join(" · ", ords.Select(o => $"#{o["id"]} ({o["durum"]}, {Convert.ToDecimal(o["toplam"]):0.00} TL)"))
+                        ? "Siparişleriniz:\n" + string.Join("\n", ords.Select(o => $"#{o["id"]} — {Convert.ToDecimal(o["toplam"]).ToString("N2", TrCulture)} TL, {GroundedAnswerer.StatusTr(Convert.ToString(o["durum"]) ?? "")}"))
                         : "Henüz siparişiniz bulunmuyor.";
                     Message(db, ticket, "HelpNest AI", text);
                 }
@@ -631,7 +656,8 @@ public static class StoreApi
 
                     if (!prediction.Escalate)
                     {
-                        Message(db, ticket, "HelpNest AI", $"{prediction.Answer}\n(Kaynak: {prediction.CategoryTitle} · Güven: %{Math.Round(prediction.Confidence * 100)})");
+                        Message(db, ticket, "HelpNest AI", prediction.Answer,
+                            new { sources = new[] { new AnswerSource(prediction.CategoryTitle, 0, "") }, suggestions = Array.Empty<string>() });
                     }
                     else
                     {
@@ -639,7 +665,7 @@ public static class StoreApi
                             db, uid, store, ticket,
                             prediction.Reason,
                             message,
-                            $"Sorunuz mağazamızın PDF politika bilgi tabanı ve otomatik araçları kapsamında yeterli güvenle yanıtlanamadı ({prediction.Reason}). Konuşmanız tüm geçmiş ve sipariş bağlamıyla otomatik olarak canlı müşteri temsilcimize aktarıldı."
+                            "Bu sorunun cevabını mağazanın kayıtlarında bulamadım. Tahminde bulunmak yerine konuşmanızı bir müşteri temsilcisine aktardım; mesajlarınızı ve sipariş bilgilerinizi görerek buradan yanıt verecek."
                         );
                     }
                 }

@@ -106,6 +106,11 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm)
     {
         var state = Load(db, ticket, uid, store);
         string folded = Fold(message);
+        // "İptal edersem ne olur?", "Adresimi değiştirebilir miyim?" ask about a rule, not for an action:
+        // leave them to the policy answerer instead of opening a money/address operation.
+        bool idle = state.Status != "AWAITING_CONFIRMATION" && (state.Status != "DRAFT" || string.IsNullOrEmpty(state.Intent));
+        if (idle && Regex.IsMatch(folded, @"\b\w+(ersem|irsam|irsem|arsam|ursam|ursem|ersek|arsak)\b|\bne olur\b|\b\w+(ebilir|abilir)\s?(miyim|miyiz|mi|miyim)\b|\bmumkun mu\b|\bnasil\b|\bkac gun\b"))
+            return new(false, "", "", null);
         var products = db.Rows("SELECT id,ad,round(fiyat*100) kurus FROM urunler WHERE fiyat>0 ORDER BY id");
         var product = products.FirstOrDefault(p => folded.Contains(Fold(Convert.ToString(p["ad"])!), StringComparison.Ordinal));
         string action = "";
