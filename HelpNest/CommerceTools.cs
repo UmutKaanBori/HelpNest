@@ -60,10 +60,13 @@ public sealed class StoreDb : IDisposable
         CREATE TABLE IF NOT EXISTS commerce_policy(store_id INTEGER PRIMARY KEY,return_days INTEGER NOT NULL DEFAULT 14,threshold REAL NOT NULL DEFAULT 0.8,free_shipping INTEGER NOT NULL DEFAULT 50000,shipping INTEGER NOT NULL DEFAULT 4990,returns_enabled INTEGER NOT NULL DEFAULT 1);
         """);
         AddColumn("kullanicilar","adres","TEXT NOT NULL DEFAULT ''");
+        AddColumn("urunler","stok","INTEGER NOT NULL DEFAULT 100");
         AddColumn("siparisler","durum","TEXT NOT NULL DEFAULT 'HAZIRLANIYOR'");
         AddColumn("siparisler","adres","TEXT NOT NULL DEFAULT ''");
         AddColumn("siparisler","store_id","INTEGER NOT NULL DEFAULT 0");
         AddColumn("siparisler","kargo_kurus","INTEGER NOT NULL DEFAULT 0");
+        AddColumn("siparisler","hazir_tarihi","TEXT NOT NULL DEFAULT ''");
+        AddColumn("siparisler","teslim_tarihi","TEXT NOT NULL DEFAULT ''");
         AddColumn("iadeler","musteri_aciklama","TEXT NOT NULL DEFAULT ''");
         AddColumn("iadeler","ticket_id","TEXT NOT NULL DEFAULT ''");
         AddColumn("iadeler","policy_snapshot","TEXT NOT NULL DEFAULT ''");
@@ -103,8 +106,11 @@ public sealed class CommerceTools
         return new(Convert.ToInt32(r["return_days"]),Convert.ToDouble(r["threshold"]),Convert.ToInt64(r["free_shipping"]),Convert.ToInt64(r["shipping"]),Convert.ToInt64(r["returns_enabled"])==1);
     }
     public static long Balance(StoreDb db,long uid) => db.Number("SELECT coalesce(sum(kurus),0) FROM ledger WHERE uid=$p0",uid);
+    public static void RefreshOrderStatuses(StoreDb db) => db.Execute(
+        "UPDATE siparisler SET durum='HAZIR',hazir_tarihi=datetime(tarih,'+5 seconds') WHERE durum='HAZIRLANIYOR' AND tarih<=datetime('now','-5 seconds')");
     public static object Orders(StoreDb db,long uid)
     {
+        RefreshOrderStatuses(db);
         var orders=db.Rows("SELECT * FROM siparisler WHERE kullanici_id=$p0 ORDER BY id DESC",uid);
         foreach(var order in orders) order["kalemler"]=db.Rows("SELECT k.*,u.ad urun_ad,u.emoji,(SELECT karar FROM iadeler WHERE kalem_id=k.id ORDER BY id DESC LIMIT 1) iade_durumu FROM siparis_kalemleri k JOIN urunler u ON u.id=k.urun_id WHERE siparis_id=$p0",order["id"]);
         return orders;
@@ -126,6 +132,7 @@ public sealed class CommerceTools
     {
         if(!Names.Contains(name)) throw new StoreError(400,"Bilinmeyen araç.");
         db.Begin();
+        RefreshOrderStatuses(db);
         var store=Store(db); if(store==0 && name is not ("account" or "orders" or "returns" or "change_address")) throw new StoreError(400,"Mağaza bağlantısı yapılandırılmalı."); var policy=Policy(db,store);
         bool read=name is "account" or "orders" or "returns" or "quote_order";
         var payload=name+":"+b.GetRawText();

@@ -40,8 +40,23 @@ static class SmokeTests
         using var staleApproval=await http.PostAsJsonAsync($"/api/policies/proposals/{firstProposal}/approve",new{acceptConflicts=false});
         Check((int)staleApproval.StatusCode==409,"superseded policy cannot be activated");
         using var shop=new HttpClient {BaseAddress=new Uri(shopUrl)};
-        using var obsoleteMerchantPage=await shop.GetAsync("/magaza/yonetim");
-        Check((int)obsoleteMerchantPage.StatusCode==404,"obsolete merchant page is not presented as WooCommerce administration");
+        var merchantPage=await shop.GetStringAsync("/magaza-yonetim");
+        Check(merchantPage.Contains("Mağaza vitrini")&&!merchantPage.Contains("Admin girişi")&&!merchantPage.Contains("login-form"),"merchant panel opens without login form");
+        using var demoSession=await shop.PostAsJsonAsync("/api/merchant/demo-session",new{});
+        Check(demoSession.IsSuccessStatusCode,"local merchant panel receives automatic demo session");
+        var demoToken=(await demoSession.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+        using var demoOrders=new HttpRequestMessage(HttpMethod.Get,"/api/merchant/orders");
+        demoOrders.Headers.Authorization=new("Bearer",demoToken);
+        using var demoOrdersResponse=await shop.SendAsync(demoOrders);
+        Check(demoOrdersResponse.IsSuccessStatusCode,"automatic demo session can read merchant orders");
+        using var remoteOrigin=new HttpRequestMessage(HttpMethod.Post,"/api/merchant/demo-session");
+        remoteOrigin.Headers.Add("Origin","https://example.invalid");
+        using var remoteOriginResponse=await shop.SendAsync(remoteOrigin);
+        Check((int)remoteOriginResponse.StatusCode==403,"foreign origin cannot obtain demo admin session");
+        using var wrongPort=await http.PostAsJsonAsync("/api/merchant/demo-session",new{});
+        Check((int)wrongPort.StatusCode==403,"HelpNest port cannot obtain demo admin session");
+        using var alternateMerchantPage=await shop.GetAsync("/magaza/yonetim");
+        Check(alternateMerchantPage.IsSuccessStatusCode,"merchant admin alternate address opens");
         using var anonymousMerchantBind=await shop.PostAsJsonAsync("/api/store/bind-commerce",new{});
         Check((int)anonymousMerchantBind.StatusCode==401,"merchant integration rejects anonymous activation");
         shop.DefaultRequestHeaders.Authorization=new("Bearer",registered.GetProperty("token").GetString());
@@ -64,7 +79,7 @@ static class SmokeTests
         var humanJson=await humanChat.Content.ReadFromJsonAsync<JsonElement>();
         Check(humanJson.GetProperty("state").GetString()=="TEMSILCI","anonymous widget explicit human request hands off");
         var humanDashboard=await http.GetFromJsonAsync<JsonElement>("/api/dashboard");
-        Check(humanDashboard.GetProperty("tickets").EnumerateArray().Any(t=>t.GetProperty("id").GetString()==anonTicket&&t.GetProperty("urgencyScore").GetInt32()>0),"representative dashboard receives urgency score");
+        Check(humanDashboard.GetProperty("tickets").EnumerateArray().Any(t=>t.GetProperty("id").GetString()==anonTicket),"representative dashboard receives handoff");
 
         // Requirement 2: Verify NO manual agent button exists in storefront widget or embed widget, and manual requestAgent is ignored
         Check(!html.Contains("support-agent-btn")&&!html.Contains("Temsilciye Bağlan"),"storefront widget has no manual connect-to-agent button");
@@ -119,6 +134,7 @@ static class SmokeTests
         using var started2=await shop.PostAsJsonAsync("/magaza/widget/start",new{});
         string t2=(await started2.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("ticketId").GetString()!;
         using var inScopeRes=await shop.PostAsJsonAsync("/magaza/widget/chat",new{ticketId=t2,message="Kaç TL üzeri alışverişte kargo ücretsiz?"});
+        Check(inScopeRes.IsSuccessStatusCode,"second store widget policy responds");
         var inScopeJson=await inScopeRes.Content.ReadFromJsonAsync<JsonElement>();
         string lastBotMsg=inScopeJson.GetProperty("messages").EnumerateArray().Last().GetProperty("message").GetString()!;
         Check(inScopeJson.GetProperty("state").GetString()=="AI"&&lastBotMsg.Contains("750"),"widget answers strictly from store's uploaded PDF policy (750 TL)");

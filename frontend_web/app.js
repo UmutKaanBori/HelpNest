@@ -16,6 +16,7 @@ const state = {
   widgetConfig: null,
   supportTicket: sessionStorage.getItem("helpnestStoreTicket") || "",
   supportPollTimer: null,
+  ordersLoading: false,
   faqsCollapsed: false,
   lastMessageCount: 0,
 };
@@ -338,6 +339,7 @@ function statusBadge(status) {
     REDDEDILDI: ["badge-red", "Reddedildi"],
     VAZGECILDI: ["", "Vazgeçildi"],
     HAZIRLANIYOR: ["", "Hazırlanıyor"],
+    HAZIR: ["badge-blue", "Hazırlandı"],
     KARGODA: ["badge-blue", "Kargoda"],
     IPTAL: ["badge-red", "İptal edildi"],
   };
@@ -351,9 +353,11 @@ function shortDate(s) {
   return isNaN(d) ? s : d.toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
-async function loadOrders() {
+async function loadOrders(silent = false) {
+  if (state.ordersLoading) return;
+  state.ordersLoading = true;
   const list = $("#orders-list");
-  list.innerHTML = `<div class="muted">Yükleniyor…</div>`;
+  if (!silent) list.innerHTML = `<div class="muted">Yükleniyor…</div>`;
   try {
     const orders = await api(`/siparisler/${state.user.id}`);
     if (!orders.length) {
@@ -380,7 +384,7 @@ async function loadOrders() {
       </div>`).join("");
   } catch (err) {
     list.innerHTML = `<div class="empty">${esc(err.message)}</div>`;
-  }
+  } finally { state.ordersLoading = false; }
 }
 
 async function loadReturnsView() {
@@ -534,11 +538,12 @@ async function syncHelpNestWidget(extra = {}) {
   const msgEl = $("#support-messages");
   const messages = data.messages || [];
   const nearBottom = msgEl.scrollHeight - msgEl.scrollTop - msgEl.clientHeight < 60;
-  const lastBot = messages.map((m) => m.sender).lastIndexOf("HelpNest AI");
+  let lastBot = -1;
+  messages.forEach((m, i) => { if (m.sender === "NestAI" || m.sender === "HelpNest AI") lastBot = i; });
   const open = data.state === "AI";
   msgEl.innerHTML = messages.map((m, i) => {
     const cls = m.sender === "Müşteri" ? "user" : m.sender === "Müşteri Temsilcisi" ? "agent" : m.sender === "Sistem" ? "system" : "bot";
-    const who = cls === "user" ? "" : `<span class="who">${esc(m.sender === "HelpNest AI" ? "Asistan" : m.sender)}</span>`;
+    const who = cls === "user" ? "" : `<span class="who">${esc(m.sender === "HelpNest AI" ? "NestAI" : m.sender)}</span>`;
     let meta = {};
     try { meta = m.meta ? JSON.parse(m.meta) : {}; } catch { meta = {}; }
     // Where the answer came from: the store's own document or its live data.
@@ -558,7 +563,7 @@ async function syncHelpNestWidget(extra = {}) {
   const label = $("#support-state-label");
   if (data.state === "TEMSILCI") { label.textContent = "Müşteri temsilcisi bağlı"; label.style.color = "var(--info)"; }
   else if (data.state === "COZULDU" || data.state === "KAPATILDI") { label.textContent = "Görüşme tamamlandı"; label.style.color = "var(--muted)"; }
-  else { label.textContent = "Asistan çevrimiçi"; label.style.color = ""; }
+  else { label.textContent = "NestAI çevrimiçi"; label.style.color = ""; }
 
   const closed = data.state === "COZULDU" || data.state === "KAPATILDI";
   $("#support-input").disabled = closed;
@@ -643,7 +648,7 @@ function bindEvents() {
   };
   $("#checkout-btn").onclick = submitCheckout;
   document.addEventListener("input", (e) => { if (e.target.id === "checkout-address") state.addressDraft = e.target.value; });
-  $("#refresh-orders-btn").onclick = loadOrders;
+  setInterval(() => { if (state.token && state.view === "orders") loadOrders(true); }, 2000);
   $("#orders-list").addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-cancel-order]");
     if (!btn) return;
@@ -741,7 +746,7 @@ function bindEvents() {
     if (!val) return;
     $("#support-input").value = "";
     const log = $("#support-messages");
-    log.insertAdjacentHTML("beforeend", `<div class="msg user">${esc(val)}</div><div class="msg bot typing"><span class="who">Asistan</span>yazıyor…</div>`);
+    log.insertAdjacentHTML("beforeend", `<div class="msg user">${esc(val)}</div><div class="msg bot typing"><span class="who">NestAI</span>yazıyor…</div>`);
     log.scrollTop = log.scrollHeight;
     try { await syncHelpNestWidget({ message: val }); }
     catch (err) { toast(err.message, true); log.querySelector(".typing")?.remove(); }

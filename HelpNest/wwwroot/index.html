@@ -51,7 +51,7 @@
         <form id="hn-form-register" class="stack mt-3 hidden">
           <div class="form-grid">
             <div class="field"><label for="hn-reg-name">Ad soyad</label><input id="hn-reg-name" type="text" placeholder="Ahmet Yılmaz" required /></div>
-            <div class="field"><label for="hn-reg-store">Mağaza adı</label><input id="hn-reg-store" type="text" placeholder="Taze Manav" required /></div>
+            <div class="field"><label for="hn-reg-store">Mağaza adı</label><input id="hn-reg-store" type="text" placeholder="Manavınız" required /></div>
           </div>
           <div class="field"><label for="hn-reg-user">Kullanıcı adı veya e-posta</label><input id="hn-reg-user" type="text" placeholder="ahmet@tazemanav.com" autocomplete="username" required /></div>
           <div class="field"><label for="hn-reg-pass">Şifre</label><input id="hn-reg-pass" type="password" minlength="6" placeholder="En az 6 karakter" autocomplete="new-password" required /></div>
@@ -123,7 +123,7 @@
       <section id="hn-view-overview" class="hn-view">
         <header class="view-head">
           <div><h1>Genel bakış</h1></div>
-          <button id="btn-refresh-dashboard" class="btn btn-sm" type="button">Yenile</button>
+          <span class="muted small">Otomatik güncelleniyor</span>
         </header>
         <div id="hn-kpi-grid" class="grid-4"></div>
         <div class="grid-2 mt-3">
@@ -258,7 +258,7 @@
             <form id="store-connection-form" class="stack">
               <div class="field"><label for="store-connector-type">Platform</label>
                 <select id="store-connector-type">
-                  <option value="manav_local">Yerel örnek mağaza (Taze Manav)</option>
+                  <option value="manav_local">Yerel örnek mağaza (Manavınız)</option>
                   <option value="woocommerce">WooCommerce</option>
                 </select>
               </div>

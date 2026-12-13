@@ -59,6 +59,7 @@ public static class GroundedAnswerer
     public static string StatusTr(string status) => status switch
     {
         "HAZIRLANIYOR" => "hazırlanıyor",
+        "HAZIR" => "hazırlandı",
         "KARGODA" => "kargoda",
         "TESLIM_EDILDI" => "teslim edildi",
         "IPTAL" => "iptal edildi",

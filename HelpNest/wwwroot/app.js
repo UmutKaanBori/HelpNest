@@ -146,6 +146,7 @@ async function enterPlatform() {
   if (hnState.pollTimer) clearInterval(hnState.pollTimer);
   hnState.pollTimer = setInterval(() => {
     if (hnState.view === "tickets" || hnState.view === "overview") loadDashboard(false).catch(() => {});
+    if (hnState.view === "overview" && typeof loadOverview === "function") loadOverview().catch(() => {});
   }, 4000);
 }
 
@@ -216,7 +217,7 @@ function renderKpis(stats) {
     </div>`;
   $("#hn-kpi-grid").innerHTML =
     card("", "Toplam görüşme", total, "Müşterinin yazdığı konuşmalar") +
-    card("", "Asistanla çözüldü", stats.aiResolved, `Otomatik çözüm oranı ${UI.pct(aiRate)}`) +
+    card("", "NestAI çözdü", stats.aiResolved, `Otomatik çözüm oranı ${UI.pct(aiRate)}`) +
     card("", "Temsilciye aktarıldı", stats.escalated, `${stats.activeQueue || 0} tanesi şu an bekliyor`) +
     card("", "Memnuniyet", sat === "–" ? "–" : `${sat}<small class="muted" style="font-size:.9rem"> / 5</small>`, stats.ratingCount ? `${stats.ratingCount} değerlendirme` : "Henüz puan yok");
 }
@@ -224,7 +225,7 @@ function renderKpis(stats) {
 function messagesHtml(messages) {
   return messages.map((m) => {
     const cls = m.sender === "Müşteri" ? "user" : m.sender === "Müşteri Temsilcisi" ? "agent" : m.sender === "Sistem" ? "system" : "bot";
-    const who = cls === "system" ? "" : `<span class="who">${esc(m.sender === "HelpNest AI" ? "Asistan" : m.sender)}</span>`;
+    const who = cls === "system" ? "" : `<span class="who">${esc(["HelpNest AI", "Politika Modeli"].includes(m.sender) ? "NestAI" : m.sender)}</span>`;
     return `<div class="msg ${cls}">${who}${esc(m.message)}</div>`;
   }).join("");
 }
@@ -259,7 +260,7 @@ function renderTickets(tickets) {
   if (!history.length) { histEl.innerHTML = `<div class="empty">Henüz geçmiş görüşme yok.</div>`; return; }
   const open = new Set($$("#hn-history-tickets details[open]").map((d) => d.dataset.id));
   histEl.innerHTML = history.slice(0, 15).map((t) => {
-    const state = { COZULDU: ["badge-green", "Asistan çözdü"], KAPATILDI: ["badge-blue", "Temsilci kapattı"], AI: ["", "Açık"] }[t.state] || ["", t.state];
+    const state = { COZULDU: ["badge-green", "NestAI çözdü"], KAPATILDI: ["badge-blue", "Temsilci kapattı"], AI: ["", "NestAI"] }[t.state] || ["", t.state];
     const last = t.messages.filter((m) => m.sender === "Müşteri").slice(-1)[0];
     return `
     <div class="history-ticket">
@@ -491,7 +492,6 @@ function bindEvents() {
   document.addEventListener("click", (e) => { const go = e.target.closest("[data-go]"); if (go) switchView(go.dataset.go); });
 
   $("#hn-logout-btn").onclick = async () => { try { await hnApi("/api/auth/logout", { method: "POST" }); } catch {} clearHnSession(); };
-  $("#btn-refresh-dashboard").onclick = () => { loadDashboard(false); loadOverview?.(); };
 
   $("#hn-active-tickets").onclick = async (e) => {
     const closeBtn = e.target.closest("[data-close-ticket]");

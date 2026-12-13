@@ -8,7 +8,8 @@ rem Yerel WooCommerce anahtari Git'e girmez; varsa yalnizca bu sunucu surecine y
 if exist ".test-runs\woocommerce-local-secret.txt" set /p HELPNEST_WOO_CREDENTIALS=<".test-runs\woocommerce-local-secret.txt"
 if exist ".test-runs\models" set "HELPNEST_MODELS_DIR=%CD%\.test-runs\models"
 if exist "%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe" set "PATH=%LOCALAPPDATA%\Microsoft\dotnet;%PATH%"
-echo Yerel Taze Manav demosu: http://localhost:8000
+echo Yerel Manavınız demosu: http://localhost:8000
+echo Magaza yonetimi: http://localhost:8000/magaza-yonetim
 echo HelpNest yonetimi: http://localhost:5090
 echo Gercek WooCommerce magazasi WordPress Studio'da ayri baslatilir.
 if not exist "HelpNest\obj\project.assets.json" (

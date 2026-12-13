@@ -54,6 +54,10 @@ app.UseStaticFiles(new StaticFileOptions
     FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(Path.Combine(Directory.GetParent(resolvedHelpNestDir)!.FullName, "frontend_web")),
     RequestPath = "/static"
 });
+foreach (var merchantPath in new[] { "/magaza-yonetim", "/magaza/yonetim" })
+    app.MapGet(merchantPath, () => Results.File(
+        Path.Combine(Directory.GetParent(resolvedHelpNestDir)!.FullName, "frontend_web", "admin.html"),
+        "text/html; charset=utf-8"));
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
@@ -771,15 +775,15 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
     using (var tcmd = db.CreateCommand())
     {
         tcmd.CommandText = """
-            SELECT id, customer_name, state, escalation_reason, context_summary, rating, created_at, updated_at, urgency_score
+            SELECT id, customer_name, state, escalation_reason, context_summary, rating, created_at, updated_at
             FROM tickets
             WHERE store_id=$s AND (state='TEMSILCI' OR EXISTS(SELECT 1 FROM ticket_messages m WHERE m.ticket_id=tickets.id AND m.sender='Müşteri'))
-            ORDER BY CASE WHEN state='TEMSILCI' THEN 0 ELSE 1 END, urgency_score DESC, updated_at DESC
+            ORDER BY CASE WHEN state='TEMSILCI' THEN 0 ELSE 1 END, updated_at DESC
             LIMIT 40
             """;
         tcmd.Parameters.AddWithValue("$s", storeId);
         using var r = tcmd.ExecuteReader();
-        var rawTickets = new List<(string Id, string Customer, string State, string Reason, string ContextSummary, int? Rating, string Created, string Updated, int Urgency)>();
+        var rawTickets = new List<(string Id, string Customer, string State, string Reason, string ContextSummary, int? Rating, string Created, string Updated)>();
         while (r.Read())
         {
             rawTickets.Add((
@@ -790,8 +794,7 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
                 r.IsDBNull(4) ? "" : r.GetString(4),
                 r.IsDBNull(5) ? null : r.GetInt32(5),
                 r.GetString(6),
-                r.GetString(7),
-                r.GetInt32(8)
+                r.GetString(7)
             ));
         }
         r.Close();
@@ -826,7 +829,6 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
                 state = t.State,
                 escalationReason = t.Reason,
                 contextSummary = t.ContextSummary,
-                urgencyScore = t.Urgency,
                 rating = t.Rating,
                 createdAt = t.Created,
                 updatedAt = t.Updated,
@@ -1244,7 +1246,7 @@ app.MapPost("/api/widget/start", (JsonElement body) =>
     {
         welcome.CommandText = """
             INSERT INTO ticket_messages (ticket_id, sender, message, category, confidence, created_at)
-            VALUES ($tid, 'Politika Modeli', $msg, 'Karşılama', 1.0, $now)
+            VALUES ($tid, 'NestAI', $msg, 'Karşılama', 1.0, $now)
             """;
         welcome.Parameters.AddWithValue("$tid", ticketId);
         welcome.Parameters.AddWithValue("$msg", $"Merhaba! {st.Value.StoreName} destek asistanıyım. {topicLine}");
@@ -1335,7 +1337,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
         if (faq != null)
         {
             AddMsg("Müşteri", faq.Question, "Sık Sorulan Soru");
-            AddMsg("Politika Modeli", faq.Answer, "En Çok Sorulan Sorular", 1.0);
+            AddMsg("NestAI", faq.Answer, "En Çok Sorulan Sorular", 1.0);
             using var up = db.CreateCommand();
             up.CommandText = "UPDATE tickets SET updated_at=$u WHERE id=$id";
             up.Parameters.AddWithValue("$u", now);
@@ -1370,7 +1372,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
             if (!pred.Escalate)
             {
                 AddMsg(
-                    "Politika Modeli",
+                    "NestAI",
                     $"{pred.Answer}\n(Kaynak: {pred.CategoryTitle} · Güven: %{Math.Round(pred.Confidence * 100)})",
                     pred.CategoryTitle,
                     pred.Confidence
@@ -1410,12 +1412,11 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                 using var up = db.CreateCommand();
                 up.CommandText = """
                     UPDATE tickets
-                    SET state='TEMSILCI', escalation_reason=$r, context_summary=$cs, urgency_score=$urgency, updated_at=$u
+                    SET state='TEMSILCI', escalation_reason=$r, context_summary=$cs, updated_at=$u
                     WHERE id=$id
                     """;
                 up.Parameters.AddWithValue("$r", escalationReason);
                 up.Parameters.AddWithValue("$cs", contextSummary);
-                up.Parameters.AddWithValue("$urgency", humanRequested ? 50 : PdfKnowledgeService.ContainsIncidentEscalationCue(cleanMsg) ? 85 : 40);
                 up.Parameters.AddWithValue("$u", now);
                 up.Parameters.AddWithValue("$id", ticketId);
                 up.ExecuteNonQuery();
@@ -1503,7 +1504,7 @@ app.MapGet("/widget.js", (HttpRequest req) =>
       const HOST = {{JsonSerializer.Serialize(host)}};
       if (!KEY) { console.warn("HelpNest: Widget API anahtarı eksik."); return; }
       const btn = document.createElement("button");
-      btn.textContent = "💬 Destek Asistanı";
+      btn.textContent = "💬 NestAI";
       Object.assign(btn.style, {position:"fixed",right:"20px",bottom:"20px",zIndex:9999,padding:"12px 18px",borderRadius:"999px",border:"0",background:"#1e1b4b",color:"#fff",fontWeight:"700",cursor:"pointer",boxShadow:"0 12px 28px rgba(0,0,0,.22)"});
       const box = document.createElement("iframe");
       box.src = `${HOST}/embed.html?key=${encodeURIComponent(KEY)}`;
@@ -1630,5 +1631,34 @@ StoreApi.Map(app, projectRoot, dbPath, req =>
     using var db = OpenDb();
     return GetStoreByOwner(db, auth.Value.UserId)?.StoreId;
 }, llmProvider: llmProvider);
+
+app.MapPost("/api/merchant/demo-session", (HttpRequest req) =>
+{
+    int shopPort = int.TryParse(Environment.GetEnvironmentVariable("HELPNEST_SHOP_PORT"), out var configuredShopPort)
+        ? configuredShopPort : 8000;
+    string host = req.Host.Host;
+    string origin = req.Headers.Origin.ToString();
+    string fetchSite = req.Headers["Sec-Fetch-Site"].ToString();
+    bool localHost = host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "127.0.0.1" || host == "[::1]";
+    bool localClient = req.HttpContext.Connection.RemoteIpAddress is { } ip && System.Net.IPAddress.IsLoopback(ip);
+    bool sameOrigin = origin.Length == 0 || origin.Equals($"{req.Scheme}://{req.Host}", StringComparison.OrdinalIgnoreCase);
+    if (!localHost || !localClient || req.HttpContext.Connection.LocalPort != shopPort || !sameOrigin || fetchSite == "cross-site")
+        return Results.StatusCode(403);
+
+    string storeFile = Environment.GetEnvironmentVariable("MANAV_DB") ?? Path.Combine(projectRoot, "manav_v2.db");
+    using var storeDb = new StoreDb(storeFile, dbPath);
+    long storeId = CommerceTools.Store(storeDb);
+    if (storeId == 0 && storeDb.Number("SELECT COUNT(*) FROM hn.stores") == 1)
+    {
+        // Tek mağazalı yerel demoda ilk açılış bağlantısını otomatik tamamla.
+        storeId = storeDb.Number("SELECT id FROM hn.stores LIMIT 1");
+        storeDb.Execute("INSERT INTO magaza_ayarlari(anahtar,deger) SELECT 'widget_api_key',widget_key FROM hn.stores WHERE id=$p0 ON CONFLICT(anahtar) DO UPDATE SET deger=excluded.deger", storeId);
+    }
+    if (storeId <= 0)
+        return Results.Json(new { detail = "Yerel yönetim için tek bir HelpNest mağazası bağlı olmalı." }, statusCode: 409);
+    long ownerId = storeDb.Number("SELECT owner_id FROM hn.stores WHERE id=$p0", storeId);
+    using var db = OpenDb();
+    return Results.Ok(BuildUserSessionPayload(db, ownerId, "local_demo"));
+});
 
 app.Run();

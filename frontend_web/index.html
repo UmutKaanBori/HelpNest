@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Taze Manav — Online Mağaza</title>
+  <title>Manavınız — Online Mağaza</title>
   <script src="/ui.js?v=7"></script>
   <link rel="stylesheet" href="/ui.css?v=7" />
   <link rel="stylesheet" href="/static/styles.css?v=7" />
@@ -14,7 +14,7 @@
   <!-- ============ GİRİŞ ============ -->
   <section id="auth-screen" class="auth">
     <div class="auth-card card">
-      <div class="brand">Taze Manav</div>
+      <div class="brand">Manavınız</div>
       <p class="muted small mt-1">Sebze ve meyve siparişi, fotoğrafla iade.</p>
 
       <div class="segmented mt-3" role="tablist">
@@ -58,7 +58,7 @@
   <div id="app-shell" class="hidden">
     <header class="topbar">
       <div class="topbar-inner">
-        <a href="#store" class="brand" data-nav="store">Taze Manav</a>
+        <a href="#store" class="brand" data-nav="store">Manavınız</a>
 
         <nav class="tabs" id="main-nav">
           <button class="nav-pill active" data-nav="store" type="button">Ürünler</button>
@@ -125,7 +125,7 @@
       <section id="view-orders" class="view hidden">
         <div class="page-head">
           <h2>Siparişlerim</h2>
-          <button class="btn btn-sm" id="refresh-orders-btn" type="button">Yenile</button>
+          <span class="muted small">Sipariş durumu otomatik güncellenir</span>
         </div>
         <div id="orders-list" class="stack"></div>
       </section>
@@ -195,7 +195,7 @@
         <div class="chat-head">
           <div>
             <strong id="widget-store-title">Mağaza Destek</strong>
-            <small id="support-state-label">Asistan çevrimiçi</small>
+            <small id="support-state-label">NestAI çevrimiçi</small>
           </div>
           <div class="row" style="gap:2px">
             <button id="support-new-btn" class="btn btn-ghost btn-xs" type="button">Yeni görüşme</button>

@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <title>HelpNest Destek Widget</title>
+  <title>NestAI Destek Widget</title>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; display: flex; flex-direction: column; height: 100vh; background: #f8fafc; color: #0f172a; }
@@ -23,7 +23,7 @@
 </head>
 <body>
   <header>
-    <div><strong id="st-name">Canlı Destek</strong><small id="st-sub">Şirket Politikası Modeli</small></div>
+    <div><strong id="st-name">Canlı Destek</strong><small id="st-sub">NestAI çevrimiçi</small></div>
     <button id="new-btn" style="background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:7px;padding:4px 8px;cursor:pointer">Yeni</button>
   </header>
   <div id="faqs" class="faqs"></div>
@@ -46,14 +46,14 @@
         sessionStorage.setItem("hn_embed_" + key, ticketId);
       }
       const d = await post("/api/widget/chat", { key, ticketId, ...extra });
-      document.getElementById("st-sub").textContent = d.state === "TEMSILCI" ? "👨‍💼 Müşteri Temsilcisi Bağlı" : "🧠 Politika Modeli Aktif";
+      document.getElementById("st-sub").textContent = d.state === "TEMSILCI" ? "👨‍💼 Müşteri Temsilcisi Bağlı" : "NestAI çevrimiçi";
       const m = document.getElementById("msgs");
       m.replaceChildren();
       for (const x of d.messages || []) {
         const bubble = document.createElement("div");
         bubble.className = `b ${x.sender === 'Müşteri' ? 'u' : 'm'}`;
         const sender = document.createElement("strong");
-        sender.textContent = `${x.sender}: `;
+        sender.textContent = `${["HelpNest AI", "Politika Modeli"].includes(x.sender) ? "NestAI" : x.sender}: `;
         bubble.append(sender, document.createTextNode(x.message || ""));
         m.appendChild(bubble);
       }

@@ -1,6 +1,6 @@
-# HelpNest ve Taze Manav
+# HelpNest ve Manavınız
 
-HelpNest ve yerel Taze Manav demosunun çalışma zamanı **C# / ASP.NET Core .NET 10** kullanır. Mağaza API'si, cüzdan/sipariş/iade işlemleri, PDF ayrıştırma ve indeksleme, destek görüşmeleri, ürün görsel analizi ve yüz doğrulaması tek .NET uygulamasındadır. Tarayıcı arayüzleri HTML/CSS/JavaScript'tir. Gerçek WooCommerce mağazasına bağlanmak için ayrı WordPress sitesine kurulan küçük bir PHP eklentisi `adapters/woocommerce-plugin/` altındadır. Python yalnızca `augment_train.py` ve `export_model.py` model geliştirme betiklerinde kullanılır; uygulamayı çalıştırmak için gerekli değildir.
+HelpNest ve yerel Manavınız demosunun çalışma zamanı **C# / ASP.NET Core .NET 10** kullanır. Mağaza API'si, cüzdan/sipariş/iade işlemleri, PDF ayrıştırma ve indeksleme, destek görüşmeleri, ürün görsel analizi ve yüz doğrulaması tek .NET uygulamasındadır. Tarayıcı arayüzleri HTML/CSS/JavaScript'tir. Gerçek WooCommerce mağazasına bağlanmak için ayrı WordPress sitesine kurulan küçük bir PHP eklentisi `adapters/woocommerce-plugin/` altındadır. Python yalnızca `augment_train.py` ve `export_model.py` model geliştirme betiklerinde kullanılır; uygulamayı çalıştırmak için gerekli değildir.
 
 ## Başlatma
 
@@ -12,10 +12,11 @@ Windows x64 ve .NET 10 SDK ile:
 
 İnternetsiz sunumdan önce aynı makinede bir kez `dotnet restore HelpNest/HelpNest.csproj` çalıştırın. `baslat.bat` hazır paketlerle `--no-restore` kullanır; ilk kurulumda paketler hazır değilse geri yüklemeyi dener. `NU1900`, NuGet güvenlik verisine erişilemediğini belirtir; bir pakette açık bulunduğu anlamına gelmez.
 
-- Yerel Taze Manav demosu: http://localhost:8000
+- Yerel Manavınız demosu: http://localhost:8000
+- Yerel mağaza yönetimi: http://localhost:8000/magaza-yonetim
 - HelpNest yönetimi: http://localhost:5090
 
-Bu iki adres hâlâ aynı .NET demo uygulamasına aittir. Gerçek mağaza sunumu için WordPress Studio'daki WooCommerce sitesini ayrıca çalıştırın; mağaza yönetimi `wp-admin` içindedir. HelpNest Connector eklentisinin kurulumu [WooCommerce bağlantı kılavuzunda](adapters/woocommerce-plugin/README.md) anlatılır. `http://localhost:8000` yalnızca mevcut sipariş/iade akışlarının yerel test demosudur. Bu demoda yeni müşteri hesabına bir kere 1.000 TL bakiye verilir; gerçek ödeme veya WooCommerce bakiyesi değildir.
+Bu adresler aynı .NET demo uygulamasına aittir; mağaza vitrini ve mağaza yönetimi ayrı arayüzlerdir. Yerel mağaza yönetimi giriş ekranı olmadan açılır: yalnızca aynı bilgisayardan, mağaza portunda ve aynı kaynaktan gelen istekler mevcut bağlı mağaza için geçici yönetim oturumu alabilir. Panelde müşteri görüşmeleri, temsilci yanıtı, sipariş tarih/saat ve ürün kalemleri, görselli iade kararı ve yerel widget bağlantısı bulunur. Bu kolaylık yalnızca yerel sunum içindir; gerçek bir mağazada yönetici kimlik doğrulaması gerekir. WordPress Studio'daki WooCommerce sitesini ayrıca çalıştırabilirsiniz; onun yönetimi `wp-admin` içindedir. HelpNest Connector eklentisinin kurulumu [WooCommerce bağlantı kılavuzunda](adapters/woocommerce-plugin/README.md) anlatılır. `http://localhost:8000` yalnızca mevcut sipariş/iade akışlarının yerel test demosudur. Bu demoda yeni müşteri hesabına bir kere 1.000 TL bakiye verilir; gerçek ödeme veya WooCommerce bakiyesi değildir.
 
 Mevcut `manav_v2.db` ve `helpnest_v1.db` dosyaları korunur; yeni alanlar eklenerek şema güncellenir. Eski bağlı mağazanın `store_id=0` siparişleri ilk açılışta mevcut bağlantıya atanır. Python yüz profilleri ONNX embedding profilleriyle uyumlu değildir; kullanıcıların şifreyle giriş yapıp yüz profilini yeniden kaydetmesi gerekir.
 
@@ -23,7 +24,7 @@ Mevcut `manav_v2.db` ve `helpnest_v1.db` dosyaları korunur; yeni alanlar eklene
 
 Sohbette “sipariş vermek istiyorum”, “iade yapmak istiyorum”, “iadeden vazgeç”, “sipariş iptal”, “adres değiştir” ve “bakiyem” gibi ifadeler ilgili işlem menüsünü açar. Çevrimdışı Türkçe niyet yönlendiricisi ve açık araç çağrıları kullanılır; dış LLM servisi veya ücretli API anahtarı gerekmez.
 
-- Sipariş: sepet fiyatlarını sunucudan hesaplar, kargo ücretini ve ücretsiz kargoya kalan tutarı gösterir; tamamlayıcı ürün/adet önerileri sunar. Kullanıcı toplamı onayladıktan sonra sipariş ve bakiye düşümü aynı işlemde kaydedilir.
+- Sipariş: sepet fiyatlarını sunucudan hesaplar, kargo ücretini ve ücretsiz kargoya kalan tutarı gösterir; tamamlayıcı ürün/adet önerileri sunar. Kullanıcı toplamı onayladıktan sonra sipariş ve bakiye düşümü aynı işlemde kaydedilir. Yerel demoda sipariş 5 saniye sonra hazırlanmış görünür; teslim edildi durumu mağaza yönetiminden onaylanır.
 - İade: sipariş kalemi, açıklama ve görsel alınır. Sipariş sahipliği, mağaza, ödeme kaydı, iade süresi, politika izni, ürün eşleşmesi ve model güveni kontrol edilir. Uygun hasarlı ürün eşiği sağlarsa temsilciye aktarılmadan ürün tutarı bakiyeye yatırılır. Diğer durumlar görsel, açıklama, güven ve politika kontrolüyle temsilci kuyruğuna girer.
 - İadeden vazgeçme: yalnızca incelemedeki talepler iptal edilebilir. Tamamlanmış bakiye iadeleri geri alınmaz.
 - Sipariş iptali: yalnızca hazırlanan siparişler iptal edilir. Önceden iade edilmiş kalem tutarları düşülerek kalan ödenmiş tutar geri yatırılır.

@@ -103,6 +103,12 @@ try
     await Tool("create_order",new{kalemler=items,confirmed=true,expectedTotal=1},token,expected:409);Check(await Balance(token)==100000,"stale quote cannot debit");
     var orderBody=new{kalemler=items,confirmed=true,expectedTotal=total};string key=Guid.NewGuid().ToString();
     var created=await Tool("create_order",orderBody,token,key);long sid=created.GetProperty("siparis_id").GetInt64();
+    await Send("/api/merchant/orders",token:stranger,method:"GET",expected:401);
+    var adminOrders=await Send("/api/merchant/orders",token:"owner",method:"GET");
+    Check(adminOrders.EnumerateArray().Any(o=>o.GetProperty("id").GetInt64()==sid &&
+        o.GetProperty("kalemler").EnumerateArray().Any(k=>k.GetProperty("urun_ad").GetString()=="Domates") &&
+        !string.IsNullOrWhiteSpace(o.GetProperty("tarih").GetString())),
+        "merchant admin sees scoped order time and line items");
     var replay=await Tool("create_order",orderBody,token,key);Check(replay.GetProperty("siparis_id").GetInt64()==sid&&await Balance(token)==100000-total,"checkout replay debits exactly once");
     await Tool("create_order",new{kalemler=items,confirmed=true,expectedTotal=total+1},token,key,409);Check(true,"idempotency payload mismatch rejected");
     await Tool("cancel_order",new{orderId=sid},stranger,expected:404);Check(true,"cross-user cancellation denied");
@@ -144,6 +150,16 @@ try
     await Tool("create_order",new{kalemler=huge.kalemler,confirmed=true,expectedTotal=hugeQuote.GetProperty("total").GetInt64()},token,expected:400);Check(true,"insufficient funds rejected");
     var parallelKey=Guid.NewGuid().ToString();var parallel=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>Tool("create_order",orderBody,token,parallelKey)));
     Check(parallel.Select(x=>x.GetProperty("siparis_id").GetInt64()).Distinct().Count()==1,"concurrent retries create one order");
+    long preparedId=parallel[0].GetProperty("siparis_id").GetInt64();
+    await Send($"/api/merchant/orders/{preparedId}/deliver",new{},"owner",expected:409);
+    using(var db=new StoreDb(store,hn))db.Execute("UPDATE siparisler SET tarih=datetime('now','-6 seconds') WHERE id=$p0",preparedId);
+    var preparedOrders=await Send("/api/merchant/orders",token:"owner",method:"GET");
+    Check(preparedOrders.EnumerateArray().Any(o=>o.GetProperty("id").GetInt64()==preparedId && o.GetProperty("durum").GetString()=="HAZIR" && o.GetProperty("hazir_tarihi").GetString()!=""),"order becomes prepared five seconds after creation");
+    await Send($"/api/merchant/orders/{preparedId}/deliver",new{},stranger,expected:401);
+    await Send($"/api/merchant/orders/{preparedId}/deliver",new{},"owner");
+    await Send($"/api/merchant/orders/{preparedId}/deliver",new{},"owner",expected:409);
+    var deliveredOrders=await Send("/api/merchant/orders",token:"owner",method:"GET");
+    Check(deliveredOrders.EnumerateArray().Any(o=>o.GetProperty("id").GetInt64()==preparedId && o.GetProperty("durum").GetString()=="TESLIM_EDILDI" && o.GetProperty("teslim_tarihi").GetString()!=""),"delivery needs one merchant approval and records its time");
     var currentBalance=await Balance(token);Check(currentBalance>=0,"balance remains nonnegative");
     using(var vision=new VisionService(Directory.GetCurrentDirectory())){var actual=vision.Classify(Photo());Check(double.IsFinite(actual.Confidence)&&actual.Confidence>=0&&actual.Confidence<=1,"real ONNX model executes in C#");}
         using(var vision=new VisionService(Directory.GetCurrentDirectory()))
@@ -208,13 +224,13 @@ try
     Check(returnPrompt.GetProperty("suggestedTool").GetString()=="create_return","damaged product routes to existing image return flow");
     var handoffTicket=await Send("/magaza/widget/start",new{},token);
     var handoff=await Send("/magaza/widget/chat",new{ticketId=handoffTicket.GetProperty("ticketId").GetString(),message="Bir insan temsilciyle görüşmek istiyorum"},token);
-    Check(handoff.GetProperty("state").GetString()=="TEMSILCI"&&handoff.GetProperty("urgencyScore").GetInt64()>0,"explicit human request automatically hands off with urgency");
+    Check(handoff.GetProperty("state").GetString()=="TEMSILCI","explicit human request automatically hands off");
     var deletionTicket=await Send("/magaza/widget/start",new{},token);
     var deletion=await Send("/magaza/widget/chat",new{ticketId=deletionTicket.GetProperty("ticketId").GetString(),message="Hesabımı sil"},token);
     Check(deletion.GetProperty("state").GetString()=="TEMSILCI","missing account deletion contract escalates safely");
     var incidentTicket=await Send("/magaza/widget/start",new{},token);
     var incident=await Send("/magaza/widget/chat",new{ticketId=incidentTicket.GetProperty("ticketId").GetString(),message="Yanlış ürün geldi"},token);
-    Check(incident.GetProperty("state").GetString()=="TEMSILCI"&&incident.GetProperty("urgencyScore").GetInt64()>=40,"wrong delivery incident escalates safely");
+    Check(incident.GetProperty("state").GetString()=="TEMSILCI","wrong delivery incident escalates safely");
     async Task<JsonElement> Ask(string text){var t=await Send("/magaza/widget/start",new{},token);return await Send("/magaza/widget/chat",new{ticketId=t.GetProperty("ticketId").GetString(),message=text},token);}
     string LastText(JsonElement chat){var m=chat.GetProperty("messages");return m[m.GetArrayLength()-1].GetProperty("message").GetString()!;}
     var greetStart=await Send("/magaza/widget/start",new{},token);

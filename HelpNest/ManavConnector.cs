@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace HelpNestApp;
 
-// Yerel Taze Manav veritabanı ve CommerceTools kurallarını IStoreConnector arayüzüne bağlar.
+// Yerel Manavınız veritabanı ve CommerceTools kurallarını IStoreConnector arayüzüne bağlar.
 public sealed class ManavConnector(Func<StoreDb> dbFactory) : IStoreConnector
 {
     public string ConnectorType => "manav_local";
@@ -160,6 +160,7 @@ public sealed class ManavConnector(Func<StoreDb> dbFactory) : IStoreConnector
     {
         using var db = dbFactory();
         EnsureExtendedSchema(db);
+        CommerceTools.RefreshOrderStatuses(db);
         var orders = db.Rows("SELECT id,durum,toplam,tarih FROM siparisler WHERE id=$p0 AND kullanici_id=$p1", orderId, customerId);
         if (orders.Count == 0) throw new StoreError(404, "Sipariş bulunamadı.");
         var items = db.Rows(

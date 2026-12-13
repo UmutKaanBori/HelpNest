@@ -42,19 +42,6 @@ public static class StoreApi
             alter.CommandText = "ALTER TABLE tickets ADD COLUMN context_summary TEXT NOT NULL DEFAULT ''";
             alter.ExecuteNonQuery();
         }
-        bool hasUrgencyCol = false;
-        using (var info = hnConn.CreateCommand())
-        {
-            info.CommandText = "PRAGMA table_info(tickets)";
-            using var reader = info.ExecuteReader();
-            while (reader.Read()) if (reader.GetString(1) == "urgency_score") hasUrgencyCol = true;
-        }
-        if (!hasUrgencyCol)
-        {
-            using var alter = hnConn.CreateCommand();
-            alter.CommandText = "ALTER TABLE tickets ADD COLUMN urgency_score INTEGER NOT NULL DEFAULT 0";
-            alter.ExecuteNonQuery();
-        }
         // Sources and quick replies of an assistant message (JSON), shown under the bubble.
         bool hasMetaCol = false;
         using (var info = hnConn.CreateCommand())
@@ -126,7 +113,10 @@ public static class StoreApi
             ConversationAgent.EnsureSchema(db);
             var legacyStore = CommerceTools.Store(db);
             if (legacyStore > 0)
+            {
                 db.Execute("UPDATE siparisler SET store_id=$p0 WHERE store_id=0", legacyStore);
+                db.Execute("UPDATE hn.stores SET store_name='Manavınız' WHERE id=$p0 AND store_name='Taze Manav'", legacyStore);
+            }
         }
 
         var vision = new VisionService(root);
@@ -270,12 +260,10 @@ public static class StoreApi
             string history = string.Join(" | ", recent.AsEnumerable().Reverse().Select(row => $"{row["sender"]}: {row["message"]}"));
             if (history.Length > 1200) history = history[^1200..];
             ctx += $" | Aktif işlem: {memory.Intent}/{memory.Status}; Özet: {memory.Summary} | Son konuşma: {history}";
-            int urgency = reason.Contains("ödeme", StringComparison.OrdinalIgnoreCase) || reason.Contains("hesap silme", StringComparison.OrdinalIgnoreCase) ? 85
-                : reason.Contains("kargoya", StringComparison.OrdinalIgnoreCase) || reason.Contains("teslimat", StringComparison.OrdinalIgnoreCase) ? 65 : 40;
-            Message(db, ticket, "HelpNest AI", aiNotice);
+            Message(db, ticket, "NestAI", aiNotice);
             db.Execute(
-                "UPDATE hn.tickets SET state='TEMSILCI', escalation_reason=$p0, context_summary=$p1, urgency_score=$p2, updated_at=datetime('now') WHERE id=$p3",
-                reason, ctx, urgency, ticket
+                "UPDATE hn.tickets SET state='TEMSILCI', escalation_reason=$p0, context_summary=$p1, updated_at=datetime('now') WHERE id=$p2",
+                reason, ctx, ticket
             );
         }
 
@@ -284,7 +272,6 @@ public static class StoreApi
             ticketId = ticket,
             suggestedTool,
             state = db.Text("SELECT state FROM hn.tickets WHERE id=$p0", ticket),
-            urgencyScore = db.Number("SELECT urgency_score FROM hn.tickets WHERE id=$p0", ticket),
             conversation = db.Rows("SELECT uid,store_id FROM customer_tickets WHERE ticket=$p0", ticket) is var owners && owners.Count == 1
                 ? agent.Load(db, ticket, Convert.ToInt64(owners[0]["uid"]), Convert.ToInt64(owners[0]["store_id"])) : null,
             messages = db.Rows("SELECT sender,message,meta FROM hn.ticket_messages WHERE ticket_id=$p0 ORDER BY id", ticket)
@@ -491,7 +478,7 @@ public static class StoreApi
             var ticket = Start(db, uid, store);
             string storeName = db.Text("SELECT store_name FROM hn.stores WHERE id=$p0", store);
             var hello = GroundedAnswerer.TryAnswer(db, store, uid, "merhaba");
-            Message(db, ticket, "HelpNest AI", hello?.Text ?? $"Merhaba, {storeName} destek asistanıyım.",
+            Message(db, ticket, "NestAI", hello?.Text ?? $"Merhaba, {storeName} destek asistanıyım.",
                 hello == null ? null : new { sources = hello.Sources, suggestions = hello.Suggestions });
             db.Commit();
             string widgetToken = IssueWidgetSessionToken(uid, store);
@@ -502,6 +489,7 @@ public static class StoreApi
         {
             var uid = User(req);
             using var db = Open();
+            CommerceTools.RefreshOrderStatuses(db);
             long store = RequireStore(db);
             string ticket = CommerceTools.S(b, "ticketId");
             OwnTicket(db, uid, ticket, store);
@@ -528,7 +516,7 @@ public static class StoreApi
                     if (turn.EscalationReason is { } reason)
                         EscalateToRepresentative(db, uid, store, ticket, reason, message, turn.Answer);
                     else
-                        Message(db, ticket, "HelpNest AI", turn.Answer);
+                        Message(db, ticket, "NestAI", turn.Answer);
                     return Results.Ok(Chat(db, ticket, suggestedTool));
                 }
 
@@ -566,12 +554,12 @@ public static class StoreApi
                 else if (!looksLikePolicyQuestion && ascii.Contains("iade") && (ascii.Contains("vazgec") || ascii.Contains("geri cek") || ascii.Contains("talebimi iptal")))
                 {
                     suggestedTool = "cancel_return";
-                    Message(db, ticket, "HelpNest AI", "İncelemedeki iade talebinizden vazgeçmek için aşağıda açılan 'İadeden vazgeç' aracından ilgili talebi seçip onaylayabilirsiniz.");
+                    Message(db, ticket, "NestAI", "İncelemedeki iade talebinizden vazgeçmek için aşağıda açılan 'İadeden vazgeç' aracından ilgili talebi seçip onaylayabilirsiniz.");
                 }
                 else if (!looksLikePolicyQuestion && ascii.Contains("iade") && (ascii.Contains("yapmak") || ascii.Contains("etmek") || ascii.Contains("olustur") || ascii.Contains("baslat") || ascii.Contains("istiyorum") || ascii.Contains("talebi") || ascii == "iade"))
                 {
                     suggestedTool = "create_return";
-                    Message(db, ticket, "HelpNest AI", "Fotoğraflı iade işlemi için aşağıda açılan araçtan sipariş kalemini seçin, açıklamanızı yazın ve ürün görselini yükleyin.");
+                    Message(db, ticket, "NestAI", "Fotoğraflı iade işlemi için aşağıda açılan araçtan sipariş kalemini seçin, açıklamanızı yazın ve ürün görselini yükleyin.");
                 }
                 else if (!looksLikePolicyQuestion && ascii.Contains("siparis") && ascii.Contains("iptal"))
                 {
@@ -589,24 +577,24 @@ public static class StoreApi
                     else
                     {
                         suggestedTool = "cancel_order";
-                        Message(db, ticket, "HelpNest AI", "Hazırlanan siparişinizi iptal etmek için aşağıda açılan 'Sipariş iptal et' aracından siparişinizi seçip onaylayabilirsiniz.");
+                        Message(db, ticket, "NestAI", "Hazırlanan siparişinizi iptal etmek için aşağıda açılan 'Sipariş iptal et' aracından siparişinizi seçip onaylayabilirsiniz.");
                     }
                 }
                 else if (!looksLikePolicyQuestion && (ascii.Contains("siparis") || ascii.Contains("sepet")) && (ascii.Contains("ver") || ascii.Contains("olustur") || ascii.Contains("tamamla") || ascii.Contains("satin al")))
                 {
                     suggestedTool = "create_order";
-                    Message(db, ticket, "HelpNest AI", "Sepetinizdeki ürünlerle sipariş oluşturmak ve kargo tamamlama önerilerini görmek için aşağıda açılan sipariş aracını onaylayın.");
+                    Message(db, ticket, "NestAI", "Sepetinizdeki ürünlerle sipariş oluşturmak ve kargo tamamlama önerilerini görmek için aşağıda açılan sipariş aracını onaylayın.");
                 }
                 else if (!looksLikePolicyQuestion && ascii.Contains("adres") && (ascii.Contains("degistir") || ascii.Contains("guncelle") || ascii.Contains("kaydet") || ascii.Split(' ').Length <= 3))
                 {
                     suggestedTool = "change_address";
-                    Message(db, ticket, "HelpNest AI", "Teslimat adresinizi güncellemek için aşağıda açılan adres değişikliği aracını kullanabilirsiniz.");
+                    Message(db, ticket, "NestAI", "Teslimat adresinizi güncellemek için aşağıda açılan adres değişikliği aracını kullanabilirsiniz.");
                 }
                 else if (ascii.Contains("bakiye") || ascii.Contains("cuzdan") || (!looksLikePolicyQuestion && ascii.Contains("hesap")))
                 {
                     suggestedTool = "account";
                     string addr = db.Text("SELECT adres FROM kullanicilar WHERE id=$p0", uid);
-                    Message(db, ticket, "HelpNest AI",
+                    Message(db, ticket, "NestAI",
                         $"Güncel cüzdan bakiyeniz: {CommerceTools.Tl(CommerceTools.Balance(db, uid))} TL. Kayıtlı adresiniz: {(string.IsNullOrWhiteSpace(addr) ? "Henüz kayıtlı değil" : addr)}.");
                 }
                 else if (!looksLikePolicyQuestion && ascii.Contains("iadelerim"))
@@ -619,7 +607,7 @@ public static class StoreApi
                     string text = rets.Count > 0
                         ? "Son iade talepleriniz:\n" + string.Join("\n", rets.Select(r => $"#{r["id"]} {r["ad"]}: {GroundedAnswerer.StatusTr(Convert.ToString(r["karar"]) ?? "")}"))
                         : "Henüz kayıtlı bir iade talebiniz bulunmuyor.";
-                    Message(db, ticket, "HelpNest AI", text);
+                    Message(db, ticket, "NestAI", text);
                 }
                 // 4. Grounded answers: policy sentences, catalog and account facts only — never free text.
                 else if (GroundedAnswerer.TryAnswer(db, store, uid, message) is { } grounded)
@@ -628,7 +616,7 @@ public static class StoreApi
                     if (grounded.Escalate)
                         EscalateToRepresentative(db, uid, store, ticket, grounded.EscalationReason, message, grounded.Text);
                     else
-                        Message(db, ticket, "HelpNest AI", grounded.Text, meta);
+                        Message(db, ticket, "NestAI", grounded.Text, meta);
                 }
                 else if (!looksLikePolicyQuestion && ascii.Contains("siparis"))
                 {
@@ -637,12 +625,12 @@ public static class StoreApi
                     string text = ords.Count > 0
                         ? "Siparişleriniz:\n" + string.Join("\n", ords.Select(o => $"#{o["id"]} — {Convert.ToDecimal(o["toplam"]).ToString("N2", TrCulture)} TL, {GroundedAnswerer.StatusTr(Convert.ToString(o["durum"]) ?? "")}"))
                         : "Henüz siparişiniz bulunmuyor.";
-                    Message(db, ticket, "HelpNest AI", text);
+                    Message(db, ticket, "NestAI", text);
                 }
                 // 4. Grounded Store Product Catalog inquiry ("mağaza verileri")
                 else if (TryAnswerStoreCatalogQuery(db, ascii, out string catalogAnswer))
                 {
-                    Message(db, ticket, "HelpNest AI", catalogAnswer);
+                    Message(db, ticket, "NestAI", catalogAnswer);
                 }
                 // 5. Store PDF Policy Knowledge Base & Vector Store retrieval (strictly grounded in store's PDF & FAQs!)
                 else
@@ -656,7 +644,7 @@ public static class StoreApi
 
                     if (!prediction.Escalate)
                     {
-                        Message(db, ticket, "HelpNest AI", prediction.Answer,
+                        Message(db, ticket, "NestAI", prediction.Answer,
                             new { sources = new[] { new AnswerSource(prediction.CategoryTitle, 0, "") }, suggestions = Array.Empty<string>() });
                     }
                     else
@@ -678,7 +666,7 @@ public static class StoreApi
                 if (faqRows.Count == 1)
                 {
                     Message(db, ticket, "Müşteri", Convert.ToString(faqRows[0]["question"])!);
-                    Message(db, ticket, "HelpNest AI", Convert.ToString(faqRows[0]["answer"])!);
+                    Message(db, ticket, "NestAI", Convert.ToString(faqRows[0]["answer"])!);
                 }
             }
 
@@ -714,7 +702,7 @@ public static class StoreApi
                 if (ticket != "" && name is not ("account" or "orders" or "returns" or "quote_order"))
                 {
                     var resultJson = JsonSerializer.SerializeToElement(result);
-                    Message(db, ticket, "HelpNest AI", CommerceTools.S(resultJson, "message"));
+                    Message(db, ticket, "NestAI", CommerceTools.S(resultJson, "message"));
                 }
                 return Results.Ok(result);
             }
@@ -816,7 +804,7 @@ public static class StoreApi
                 if (approved)
                 {
                     db.Execute("INSERT INTO ledger VALUES($p0,$p1,$p2)", uid, "iade:" + line, amount);
-                    Message(db, ticket, "HelpNest AI", $"{reason} Analiz: {analysis.Label}; güven: %{analysis.Confidence * 100:0.0}.");
+                    Message(db, ticket, "NestAI", $"{reason} Analiz: {analysis.Label}; güven: %{analysis.Confidence * 100:0.0}.");
                 }
                 else
                 {
@@ -830,7 +818,7 @@ public static class StoreApi
                         "UPDATE hn.tickets SET state='TEMSILCI', escalation_reason=$p0, context_summary=$p1, updated_at=datetime('now') WHERE id=$p2",
                         escalationWhy, ctx, ticket
                     );
-                    Message(db, ticket, "HelpNest AI",
+                    Message(db, ticket, "NestAI",
                         $"{reason} Analiz: {analysis.Label}; güven: %{analysis.Confidence * 100:0.0} (otomatik onay eşiği: %{policy.Threshold * 100:0}). Konuşmanız ürün görseli ve tüm sipariş bağlamıyla otomatik olarak canlı müşteri temsilcimize aktarıldı.");
                 }
 
@@ -942,6 +930,42 @@ public static class StoreApi
             long store = ownerStore(req) ?? throw new StoreError(401, "Yetkili oturumu gerekli.");
             using var db = Open();
             return Results.Ok(db.Rows("SELECT i.*,u.ad musteri,ur.ad urun_ad,s.id siparis_id,round(k.birim_fiyat*100)*k.adet tutar_kurus FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id JOIN kullanicilar u ON u.id=s.kullanici_id JOIN urunler ur ON ur.id=k.urun_id WHERE s.store_id=$p0 ORDER BY i.id DESC", store));
+        });
+
+        app.MapGet("/api/merchant/orders", (HttpRequest req) =>
+        {
+            long store = ownerStore(req) ?? throw new StoreError(401, "Yetkili oturumu gerekli.");
+            using var db = Open();
+            CommerceTools.RefreshOrderStatuses(db);
+            // Mağaza filtresi hem siparişte hem kalem sorgusunda korunur.
+            var orders = db.Rows("""
+                SELECT s.id, s.kullanici_id, u.ad musteri, u.email, s.tarih, s.durum, s.hazir_tarihi, s.teslim_tarihi,
+                       s.adres, s.toplam, s.kargo_kurus,
+                       (SELECT COALESCE(SUM(kurus), 0) FROM ledger WHERE uid=s.kullanici_id AND ref='siparis:' || s.id) odeme_kurus
+                FROM siparisler s JOIN kullanicilar u ON u.id=s.kullanici_id
+                WHERE s.store_id=$p0 ORDER BY s.tarih DESC, s.id DESC LIMIT 100
+                """, store);
+            foreach (var order in orders)
+                order["kalemler"] = db.Rows("""
+                    SELECT k.id, k.urun_id, u.ad urun_ad, k.adet, k.birim_fiyat,
+                           (SELECT karar FROM iadeler WHERE kalem_id=k.id ORDER BY id DESC LIMIT 1) iade_durumu
+                    FROM siparis_kalemleri k JOIN urunler u ON u.id=k.urun_id
+                    JOIN siparisler s ON s.id=k.siparis_id
+                    WHERE s.id=$p0 AND s.store_id=$p1 ORDER BY k.id
+                    """, order["id"], store);
+            return Results.Ok(orders);
+        });
+
+        app.MapPost("/api/merchant/orders/{id:long}/deliver", (long id, HttpRequest req) =>
+        {
+            long store = ownerStore(req) ?? throw new StoreError(401, "Yetkili oturumu gerekli.");
+            using var db = Open();
+            db.Begin();
+            CommerceTools.RefreshOrderStatuses(db);
+            if (db.Execute("UPDATE siparisler SET durum='TESLIM_EDILDI',teslim_tarihi=datetime('now') WHERE id=$p0 AND store_id=$p1 AND durum='HAZIR'", id, store) != 1)
+                throw new StoreError(409, "Yalnızca hazırlanmış sipariş teslim edildi olarak onaylanabilir.");
+            db.Commit();
+            return Results.Ok(new { ok = true, orderId = id, status = "TESLIM_EDILDI" });
         });
 
         app.MapGet("/api/commerce/returns/{id:long}/photo", (long id, HttpRequest req) =>
