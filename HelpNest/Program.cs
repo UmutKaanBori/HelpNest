@@ -57,17 +57,6 @@ app.UseStaticFiles(new StaticFileOptions
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-// Yerel mağazanın yönetim girişi mağaza adresinde görünür; işlemler sahibi oturumu gerektirir.
-app.MapGet("/magaza/yonetim", (HttpContext context) =>
-{
-    int shopPort = int.TryParse(Environment.GetEnvironmentVariable("HELPNEST_SHOP_PORT"), out var configuredPort)
-        ? configuredPort : 8000;
-    if (context.Connection.LocalPort != shopPort) return Results.NotFound();
-    context.Response.Headers.CacheControl = "no-store";
-    return Results.File(Path.Combine(Directory.GetParent(resolvedHelpNestDir)!.FullName, "frontend_web", "yonetim.html"),
-        "text/html; charset=utf-8");
-});
-
 var helpNestDir = resolvedHelpNestDir;
 var projectRoot = Directory.GetParent(helpNestDir)?.FullName ?? initialDir;
 

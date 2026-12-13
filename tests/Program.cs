@@ -72,6 +72,10 @@ try
         var stock = JsonSerializer.SerializeToElement(await woo.GetProductStockAsync(1,12));
         Check(stock.GetProperty("inStock").GetBoolean()&&stock.GetProperty("stok").GetInt64()==3,
             "WooCommerce stok durumu gerçek API yanıtından okunur");
+        Check(WooHandler.SawSignedLocalRequest, "Yerel WooCommerce HTTP isteği OAuth imzasıyla gönderilir");
+        var secureWoo = new WooCommerceConnector("https://store.example", "ck_test:cs_test", fakeHttp);
+        await secureWoo.SearchProductsAsync(1, "Muz");
+        Check(WooHandler.SawBasicHttpsRequest, "HTTPS WooCommerce isteği Basic kimlik doğrulamasıyla gönderilir");
         try { await woo.GetOrdersAsync(1,2); throw new Exception("Müşteri doğrulaması olmadan sipariş açıldı."); }
         catch (UnsupportedConnectorOperationException) { Check(true,"doğrulanmamış WooCommerce sipariş erişimi kapalı"); }
     }
@@ -217,9 +221,20 @@ sealed class TestAnalyzer : IProductAnalyzer
 
 sealed class WooHandler : HttpMessageHandler
 {
+    public static bool SawSignedLocalRequest { get; private set; }
+    public static bool SawBasicHttpsRequest { get; private set; }
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        if (request.Headers.Authorization?.Scheme != "Basic" ||
+        var query = request.RequestUri?.Query ?? "";
+        SawSignedLocalRequest = request.RequestUri?.Scheme == Uri.UriSchemeHttp && request.Headers.Authorization is null &&
+            query.Contains("oauth_consumer_key=ck_test", StringComparison.Ordinal) &&
+            query.Contains("oauth_signature_method=HMAC-SHA256", StringComparison.Ordinal) &&
+            query.Contains("oauth_signature=", StringComparison.Ordinal) &&
+            !query.Contains("cs_test", StringComparison.Ordinal);
+        SawBasicHttpsRequest = request.RequestUri?.Scheme == Uri.UriSchemeHttps &&
+            request.Headers.Authorization?.Scheme == "Basic" &&
+            !query.Contains("oauth_signature=", StringComparison.Ordinal);
+        if (!(SawSignedLocalRequest || SawBasicHttpsRequest) ||
             request.RequestUri?.AbsolutePath is not ("/wp-json/wc/v3/products" or "/wp-json/wc/v3/products/12"))
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
         const string product = "{\"id\":12,\"name\":\"Muz\",\"price\":\"60.50\",\"stock_status\":\"instock\",\"stock_quantity\":3}";

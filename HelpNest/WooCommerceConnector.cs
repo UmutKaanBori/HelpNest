@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -10,7 +11,9 @@ public sealed class WooCommerceConnector : IStoreConnector
     private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromSeconds(10) };
     private readonly HttpClient _http;
     private readonly string _baseUrl;
-    private readonly AuthenticationHeaderValue _authorization;
+    private readonly AuthenticationHeaderValue? _authorization;
+    private readonly string _consumerKey;
+    private readonly string _consumerSecret;
 
     public WooCommerceConnector(string baseUrl, string credentials, HttpClient? http = null)
     {
@@ -24,8 +27,12 @@ public sealed class WooCommerceConnector : IStoreConnector
             !parts[1].StartsWith("cs_", StringComparison.Ordinal))
             throw new StoreError(400, "WooCommerce API anahtarları yapılandırılmamış.");
 
-        _authorization = new AuthenticationHeaderValue("Basic",
-            Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials)));
+        _consumerKey = parts[0];
+        _consumerSecret = parts[1];
+        // WooCommerce HTTP üzerinde Basic yerine OAuth 1.0a imzası bekler.
+        _authorization = uri.Scheme == Uri.UriSchemeHttps
+            ? new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials)))
+            : null;
         _http = http ?? SharedHttp;
     }
 
@@ -34,8 +41,10 @@ public sealed class WooCommerceConnector : IStoreConnector
 
     private async Task<JsonElement> GetAsync(string path, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, _baseUrl + "/wp-json/wc/v3/" + path);
-        request.Headers.Authorization = _authorization;
+        var url = new Uri(_baseUrl + "/wp-json/wc/v3/" + path);
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            _authorization is null ? SignLocalGet(url) : url);
+        if (_authorization is not null) request.Headers.Authorization = _authorization;
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (response.Content.Headers.ContentLength > 2_000_000)
             throw new StoreError(502, "WooCommerce yanıtı boyut sınırını aştı.");
@@ -46,6 +55,33 @@ public sealed class WooCommerceConnector : IStoreConnector
             throw new StoreError(502, $"WooCommerce bağlantı hatası: HTTP {(int)response.StatusCode}.");
         try { return JsonSerializer.Deserialize<JsonElement>(raw); }
         catch (JsonException) { throw new StoreError(502, "WooCommerce geçersiz JSON döndürdü."); }
+    }
+
+    private Uri SignLocalGet(Uri url)
+    {
+        // WooCommerce'in RFC 3986 normalizasyonu ile aynı dizgeyi imzala; sırrı URL'ye ekleme.
+        var parameters = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in url.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = pair.Split('=', 2);
+            parameters[Uri.UnescapeDataString(parts[0])] =
+                parts.Length == 2 ? Uri.UnescapeDataString(parts[1]) : "";
+        }
+        parameters["oauth_consumer_key"] = _consumerKey;
+        parameters["oauth_nonce"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        parameters["oauth_signature_method"] = "HMAC-SHA256";
+        parameters["oauth_timestamp"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        var encodedPairs = parameters.Select(pair =>
+            Uri.EscapeDataString(Uri.EscapeDataString(pair.Key) + "=" + Uri.EscapeDataString(pair.Value)));
+        string stringToSign = "GET&" + Uri.EscapeDataString(url.GetLeftPart(UriPartial.Path)) +
+            "&" + string.Join("%26", encodedPairs);
+        var signature = Convert.ToBase64String(HMACSHA256.HashData(
+            Encoding.UTF8.GetBytes(_consumerSecret + "&"), Encoding.UTF8.GetBytes(stringToSign)));
+        string query = string.Join("&", parameters.Select(pair =>
+            Uri.EscapeDataString(pair.Key) + "=" + Uri.EscapeDataString(pair.Value)));
+        return new Uri(url.GetLeftPart(UriPartial.Path) + "?" + query +
+            "&oauth_signature=" + Uri.EscapeDataString(signature));
     }
 
     private static object Product(JsonElement p)

@@ -1,10 +1,10 @@
 # HelpNest ve Taze Manav
 
-Çalışma zamanı tamamen **C# / ASP.NET Core .NET 11** kullanır. Mağaza API'si, cüzdan/sipariş/iade işlemleri, PDF ayrıştırma ve indeksleme, destek görüşmeleri, ürün görsel analizi ve yüz doğrulaması tek .NET uygulamasındadır. Tarayıcı arayüzleri HTML/CSS/JavaScript'tir. Python yalnızca `augment_train.py` ve `export_model.py` model geliştirme betiklerinde kullanılır; uygulamayı çalıştırmak için gerekli değildir.
+HelpNest ve yerel Taze Manav demosunun çalışma zamanı **C# / ASP.NET Core .NET 10** kullanır. Mağaza API'si, cüzdan/sipariş/iade işlemleri, PDF ayrıştırma ve indeksleme, destek görüşmeleri, ürün görsel analizi ve yüz doğrulaması tek .NET uygulamasındadır. Tarayıcı arayüzleri HTML/CSS/JavaScript'tir. Gerçek WooCommerce mağazasına bağlanmak için ayrı WordPress sitesine kurulan küçük bir PHP eklentisi `adapters/woocommerce-plugin/` altındadır. Python yalnızca `augment_train.py` ve `export_model.py` model geliştirme betiklerinde kullanılır; uygulamayı çalıştırmak için gerekli değildir.
 
 ## Başlatma
 
-Windows x64 ve .NET 11 SDK ile:
+Windows x64 ve .NET 10 SDK ile:
 
 ```powershell
 .\baslat.bat
@@ -12,10 +12,10 @@ Windows x64 ve .NET 11 SDK ile:
 
 İnternetsiz sunumdan önce aynı makinede bir kez `dotnet restore HelpNest/HelpNest.csproj` çalıştırın. `baslat.bat` hazır paketlerle `--no-restore` kullanır; ilk kurulumda paketler hazır değilse geri yüklemeyi dener. `NU1900`, NuGet güvenlik verisine erişilemediğini belirtir; bir pakette açık bulunduğu anlamına gelmez.
 
-- Mağaza: http://localhost:8000
-- Yönetim: http://localhost:5090
+- Yerel Taze Manav demosu: http://localhost:8000
+- HelpNest yönetimi: http://localhost:5090
 
-Mağaza sahibi HelpNest yönetim panelinde (5090) kayıt olur. Ardından mağazanın kendi **Mağaza Yönetimi** sayfasına (`http://localhost:8000/magaza/yonetim`) aynı mağaza sahibi hesabıyla girip HelpNest widget'ını etkinleştirir. Bu sayfa yerel örnek mağazanın entegrasyon ekranıdır; WooCommerce/WordPress yönetim paneli değildir. Müşteri mağazada kayıt olur; widget üzerinden önce teslimat adresini kaydeder. Yerel örnek uygulamada yeni müşteri hesabına bir kere 1.000 TL demo bakiyesi verilir. Bu bakiye gerçek ödeme değildir; banka/ödeme sağlayıcısı entegrasyonu bulunmaz.
+Bu iki adres hâlâ aynı .NET demo uygulamasına aittir. Gerçek mağaza sunumu için WordPress Studio'daki WooCommerce sitesini ayrıca çalıştırın; mağaza yönetimi `wp-admin` içindedir. HelpNest Connector eklentisinin kurulumu [WooCommerce bağlantı kılavuzunda](adapters/woocommerce-plugin/README.md) anlatılır. `http://localhost:8000` yalnızca mevcut sipariş/iade akışlarının yerel test demosudur. Bu demoda yeni müşteri hesabına bir kere 1.000 TL bakiye verilir; gerçek ödeme veya WooCommerce bakiyesi değildir.
 
 Mevcut `manav_v2.db` ve `helpnest_v1.db` dosyaları korunur; yeni alanlar eklenerek şema güncellenir. Eski bağlı mağazanın `store_id=0` siparişleri ilk açılışta mevcut bağlantıya atanır. Python yüz profilleri ONNX embedding profilleriyle uyumlu değildir; kullanıcıların şifreyle giriş yapıp yüz profilini yeniden kaydetmesi gerekir.
 
@@ -40,11 +40,11 @@ Metin/PDF politikaları destek cevapları içindir. Parasal kararlar bu bölümd
 
 İade incelemelerinde görsel, müşteri açıklaması, model sonucu ve değerlendirme anındaki politika görüntülenir. Onay, aynı işlem içinde bakiyeye tek seferlik iade yapar. Müşteri aynı destek görüşmesinden sonucu görür. Mağaza bağlantısı ve temsilci işlemleri HelpNest sahibi oturumunu gerektirir; public widget anahtarı işlem yetkisi sağlamaz.
 
-Bu dağıtım tek yerel satış sitesinin bir HelpNest mağazasına bağlanması içindir. Genel `/widget.js` gömülebilir anonim destek bileşeni soru-cevap sunar; müşteri hesabı gerektiren araçlar kimliği doğrulanmış mağaza widget'ındadır.
+Genel `/widget.js` gömülebilir anonim destek bileşeni soru-cevap sunar; müşteri hesabı gerektiren araçlar şu anda yalnızca kimliği doğrulanmış yerel demo widget'ındadır. WordPress/WooCommerce vitrini ve `wp-admin` kendi uygulaması ve veritabanında çalışır; HelpNest ayrı uygulamadır.
 
 ## Mağaza platformu bağlantıları
 
-HelpNest'in mağaza işlemleri `IStoreConnector` üzerinden platformdan ayrılmıştır. Yerel örnek mağaza (`manav_local`) tam işlem akışını kullanır. WooCommerce (`woocommerce`) bağlayıcısı şu anda gerçek WooCommerce REST API'sinden ürün arama ve stok/fiyat okumayı destekler. WooCommerce müşteri oturumunu HelpNest müşterisine güvenli biçimde bağlayan eklenti henüz bulunmadığı için WooCommerce sipariş, adres, iade ve bakiye araçları kapalıdır; yerel örnek mağazanın bakiyesi WooCommerce ödemesi olarak gösterilmemelidir.
+HelpNest'in mağaza işlemleri `IStoreConnector` üzerinden platformdan ayrılmıştır. Yerel örnek mağaza (`manav_local`) tam işlem akışını kullanır. WooCommerce (`woocommerce`) bağlayıcısı gerçek WooCommerce REST API'sinden ürün arama ve stok/fiyat okumayı destekler. WordPress eklentisi anonim destek widget'ını vitrine ekler; WooCommerce müşteri oturumunu HelpNest müşterisine güvenli biçimde bağlamaz. Bu nedenle WooCommerce sipariş, adres, iade ve bakiye araçları kapalıdır.
 
 Mağaza sahibi **Şirket Politikaları → Mağaza platformu bağlantısı** bölümünden WooCommerce adresini ve sunucu ortam değişkeninin adını kaydeder. Sunucudaki değişkenin değeri `ck_...:cs_...` biçiminde bir WooCommerce REST API anahtar çiftidir. Anahtarlar arayüze veya widget JavaScript'ine yazılmaz. Yerel gösterimde `http://127.0.0.1:...` kullanılabilir; uzak mağazada HTTPS zorunludur. **Bağlantıyı test et** ürün API'sine gerçek bir istek gönderir. Bu ayarlar yalnızca oturum açmış mağaza sahibine açıktır.
 

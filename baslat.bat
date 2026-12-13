@@ -5,8 +5,9 @@ set DOTNET_CLI_TELEMETRY_OPTOUT=1
 set DOTNET_NOLOGO=1
 set "HELPNEST_LLM_MODEL="
 if exist "%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe" set "PATH=%LOCALAPPDATA%\Microsoft\dotnet;%PATH%"
-echo Magaza: http://localhost:8000
-echo HelpNest: http://localhost:5090
+echo Yerel Taze Manav demosu: http://localhost:8000
+echo HelpNest yonetimi: http://localhost:5090
+echo Gercek WooCommerce magazasi WordPress Studio'da ayri baslatilir.
 if not exist "HelpNest\obj\project.assets.json" (
   echo Ilk kurulum icin NuGet paketleri hazirlaniyor...
   dotnet restore HelpNest/HelpNest.csproj

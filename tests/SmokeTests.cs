@@ -40,15 +40,13 @@ static class SmokeTests
         using var staleApproval=await http.PostAsJsonAsync($"/api/policies/proposals/{firstProposal}/approve",new{acceptConflicts=false});
         Check((int)staleApproval.StatusCode==409,"superseded policy cannot be activated");
         using var shop=new HttpClient {BaseAddress=new Uri(shopUrl)};
-        var merchantHtml=await shop.GetStringAsync("/magaza/yonetim");
-        Check(merchantHtml.Contains("Mağaza sahibi girişi")&&merchantHtml.Contains("/static/yonetim.js"),"store serves its own merchant integration page");
-        var merchantScript=await shop.GetStringAsync("/static/yonetim.js");
-        Check(merchantScript.Contains("/api/store/bind-commerce"),"merchant page loads local integration controls");
+        using var obsoleteMerchantPage=await shop.GetAsync("/magaza/yonetim");
+        Check((int)obsoleteMerchantPage.StatusCode==404,"obsolete merchant page is not presented as WooCommerce administration");
         using var anonymousMerchantBind=await shop.PostAsJsonAsync("/api/store/bind-commerce",new{});
         Check((int)anonymousMerchantBind.StatusCode==401,"merchant integration rejects anonymous activation");
         shop.DefaultRequestHeaders.Authorization=new("Bearer",registered.GetProperty("token").GetString());
         using var merchantBind=await shop.PostAsJsonAsync("/api/store/bind-commerce",new{});
-        Check(merchantBind.IsSuccessStatusCode,"owner activates widget from store administration origin");
+        Check(merchantBind.IsSuccessStatusCode,"owner activates the local demo widget through authenticated API");
         shop.DefaultRequestHeaders.Authorization=null;
         var html=await shop.GetStringAsync("/");Check(html.Contains("widget-tool-form")&&html.Contains("return-description"),"store serves commerce widget and return description");
         var admin=await http.GetStringAsync("/");Check(admin.Contains("commerce-policy-form")&&!admin.Contains("C# Yapay Zeka Modeli Eğitimi"),"owner UI serves policy controls without prohibited heading");

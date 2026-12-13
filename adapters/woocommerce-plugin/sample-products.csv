@@ -1,0 +1,4 @@
+Type,SKU,Name,Published,Is featured?,Visibility in catalog,Short description,Description,Tax status,In stock?,Stock,Regular price,Categories
+simple,HN-MUZ-1KG,Muz (1 kg),1,0,visible,Taze muz,Örnek sunum ürünü,taxable,1,20,60.50,Meyve
+simple,HN-ELMA-1KG,Elma (1 kg),1,0,visible,Taze elma,Örnek sunum ürünü,taxable,1,25,45.00,Meyve
+simple,HN-DOMATES-1KG,Domates (1 kg),1,0,visible,Taze domates,Örnek sunum ürünü,taxable,1,30,35.00,Sebze
