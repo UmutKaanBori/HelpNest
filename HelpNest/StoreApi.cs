@@ -197,7 +197,7 @@ public static class StoreApi
                 rawToken = wHeader.ToString().Trim();
 
             if (string.IsNullOrEmpty(rawToken))
-                throw new StoreError(401, "Oturum aÃ§Ä±n.");
+                throw new StoreError(401, "Oturum açın.");
 
             long? expectedStoreId = null;
             if (req.Headers.TryGetValue("X-Widget-Store-Id", out var stHeader) && long.TryParse(stHeader.ToString(), out long parsedStore))
@@ -207,7 +207,7 @@ public static class StoreApi
                 return widgetUid;
 
             if (!sessions.TryGetValue(rawToken, out var session) || session.Expiry < DateTime.UtcNow)
-                throw new StoreError(401, "Oturum aÃ§Ä±n.");
+                throw new StoreError(401, "Oturum açın.");
 
             return session.Id;
         }
@@ -324,6 +324,17 @@ public static class StoreApi
             return Results.Ok(db.Rows("SELECT id,ad,email,rol,adres FROM kullanicilar WHERE id=$p0", uid).Single());
         });
 
+        // Checkout requires a delivery address, but the storefront previously had no place to enter one
+        // (only the chat tool could set it). This reuses the same audited change_address tool.
+        app.MapPut("/me/adres", (JsonElement b, HttpRequest req) =>
+        {
+            long uid = User(req);
+            string address = CommerceTools.S(b, "address").Trim();
+            var payload = JsonSerializer.SerializeToElement(new { orderId = 0, address });
+            using var db = Open();
+            return Results.Ok(CommerceTools.Execute(db, uid, "change_address", payload, "adres-" + Guid.NewGuid().ToString("N")));
+        });
+
         app.MapPost("/cikis", (HttpRequest req) =>
         {
             sessions.TryRemove(req.Headers.Authorization.ToString().Replace("Bearer ", ""), out _);
@@ -384,7 +395,7 @@ public static class StoreApi
                 // Binding is owner-authenticated, not writable by arbitrary customers with a public key.
         app.MapPost("/api/store/bind-commerce", (HttpRequest req) =>
         {
-            var store = ownerStore(req) ?? throw new StoreError(401, "MaÄŸaza sahibi oturumu gerekli.");
+            var store = ownerStore(req) ?? throw new StoreError(401, "Mağaza sahibi oturumu gerekli.");
             using var db = Open();
             db.Execute("INSERT INTO magaza_ayarlari VALUES('widget_api_key',(SELECT widget_key FROM hn.stores WHERE id=$p0)) ON CONFLICT(anahtar) DO UPDATE SET deger=excluded.deger", store);
             return Results.Ok(new { ok = true });
@@ -396,7 +407,7 @@ public static class StoreApi
             long owner = ownerStore(req) ?? throw new StoreError(401, "Mağaza sahibi oturumu gerekli.");
             long resolvedStore = storeId ?? owner;
             if (resolvedStore != owner)
-                throw new StoreError(403, "BaÅŸka bir maÄŸazanÄ±n baÄŸlantÄ± bilgisine eriÅŸilemez.");
+                throw new StoreError(403, "Başka bir mağazanın bağlantı bilgisine erişilemez.");
             var info = resolver.GetConnectionInfo(resolvedStore);
             return Results.Ok(new
             {
@@ -419,7 +430,7 @@ public static class StoreApi
                 ? sVal
                 : owner;
             if (targetStore != owner)
-                throw new StoreError(403, "BaÅŸka bir maÄŸazanÄ±n baÄŸlantÄ± ayarlarÄ± deÄŸiÅŸtirilemez.");
+                throw new StoreError(403, "Başka bir mağazanın bağlantı ayarları değiştirilemez.");
 
             string connectorType = CommerceTools.S(body, "connectorType");
             string apiBaseUrl = CommerceTools.S(body, "apiBaseUrl");
@@ -448,7 +459,7 @@ public static class StoreApi
             long owner = ownerStore(req) ?? throw new StoreError(401, "Mağaza sahibi oturumu gerekli.");
             long targetStore = storeId ?? owner;
             if (targetStore != owner)
-                throw new StoreError(403, "BaÅŸka bir maÄŸazanÄ±n baÄŸlantÄ±sÄ± test edilemez.");
+                throw new StoreError(403, "Başka bir mağazanın bağlantısı test edilemez.");
             var res = await resolver.TestConnectionAsync(targetStore, ct);
             return Results.Ok(res);
         });
@@ -728,7 +739,10 @@ public static class StoreApi
             using var memory = new MemoryStream();
             await photo.CopyToAsync(memory);
             var bytes = memory.ToArray();
-            var analysis = (analyzer ?? vision).Classify(bytes);
+            VisionAnalysis? detail = analyzer == null ? vision.Analyze(bytes) : null;
+            (string Label, double Confidence) analysis = detail != null
+                ? (detail.ModelOk ? (detail.Label, detail.Confidence) : (detail.Message + " Temsilci incelemesi gerekli.", 0d))
+                : analyzer!.Classify(bytes);
             string filename = Guid.NewGuid().ToString("N") + ".jpg";
 
             // Re-encode image to remove metadata and reject non-image payloads.
@@ -751,6 +765,8 @@ public static class StoreApi
                 var expected = Convert.ToString(rows[0]["sinif_anahtari"]);
                 bool approved = policy.ReturnsEnabled && inWindow && paid && !string.IsNullOrEmpty(expected)
                     && analysis.Label == "rotten" + expected && analysis.Confidence >= policy.Threshold;
+                var checks = ReturnExplainer.Explain(expected ?? "", Convert.ToString(rows[0]["urun_ad"]) ?? "Ürün",
+                    analysis.Label, analysis.Confidence, policy.Threshold, policy.ReturnsEnabled, inWindow, paid, policy.ReturnDays);
 
                 if (ticket != "") OwnTicket(db, uid, ticket, store);
                 else ticket = Start(db, uid, store);
@@ -763,9 +779,10 @@ public static class StoreApi
                     : "Görsel, açıklama ve politika kontrolü temsilci incelemesine aktarıldı.";
 
                 db.Execute(
-                    "INSERT INTO iadeler(kalem_id,foto_yolu,ai_tahmin,guven,karar,aciklama,tarih,musteri_aciklama,ticket_id,policy_snapshot) VALUES($p0,$p1,$p2,$p3,$p4,$p5,datetime('now'),$p6,$p7,$p8)",
+                    "INSERT INTO iadeler(kalem_id,foto_yolu,ai_tahmin,guven,karar,aciklama,tarih,musteri_aciklama,ticket_id,policy_snapshot,ml_detail) VALUES($p0,$p1,$p2,$p3,$p4,$p5,datetime('now'),$p6,$p7,$p8,$p9)",
                     line, filename, analysis.Label, analysis.Confidence, decision, reason, description, ticket,
-                    JsonSerializer.Serialize(new { policy, inWindow, paid })
+                    JsonSerializer.Serialize(new { policy, inWindow, paid }),
+                    ReturnExplainer.Serialize(checks, detail)
                 );
 
                 Message(db, ticket, "Müşteri", $"[Görselli İade Talebi - {productName}] {description}");
@@ -777,9 +794,7 @@ public static class StoreApi
                 }
                 else
                 {
-                    string escalationWhy = analysis.Confidence < policy.Threshold
-                        ? $"Görsel iade model güveni yetersiz (%{analysis.Confidence * 100:0.0} < eşik %{policy.Threshold * 100:0})"
-                        : $"Görsel/ürün/politika uyuşmazlığı (Tahmin: {analysis.Label}, Beklenen: rotten{expected}, Süre içi: {inWindow})";
+                    string escalationWhy = ReturnExplainer.EscalationReason(checks);
 
                     string ctx = BuildCustomerContextSummary(
                         db, uid, store, escalationWhy,
@@ -799,7 +814,10 @@ public static class StoreApi
                     karar = decision,
                     aciklama = reason,
                     tahmin = analysis.Label,
+                    tahminTr = ProduceNames.Describe(analysis.Label),
                     guven = analysis.Confidence,
+                    kontroller = checks,
+                    analiz = detail,
                     ticketId = ticket,
                     kurus = CommerceTools.Balance(db, uid)
                 });
@@ -818,6 +836,79 @@ public static class StoreApi
             if (Path.GetFileName(filename) != filename || db.Number("SELECT count(*) FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id WHERE i.foto_yolu=$p0 AND s.kullanici_id=$p1", filename, uid) == 0)
                 throw new StoreError(404, "Görsel bulunamadı.");
             return Results.File(Path.Combine(uploads, filename), "image/jpeg");
+        });
+
+        async Task<byte[]> ReadPhoto(HttpRequest req, string field)
+        {
+            var form = await req.ReadFormAsync();
+            var photo = form.Files.GetFile(field) ?? throw new StoreError(400, "Görsel gerekli.");
+            if (photo.Length > 8 * 1024 * 1024) throw new StoreError(400, "Görsel en fazla 8 MB olabilir.");
+            using var memory = new MemoryStream();
+            await photo.CopyToAsync(memory);
+            return memory.ToArray();
+        }
+
+        // Customer-side photo check before a return is filed. It deliberately reports only photo quality and
+        // which product is visible, never the spoilage score or the approval threshold: exposing those would let
+        // a customer retry photos until one passes the automatic refund rule.
+        app.MapPost("/iade/on-analiz", async (HttpRequest req) =>
+        {
+            var uid = User(req);
+            var form = await req.ReadFormAsync();
+            var bytes = await ReadPhoto(req, "foto");
+            string expectedProduct = "", expectedTr = "";
+            if (long.TryParse(form["kalem_id"], out var line))
+            {
+                using var db = Open();
+                var rows = db.Rows("SELECT u.ad,u.sinif_anahtari FROM siparis_kalemleri k JOIN siparisler s ON s.id=k.siparis_id JOIN urunler u ON u.id=k.urun_id WHERE k.id=$p0 AND s.kullanici_id=$p1", line, uid);
+                if (rows.Count == 1) { expectedTr = Convert.ToString(rows[0]["ad"]) ?? ""; expectedProduct = Convert.ToString(rows[0]["sinif_anahtari"]) ?? ""; }
+            }
+            if (analyzer != null)
+            {
+                var (label, _) = analyzer.Classify(bytes);
+                var (p, _) = ProduceNames.Split(label);
+                return Results.Ok(new { modelOk = true, issues = Array.Empty<string>(), visibleProduct = ProduceNames.Turkish(p), expected = expectedTr, match = expectedProduct == "" || p == expectedProduct });
+            }
+            var a = vision.Analyze(bytes);
+            bool match = expectedProduct == "" || (a.ModelOk && a.Product == expectedProduct);
+            return Results.Ok(new { modelOk = a.ModelOk, issues = a.Quality.Issues, visibleProduct = a.ProductTr, expected = expectedTr, match });
+        }).DisableAntiforgery();
+
+        // Owner-only model playground: the full softmax, product folding, spoilage probability and photo quality.
+        app.MapPost("/api/ml/vision/analyze", async (HttpRequest req) =>
+        {
+            if (ownerStore(req) == null) throw new StoreError(401, "Mağaza sahibi oturumu gerekli.");
+            var bytes = await ReadPhoto(req, "foto");
+            return Results.Ok(vision.Analyze(bytes));
+        }).DisableAntiforgery();
+
+        // Data for the threshold calibration lab: every return with the model's confidence and, where an agent
+        // reviewed it, the human decision that serves as ground truth.
+        app.MapGet("/api/ml/overview", (HttpRequest req) =>
+        {
+            long store = ownerStore(req) ?? throw new StoreError(401, "Mağaza sahibi oturumu gerekli.");
+            using var db = Open();
+            var policy = CommerceTools.Policy(db, store);
+            var returns = db.Rows(
+                "SELECT i.id,i.ai_tahmin,i.guven,i.karar,i.tarih,i.aciklama='Temsilci tarafından incelendi.' insan_inceledi,u.ad urun_ad,u.sinif_anahtari beklenen FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id JOIN urunler u ON u.id=k.urun_id WHERE s.store_id=$p0 ORDER BY i.id",
+                store);
+            var modelDir = Path.Combine(root, "model");
+            object ModelFile(string name, string title, string task, string input) {
+                var f = new FileInfo(Path.Combine(modelDir, name));
+                return new { name, title, task, input, present = f.Exists, sizeMb = f.Exists ? Math.Round(f.Length / 1048576.0, 1) : 0 };
+            }
+            return Results.Ok(new
+            {
+                threshold = policy.Threshold,
+                returnsEnabled = policy.ReturnsEnabled,
+                returns,
+                models = new[]
+                {
+                    ModelFile("best.onnx", "Ürün tazelik sınıflandırıcısı", "12 ürün × sağlam/bozulmuş = 24 sınıf", "224×224 RGB"),
+                    ModelFile("face_detection_yunet_2023mar.onnx", "YuNet yüz algılama", "Yüz kutusu + 5 nokta", "640×640 BGR"),
+                    ModelFile("face_recognition_sface_2021dec.onnx", "SFace yüz tanıma", "128 boyutlu yüz vektörü", "112×112 hizalı yüz"),
+                }
+            });
         });
 
         app.MapGet("/api/commerce/returns", (HttpRequest req) =>
@@ -896,7 +987,7 @@ public static class StoreApi
     {
         var connInfo = resolver.GetConnectionInfo(storeId);
         if (!connInfo.AllowedTools.Contains(toolName, StringComparer.OrdinalIgnoreCase))
-            throw new StoreError(403, $"'{toolName}' aracÄ± bu maÄŸaza baÄŸlantÄ±sÄ± iÃ§in etkin deÄŸil.");
+            throw new StoreError(403, $"'{toolName}' aracı bu mağaza bağlantısı için etkin değil.");
 
         var connector = resolver.Resolve(storeId);
         string idem = string.IsNullOrWhiteSpace(idempotencyKey) ? Guid.NewGuid().ToString("N") : idempotencyKey.Trim();
@@ -922,7 +1013,7 @@ public static class StoreApi
             "create_return" => await connector.CreateReturnAsync(storeId, customerId, body, idem, ct),
             "cancel_return" => await connector.CancelReturnAsync(storeId, customerId, body, idem, ct),
             "request_account_deletion" => await connector.RequestAccountDeletionAsync(storeId, customerId, body, idem, ct),
-            _ => throw new StoreError(404, $"Bilinmeyen araÃ§: {toolName}")
+            _ => throw new StoreError(404, $"Bilinmeyen araç: {toolName}")
         };
     }
 

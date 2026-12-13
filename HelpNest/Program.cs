@@ -1024,7 +1024,8 @@ app.MapPost("/api/model/test", (JsonElement body, HttpRequest req) =>
         reason = pred.Reason,
         categoryTitle = pred.CategoryTitle,
         answer = pred.Answer,
-        confidence = pred.Confidence
+        confidence = pred.Confidence,
+        explain = PolicyMlEngine.Explain(model, question)
     });
 });
 

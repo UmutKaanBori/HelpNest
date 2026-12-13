@@ -3,385 +3,374 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HelpNest Platformu — Akıllı Müşteri Destek &amp; Politika Modeli Merkezi</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <title>HelpNest — Akıllı Müşteri Destek Konsolu</title>
+  <script src="/ui.js"></script>
+  <link rel="stylesheet" href="/ui.css" />
+  <link rel="stylesheet" href="/admin.css" />
 </head>
 <body>
-  <div id="toast-box" class="toast-box" aria-live="polite"></div>
+  <div id="toast-box" class="toasts" aria-live="polite"></div>
 
-  <!-- ================= HELPNEST AUTH SCREEN ================= -->
-  <section id="hn-auth-screen" class="hn-auth-screen">
-    <div class="hn-auth-card">
-      <div class="hn-brand-header">
-        <div class="hn-logo">🪺</div>
-        <div>
-          <h1>HelpNest Platformu</h1>
-          <p>Mağaza Destek Widget'ı, Şirket Politikası Modeli &amp; Müşteri Temsilcisi Merkezi</p>
+  <!-- ================= AUTH ================= -->
+  <section id="hn-auth-screen" class="hn-auth">
+    <aside class="hn-auth-side">
+      <div class="logo"><span class="logo-mark">🪺</span><strong>HelpNest</strong></div>
+      <div>
+        <h1>Destek ekibinizin<br/>makine öğrenmesi katmanı.</h1>
+        <p class="text-2 mt-2">Mağaza politikalarınızdan öğrenen bir destek asistanı, fotoğraftan bozulma tespit eden bir görüntü modeli ve her kararı adım adım açıklayan bir inceleme masası.</p>
+        <div class="pipeline mt-3">
+          <div><span>📄</span><strong>Politika PDF</strong><small>TF-IDF + softmax</small></div>
+          <i>→</i>
+          <div><span>💬</span><strong>Asistan</strong><small>Niyet + bilgi tabanı</small></div>
+          <i>→</i>
+          <div><span>📸</span><strong>Görsel iade</strong><small>ONNX · 24 sınıf</small></div>
+          <i>→</i>
+          <div><span>🧑‍💼</span><strong>Temsilci</strong><small>Açıklamalı karar</small></div>
         </div>
       </div>
+      <small class="muted">Tüm modeller yerel CPU'da çalışır; dış API gerekmez.</small>
+    </aside>
 
-      <div id="hn-welcome-banner" class="status-note ok hidden" style="margin-bottom:12px"></div>
-
-      <div class="hn-auth-tabs" role="tablist">
-        <button class="hn-auth-tab active" data-tab="login" type="button">Şifre ile Giriş</button>
-        <button class="hn-auth-tab" data-tab="face" type="button">📷 Yüz Tanıma ile Giriş</button>
-        <button class="hn-auth-tab" data-tab="register" type="button">Mağaza Kaydı</button>
-      </div>
-
-      <!-- 1. Password Login -->
-      <form id="hn-form-login" class="hn-form">
-        <div class="field">
-          <label for="hn-login-user">Kullanıcı Adı veya E-posta</label>
-          <input id="hn-login-user" type="text" placeholder="ornek@magaza.com" autocomplete="username" required />
+    <main class="hn-auth-main">
+      <div class="hn-auth-card">
+        <div class="row-between">
+          <div><h2>Konsola giriş</h2><p class="muted small mt-1">Mağaza sahibi ve yetkililer için.</p></div>
+          <button class="icon-btn theme-toggle" data-theme-toggle type="button" aria-label="Temayı değiştir"><span class="moon">☾</span><span class="sun">☀</span></button>
         </div>
-        <div class="field">
-          <label for="hn-login-pass">Şifre</label>
-          <input id="hn-login-pass" type="password" placeholder="••••••" autocomplete="current-password" required />
-        </div>
-        <button class="btn btn-indigo btn-full" type="submit">HelpNest'e Giriş Yap</button>
-      </form>
 
-      <!-- 2. Live Camera Face Login Only -->
-      <div id="hn-form-face" class="hn-form hidden">
-        <div class="field">
-          <label for="hn-face-user">Kullanıcı Adı veya Mağaza Bilgisi</label>
-          <input id="hn-face-user" type="text" placeholder="Hesap kullanıcı adı veya mağaza adı" required />
+        <div id="hn-welcome-banner" class="status-note ok hidden mt-2"></div>
+
+        <div class="segmented mt-3" role="tablist">
+          <button class="hn-auth-tab active" data-tab="login" type="button">Şifre</button>
+          <button class="hn-auth-tab" data-tab="face" type="button">Yüz tanıma</button>
+          <button class="hn-auth-tab" data-tab="register" type="button">Mağaza kaydı</button>
         </div>
-        <div class="camera-stage" id="login-camera-stage">
-          <video id="login-video" autoplay playsinline muted class="hidden"></video>
-          <div id="login-cam-placeholder" class="cam-placeholder">
-            <span>📷</span>
-            <p>Canlı kamera akışını başlatarak yüz doğrulaması yapın</p>
+
+        <form id="hn-form-login" class="stack mt-3">
+          <div class="field"><label for="hn-login-user">Kullanıcı adı veya e-posta</label><input id="hn-login-user" type="text" placeholder="ornek@magaza.com" autocomplete="username" required /></div>
+          <div class="field"><label for="hn-login-pass">Şifre</label><input id="hn-login-pass" type="password" placeholder="••••••" autocomplete="current-password" required /></div>
+          <button class="btn btn-primary btn-lg btn-block" type="submit">Giriş yap</button>
+        </form>
+
+        <div id="hn-form-face" class="stack mt-3 hidden">
+          <div class="field"><label for="hn-face-user">Kullanıcı adı veya mağaza adı</label><input id="hn-face-user" type="text" placeholder="Hesap kullanıcı adı" required /></div>
+          <div class="camera" id="login-camera-stage">
+            <video id="login-video" autoplay playsinline muted class="hidden"></video>
+            <div id="login-cam-placeholder" class="cam-ph"><span>📷</span><p>Kamerayı açıp yüzünüzü ovalin içine yerleştirin.</p></div>
+            <div class="face-oval hidden" id="login-face-guide"></div>
           </div>
-          <div class="face-guide-oval hidden" id="login-face-guide"></div>
-        </div>
-        <div class="cam-actions">
-          <button id="btn-login-start-cam" class="btn btn-outline" type="button">Kamerayı Aç</button>
-          <button id="btn-login-scan-face" class="btn btn-indigo" type="button" disabled>Yüzümü Tara &amp; Giriş Yap</button>
-        </div>
-        <div id="face-login-status" class="status-note hidden"></div>
-      </div>
-
-      <!-- 3. Store Owner Registration + Optional Multi-Authorized Face Enrollment -->
-      <form id="hn-form-register" class="hn-form hidden">
-        <div class="field">
-          <label for="hn-reg-name">Ad Soyad</label>
-          <input id="hn-reg-name" type="text" placeholder="Ahmet Yılmaz" required />
-        </div>
-        <div class="field">
-          <label for="hn-reg-store">Mağaza / Şirket Adı</label>
-          <input id="hn-reg-store" type="text" placeholder="Taze Manav" required />
-        </div>
-        <div class="field">
-          <label for="hn-reg-user">Kullanıcı Adı veya E-posta</label>
-          <input id="hn-reg-user" type="text" placeholder="ahmet@tazemanav.com" autocomplete="username" required />
-        </div>
-        <div class="field">
-          <label for="hn-reg-pass">Şifre (en az 6 karakter)</label>
-          <input id="hn-reg-pass" type="password" minlength="6" placeholder="En az 6 karakter" autocomplete="new-password" required />
-        </div>
-
-        <div class="card" style="margin-top:12px;padding:12px">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-            <strong>📄 Mağaza Politikaları PDF Belgesi (Zorunlu)</strong>
-            <a href="/api/policies/sample-pdf" download="ornek_magaza_politikalari.pdf" class="btn btn-outline btn-xs" style="text-decoration:none">📥 Örnek Politika PDF İndir</a>
+          <div class="row">
+            <button id="btn-login-start-cam" class="btn grow" type="button">Kamerayı aç</button>
+            <button id="btn-login-scan-face" class="btn btn-primary grow" type="button" disabled>Tara ve giriş yap</button>
           </div>
-          <p class="muted-p" style="margin:0 0 8px;font-size:0.83rem">
-            Mağazanıza ait iade, kargo, iptal, ücretsiz kargo limiti ve genel işleyiş kurallarını içeren PDF dosyasını yükleyin. Belge kayıt anında C# (PdfPig) ile ayrıştırılıp parçalanarak (chunking) mağazanıza özel vektör bilgi tabanına aktarılır.
-          </p>
-          <input id="hn-reg-policy-pdf" type="file" accept="application/pdf,.pdf" required />
-          <div id="hn-reg-pdf-info" class="status-note hidden" style="margin-top:8px;font-size:0.82rem"></div>
+          <p class="tiny muted">YuNet yüzü bulur, SFace 128 boyutlu vektör çıkarır; kayıtlı yetkililerle kosinüs benzerliği karşılaştırılır.</p>
+          <div id="face-login-status" class="status-note hidden"></div>
         </div>
 
-        <div class="card" style="margin-top:12px;padding:12px">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-            <input id="hn-reg-enable-face" type="checkbox" />
-            <span><strong>İsteğe Bağlı:</strong> Çoklu Yetkili Yüz Tanıma Kaydı Ekle</span>
-          </label>
+        <form id="hn-form-register" class="stack mt-3 hidden">
+          <div class="form-grid">
+            <div class="field"><label for="hn-reg-name">Ad soyad</label><input id="hn-reg-name" type="text" placeholder="Ahmet Yılmaz" required /></div>
+            <div class="field"><label for="hn-reg-store">Mağaza adı</label><input id="hn-reg-store" type="text" placeholder="Taze Manav" required /></div>
+          </div>
+          <div class="field"><label for="hn-reg-user">Kullanıcı adı veya e-posta</label><input id="hn-reg-user" type="text" placeholder="ahmet@tazemanav.com" autocomplete="username" required /></div>
+          <div class="field"><label for="hn-reg-pass">Şifre</label><input id="hn-reg-pass" type="password" minlength="6" placeholder="En az 6 karakter" autocomplete="new-password" required /></div>
 
-          <div id="hn-reg-face-section" class="hidden" style="margin-top:12px">
-            <div class="field">
-              <label for="hn-reg-auth-name">Yetkili Kişi Adı</label>
-              <input id="hn-reg-auth-name" type="text" placeholder="Örn: Umut" />
-            </div>
-            <div class="field">
-              <label for="hn-reg-auth-role">Görevi / Unvanı (Opsiyonel)</label>
-              <input id="hn-reg-auth-role" type="text" placeholder="Örn: Mağaza Müdürü" />
-            </div>
+          <div class="card-sub stack-sm">
+            <div class="row-between"><strong class="small">Politika PDF'i</strong><a href="/api/policies/sample-pdf" download="ornek_magaza_politikalari.pdf" class="btn btn-ghost btn-xs">Örnek PDF indir</a></div>
+            <p class="tiny muted">İade, kargo, iptal ve kampanya kurallarınız. PDF parçalara ayrılır, bilgi tabanına eklenir ve destek modeli bu metinle eğitilir.</p>
+            <input id="hn-reg-policy-pdf" type="file" accept="application/pdf,.pdf" required />
+            <div id="hn-reg-pdf-info" class="status-note hidden"></div>
+          </div>
 
-            <div class="camera-stage" id="reg-camera-stage">
-              <video id="reg-video" autoplay playsinline muted class="hidden"></video>
-              <div id="reg-cam-placeholder" class="cam-placeholder">
-                <span>📷</span>
-                <p>Yetkili yüzünü kaydetmek için kamerayı açın</p>
+          <div class="card-sub">
+            <label class="check"><input id="hn-reg-enable-face" type="checkbox" /><span><strong>İsteğe bağlı:</strong> yetkili yüz kaydı ekle</span></label>
+            <div id="hn-reg-face-section" class="stack mt-2 hidden">
+              <div class="form-grid">
+                <div class="field"><label for="hn-reg-auth-name">Yetkili adı</label><input id="hn-reg-auth-name" type="text" placeholder="Örn: Umut" /></div>
+                <div class="field"><label for="hn-reg-auth-role">Görevi</label><input id="hn-reg-auth-role" type="text" placeholder="Örn: Mağaza müdürü" /></div>
               </div>
-              <div class="face-guide-oval hidden" id="reg-face-guide"></div>
+              <div class="camera" id="reg-camera-stage">
+                <video id="reg-video" autoplay playsinline muted class="hidden"></video>
+                <div id="reg-cam-placeholder" class="cam-ph"><span>📷</span><p>Yetkili yüzünü kaydetmek için kamerayı açın.</p></div>
+                <div class="face-oval hidden" id="reg-face-guide"></div>
+              </div>
+              <div class="row">
+                <button id="btn-reg-start-cam" class="btn grow" type="button">Kamerayı aç</button>
+                <button id="btn-reg-add-auth" class="btn btn-primary grow" type="button" disabled>+ Yüzü kaydet</button>
+              </div>
+              <div id="hn-reg-authorized-list" class="stack-sm"></div>
             </div>
-
-            <div class="cam-actions" style="margin-top:10px">
-              <button id="btn-reg-start-cam" class="btn btn-outline" type="button">Kamerayı Aç</button>
-              <button id="btn-reg-add-auth" class="btn btn-indigo" type="button" disabled>+ Yetkili Yüzünü Kaydet</button>
-            </div>
-
-            <div id="hn-reg-authorized-list" class="stack-list" style="margin-top:12px"></div>
           </div>
-        </div>
 
-        <button class="btn btn-indigo btn-full" style="margin-top:12px" type="submit">HelpNest Hesabı Oluştur &amp; Özel Widget Üret</button>
-      </form>
-    </div>
+          <button class="btn btn-primary btn-lg btn-block" type="submit">Mağazayı oluştur</button>
+        </form>
+      </div>
+    </main>
   </section>
 
-  <!-- ================= HELPNEST PLATFORM SHELL ================= -->
-  <div id="hn-app-shell" class="hn-app-shell hidden">
-    <header class="hn-topbar">
-      <div class="hn-topbar-inner">
-        <div class="hn-brand-left">
-          <span class="hn-logo-sm">🪺</span>
-          <div>
-            <strong>HelpNest</strong>
-            <span id="hn-store-badge" class="badge badge-indigo">Mağaza</span>
+  <!-- ================= CONSOLE ================= -->
+  <div id="hn-app-shell" class="console hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="logo"><span class="logo-mark">🪺</span><strong>HelpNest</strong></div>
+      <div class="store-pill"><span class="dot" style="color:var(--accent)"></span><span id="hn-store-badge">Mağaza</span></div>
+
+      <nav class="side-nav">
+        <span class="side-group">Operasyon</span>
+        <button class="hn-nav-btn active" data-view="overview" type="button"><span class="ni">◫</span>Genel bakış</button>
+        <button class="hn-nav-btn" data-view="tickets" type="button"><span class="ni">💬</span>Destek masası<span id="hn-queue-badge" class="nav-count">0</span></button>
+        <button class="hn-nav-btn" data-view="returns" type="button"><span class="ni">📦</span>İade incelemeleri<span id="hn-returns-badge" class="nav-count">0</span></button>
+        <span class="side-group">Makine öğrenmesi</span>
+        <button class="hn-nav-btn" data-view="lab" type="button"><span class="ni">🧪</span>ML laboratuvarı</button>
+        <button class="hn-nav-btn" data-view="policies" type="button"><span class="ni">📚</span>Bilgi tabanı ve politika</button>
+        <span class="side-group">Ayarlar</span>
+        <button class="hn-nav-btn" data-view="widget" type="button"><span class="ni">🔌</span>Mağaza ve widget</button>
+        <button class="hn-nav-btn" data-view="face" type="button"><span class="ni">🧑‍💼</span>Yetkililer</button>
+      </nav>
+
+      <div class="side-foot">
+        <div class="row">
+          <span class="avatar" id="hn-user-avatar">U</span>
+          <div class="grow" style="min-width:0">
+            <strong id="hn-user-name" class="ellipsis">Kullanıcı</strong>
+            <small id="hn-auth-method" class="muted ellipsis">Şifre ile giriş</small>
           </div>
         </div>
-
-        <nav class="hn-nav">
-          <button class="hn-nav-btn active" data-view="tickets" type="button">
-            👨‍💼 Müşteri Temsilcisi <span id="hn-queue-badge" class="queue-pill">0</span>
-          </button>
-          <button class="hn-nav-btn" data-view="widget" type="button">🔗 Özel Widget &amp; SSS</button>
-          <button class="hn-nav-btn" data-view="policies" type="button">🧠 Şirket Politikaları &amp; Model Eğitimi</button>
-          <button class="hn-nav-btn" data-view="face" type="button">📷 Yetkili Yüz Kayıtları</button>
-        </nav>
-
-        <div class="hn-user-right">
-          <div class="hn-user-meta">
-            <strong id="hn-user-name">Kullanıcı</strong>
-            <small id="hn-auth-method">Şifre ile giriş</small>
-          </div>
-          <button id="hn-logout-btn" class="btn btn-outline btn-sm" type="button">Çıkış</button>
+        <div class="row mt-2">
+          <button class="btn btn-sm grow theme-toggle" data-theme-toggle type="button"><span class="moon">☾ Koyu</span><span class="sun">☀ Açık</span></button>
+          <button id="hn-logout-btn" class="btn btn-sm grow" type="button">Çıkış</button>
         </div>
       </div>
-    </header>
+    </aside>
 
-    <main class="hn-main">
-      <!-- VIEW 1: CUSTOMER REPRESENTATIVE (LIVE ESCALATIONS) -->
-      <section id="hn-view-tickets" class="hn-view">
-        <div id="hn-personal-greeting" class="status-note ok hidden" style="margin-bottom:14px"></div>
-        <div class="view-head">
-          <div>
-            <h2>Müşteri Temsilcisi Destek Merkezi</h2>
-            <p>Mağaza PDF bilgi tabanının, C# işlem araçlarının veya görsel iade güven eşiğinin otomatik çözemediği görüşmeler tüm bağlamıyla buraya aktarılır.</p>
-          </div>
-          <button id="btn-refresh-dashboard" class="btn btn-outline btn-sm" type="button">🔄 Yenile</button>
+    <main class="workspace">
+      <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Menü">☰</button>
+      <div id="hn-personal-greeting" class="status-note ok hidden" style="margin-bottom:16px"></div>
+
+      <!-- OVERVIEW -->
+      <section id="hn-view-overview" class="hn-view">
+        <header class="view-head">
+          <div><h1>Genel bakış</h1><p>Destek asistanı, görsel iade modeli ve temsilci masasının anlık durumu.</p></div>
+          <button id="btn-refresh-dashboard" class="btn btn-sm" type="button">↻ Yenile</button>
+        </header>
+        <div id="hn-kpi-grid" class="grid-4"></div>
+        <div class="grid-2 mt-3">
+          <div class="card" id="ov-funnel"></div>
+          <div class="card" id="ov-returns"></div>
         </div>
+        <div class="grid-3 mt-3" id="ov-models"></div>
+      </section>
 
-        <div id="hn-kpi-grid" class="kpi-grid"></div>
-
-        <div class="two-col-tickets">
+      <!-- TICKETS -->
+      <section id="hn-view-tickets" class="hn-view hidden">
+        <header class="view-head">
+          <div><h1>Destek masası</h1><p>Asistanın çözemediği konuşmalar tüm bağlamıyla buraya düşer. Asistanla çözülenler sağda.</p></div>
+          <span class="badge badge-amber" id="active-queue-count-label">0 bekleyen</span>
+        </header>
+        <div class="tickets-layout">
+          <div class="stack" id="hn-active-tickets"></div>
           <div class="card">
-            <div class="card-head-row">
-              <h3>🚨 Temsilci Bekleyen Aktif Talepler</h3>
-              <span class="badge badge-amber" id="active-queue-count-label">0 bekleyen</span>
-            </div>
-            <div id="hn-active-tickets" class="stack-list"></div>
-          </div>
-
-          <div class="card">
-            <div class="card-head-row">
-              <h3>📋 Çözülen &amp; Geçmiş Görüşmeler</h3>
-            </div>
-            <div id="hn-history-tickets" class="stack-list"></div>
+            <div class="card-head"><div><h3>Geçmiş görüşmeler</h3><p>Son 15 kayıt</p></div></div>
+            <div id="hn-history-tickets" class="stack"></div>
           </div>
         </div>
       </section>
 
-      <!-- VIEW 2: STORE-SPECIFIC WIDGET & FAQ -->
-      <section id="hn-view-widget" class="hn-view hidden">
-        <div class="view-head">
-          <div>
-            <h2>Mağazaya Özel Widget Kurulumu &amp; En Çok Sorulan Sorular</h2>
-            <p>Mağaza bağlantısını yönetim panelinden kurun; müşterilerin göreceği sık sorulan soruları buradan yönetin.</p>
+      <!-- RETURNS -->
+      <section id="hn-view-returns" class="hn-view hidden">
+        <header class="view-head">
+          <div><h1>İade incelemeleri</h1><p>Her talepte modelin ne gördüğü, hangi kontrolün geçip hangisinin takıldığı ve politikanın o anki hali yan yana.</p></div>
+          <div class="segmented" id="returns-filter" style="width:auto">
+            <button class="active" data-filter="INCELEMEDE" type="button">Bekleyen</button>
+            <button data-filter="ALL" type="button">Tümü</button>
           </div>
-        </div>
+        </header>
+        <div id="commerce-return-list" class="stack" aria-live="polite"></div>
+      </section>
 
-        <div class="two-col">
+      <!-- ML LAB -->
+      <section id="hn-view-lab" class="hn-view hidden">
+        <header class="view-head">
+          <div><h1>ML laboratuvarı</h1><p>Modelleri canlı deneyin, kararlarını açıklayın ve otomatik onay eşiğini geçmiş verilerle ayarlayın.</p></div>
+        </header>
+
+        <div class="lab-grid">
           <div class="card">
-            <h3>🔑 Mağazanıza Özel Widget Bağlantı Yöntemi</h3>
-            <p class="muted-p">Bu genel widget anahtarı <strong id="widget-store-name-label">mağazanızın</strong> anonim destek ve SSS bileşeni içindir. Müşteriler anahtar girmez; hesap ve sipariş işlemleri için ayrıca güvenli platform bağlantısı gerekir.</p>
-
-            <div class="key-display-box">
-              <div>
-                <small>MAĞAZA ÖZEL WIDGET API ANAHTARI</small>
-                <code id="hn-widget-key">HN-XXXX-XXXX-XXXX</code>
-              </div>
-              <div class="key-btns">
-                <button id="btn-copy-key" class="btn btn-indigo btn-sm" type="button">Anahtarı Kopyala</button>
-                <button id="btn-regen-key" class="btn btn-outline btn-sm" type="button">Yenile</button>
+            <div class="card-head">
+              <div><h3>Görsel tazelik modeli</h3><p>Herhangi bir meyve veya sebze fotoğrafı yükleyin.</p></div>
+              <span class="badge badge-violet">ONNX · 24 sınıf</span>
+            </div>
+            <div class="vision-lab">
+              <label class="dropzone" id="lab-dropzone" for="lab-photo">
+                <input id="lab-photo" type="file" accept="image/jpeg,image/png" hidden />
+                <div class="stack-sm" style="align-items:center"><span class="em">🍎</span><strong>Fotoğraf bırakın</strong><small>JPG / PNG</small></div>
+                <img id="lab-photo-img" class="hidden" alt="Analiz edilen görsel" />
+              </label>
+              <div id="lab-vision-result" class="stack">
+                <div class="empty"><span class="em">🔬</span>Sonuçlar burada görünecek: sınıf olasılıkları, ürün eşleşmesi, bozulma olasılığı ve fotoğraf kalitesi.</div>
               </div>
             </div>
-
-            <div class="field" style="margin-top:16px">
-              <label>Harici Siteler İçin HTML Gömme Kodu (Opsiyonel)</label>
-              <div class="code-box">
-                <code id="hn-embed-script">&lt;script src="http://localhost:5090/widget.js?key=..."&gt;&lt;/script&gt;</code>
-              </div>
-            </div>
           </div>
 
           <div class="card">
-            <h3>📌 Widget'ta Görünecek En Çok Sorulan Sorular (SSS)</h3>
-            <form id="hn-form-faq" class="stack-form">
-              <div class="field">
-                <label for="faq-q">Sık Sorulan Soru</label>
-                <input id="faq-q" type="text" placeholder="Örn: Hafta sonu teslimat yapıyor musunuz?" required />
-              </div>
-              <div class="field">
-                <label for="faq-a">Kısa ve Net Cevap</label>
-                <textarea id="faq-a" rows="2" placeholder="Cumartesi ve Pazar günleri 09:00 - 20:00 arası teslimatımız vardır." required></textarea>
-              </div>
-              <button class="btn btn-indigo" type="submit">+ Sık Sorulan Sorulara Ekle</button>
+            <div class="card-head">
+              <div><h3>Destek asistanı modeli</h3><p>Bir müşteri sorusu yazın; modelin hangi politikayı seçtiğini ve neden seçtiğini görün.</p></div>
+              <span class="badge badge-blue">TF-IDF + softmax</span>
+            </div>
+            <form id="hn-form-test-model" class="row">
+              <input id="test-question-input" type="text" placeholder="Örn: Kaç TL üstü kargo bedava?" required />
+              <button class="btn btn-primary" type="submit">Dene</button>
             </form>
-
-            <div id="hn-faq-list" class="stack-list" style="margin-top:16px"></div>
+            <div class="chips mt-2" id="lab-sample-questions"></div>
+            <div id="hn-test-result" class="mt-2 hidden"></div>
           </div>
         </div>
+
+        <div class="card mt-3">
+          <div class="card-head">
+            <div><h3>Otomatik onay eşiği kalibrasyonu</h3><p>Temsilcilerin incelediği iadeler gerçek etiket kabul edilir. Eşiği kaydırın; kaç iadenin otomatik onaylanacağını ve kaç hatalı onay riski oluşacağını görün.</p></div>
+            <span class="badge" id="calib-current">Mevcut eşik</span>
+          </div>
+          <div id="lab-calibration"></div>
+        </div>
+
+        <div class="grid-3 mt-3" id="lab-model-cards"></div>
       </section>
 
-      <!-- VIEW 3: COMPANY POLICIES & MODEL TRAINING -->
+      <!-- KNOWLEDGE & POLICIES -->
       <section id="hn-view-policies" class="hn-view hidden">
-        <div class="card">
-          <h3>Mağaza İşlemleri</h3>
-          <button id="commerce-bind" type="button" class="btn">Bu mağazayı yerel satış sitesine bağla</button>
-          <form id="store-connection-form" class="stack-form">
-            <h4>Mağaza platformu bağlantısı</h4>
-            <label>Platform
-              <select id="store-connector-type">
-                <option value="manav_local">Yerel örnek mağaza</option>
-                <option value="woocommerce">WooCommerce</option>
-              </select>
-            </label>
-            <label>WooCommerce mağaza adresi<input id="store-api-url" type="url" placeholder="http://127.0.0.1:8888"></label>
-            <label>Sunucudaki API anahtarı değişkeninin adı<input id="store-credential-ref" placeholder="HELPNEST_WOO_CREDENTIALS" autocomplete="off"></label>
-            <p>WooCommerce için sunucuda değişken değeri <code>ck_...:cs_...</code> biçiminde olmalıdır. Anahtarları bu forma yazmayın. Müşteri işlemleri için güvenli oturum bağlantısı henüz tamamlanmadığından bu bağlantı şu anda ürün arama ve stok okuma ile sınırlıdır.</p>
-            <button type="submit" class="btn">Bağlantıyı kaydet</button>
-            <button id="store-connection-test" type="button" class="btn">Bağlantıyı test et</button>
-            <p id="store-connection-status" aria-live="polite"></p>
-          </form>
-          <button id="commerce-refresh" type="button" class="btn">İşlem politikasını ve iadeleri yükle</button>
-          <form id="commerce-policy-form" class="stack-form">
-            <label>İade süresi (gün)<input id="cp-days" type="number" min="0" max="365" value="14" required></label>
-            <label>Otomatik onay güven eşiği<input id="cp-confidence" type="number" min="0.5" max="1" step="0.01" value="0.8" required></label>
-            <label>Ücretsiz kargo limiti (TL)<input id="cp-free" type="number" min="0" step="0.01" value="500" required></label>
-            <label>Kargo ücreti (TL)<input id="cp-shipping" type="number" min="0" step="0.01" value="49.90" required></label>
-            <label><input id="cp-enabled" type="checkbox" checked> Politika kapsamında otomatik iadeye izin ver</label>
-            <button type="submit" class="btn">İşlem politikasını kaydet</button>
-          </form>
-          <p>PDF ve metin politikaları destek yanıtlarında kullanılır. Otomatik parasal kararlar yukarıdaki açık kuralları uygular.</p>
-          <form id="policy-pdf-form" class="stack-form">
-            <label>Politika PDF belgesi<input id="policy-pdf" type="file" accept="application/pdf,.pdf" required></label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:0.85rem"><input id="policy-pdf-replace" type="checkbox"> Mevcut PDF bilgi tabanının üzerine yaz (işaretlenmezse ek belge olarak indekslenir)</label>
-            <button type="submit" class="btn">PDF yükle ve indeksle</button>
-          </form>
-          <div id="hn-pdf-kb-summary" class="metrics-box" style="margin-top:12px">PDF bilgi tabanı yükleniyor...</div>
-          <h3 style="margin-top:14px">İade İncelemeleri</h3>
-          <div id="commerce-return-list" aria-live="polite">İadeleri yüklemek için yukarıdaki düğmeyi kullanın.</div>
-        </div>
+        <header class="view-head">
+          <div><h1>Bilgi tabanı ve politika</h1><p>PDF'ler asistanın bilgi tabanını oluşturur. Para hareketi doğuran kurallar ise yalnızca sizin onayladığınız sayısal ayarlardan gelir.</p></div>
+          <div id="model-badge-summary" class="badge badge-green">Model hazır</div>
+        </header>
 
-        <div class="view-head">
-          <div>
-            <h2>Şirket Politikaları</h2>
-            <p>İade, iptal, kargo ücreti muafiyeti, kampanyalar ve adres değişikliği politikalarınızı belirleyin; destek yanıtlarını güncel tutun.</p>
-          </div>
-          <div id="model-badge-summary" class="badge badge-emerald">Model Hazır</div>
-        </div>
-
-        <div class="two-col">
+        <div class="grid-2">
           <div class="card">
-            <h3>📜 Şirket Politikalarını Düzenle</h3>
-            <form id="hn-form-policies" class="stack-form">
-              <div id="hn-policies-inputs" class="stack-form"></div>
-              <button id="btn-save-train-policies" class="btn btn-indigo btn-full" type="submit">
-                🧠 Politikaları Kaydet &amp; Modelini Eğit
-              </button>
+            <div class="card-head"><div><h3>Politika belgeleri</h3><p>Yeni PDF ekleyin veya bilgi tabanını yeniden oluşturun.</p></div></div>
+            <form id="policy-pdf-form" class="stack">
+              <input id="policy-pdf" type="file" accept="application/pdf,.pdf" required />
+              <label class="check"><input id="policy-pdf-replace" type="checkbox" /><span>Mevcut bilgi tabanının üzerine yaz (işaretsizse ek belge olarak eklenir)</span></label>
+              <button type="submit" class="btn btn-primary">PDF yükle ve indeksle</button>
+            </form>
+            <div id="hn-pdf-kb-summary" class="mt-2"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><div><h3>PDF'ten çıkarılan kural önerileri</h3><p>Belgedeki sayısal kurallar (iade günü, kargo limiti…) onayınız olmadan uygulanmaz.</p></div></div>
+            <div id="hn-proposals" class="stack"></div>
+          </div>
+        </div>
+
+        <div class="grid-2 mt-3">
+          <div class="card">
+            <div class="card-head"><div><h3>Politika metinleri</h3><p>Asistanın yanıtları bu metinlerden üretilir. Kaydedince model yeniden eğitilir.</p></div></div>
+            <form id="hn-form-policies" class="stack">
+              <div id="hn-policies-inputs" class="stack"></div>
+              <button id="btn-save-train-policies" class="btn btn-primary btn-block" type="submit">Kaydet ve modeli eğit</button>
             </form>
           </div>
-
-          <div class="stack-list">
-            <div class="card">
-              <h3>📊 Politika Modeli Eğitim Durumu</h3>
-              <div id="hn-train-metrics" class="metrics-box">Yükleniyor...</div>
-              <button id="btn-retrain-only" class="btn btn-outline btn-sm" style="margin-top:12px" type="button">
-                ⚡ Modeli Tekrar Eğit
-              </button>
-            </div>
-
-            <div class="card">
-              <h3>🧪 Eğitilmiş Politika Modelini Canlı Test Et</h3>
-              <p class="muted-p">Müşterinin widget'ta soracağı soruyu burada deneyerek modelin hangi şirket politikasını seçtiğini veya temsilciye aktardığını görün.</p>
-              <form id="hn-form-test-model" class="stack-form">
-                <div class="field">
-                  <label for="test-question-input">Örnek Müşteri Sorusu</label>
-                  <input id="test-question-input" type="text" placeholder="Örn: Kaç TL üstü kargo bedava? veya Paketim kayboldu" required />
-                </div>
-                <button class="btn btn-indigo" type="submit">Modeli Test Et</button>
-              </form>
-              <div id="hn-test-result" class="status-note hidden" style="margin-top:12px"></div>
-            </div>
+          <div class="card">
+            <div class="card-head"><div><h3>Model eğitim durumu</h3><p>Son eğitim metrikleri</p></div><button id="btn-retrain-only" class="btn btn-sm" type="button">⚡ Yeniden eğit</button></div>
+            <div id="hn-train-metrics"></div>
           </div>
         </div>
       </section>
 
-      <!-- VIEW 4: MULTI-AUTHORIZED FACE ENROLLMENT -->
-      <section id="hn-view-face" class="hn-view hidden">
-        <div class="view-head">
-          <div>
-            <h2>📷 Çoklu Yetkili Yüz Kayıtları</h2>
-            <p>Mağazanız için birden fazla yetkili kişinin adını ve canlı kamera yüz kaydını ekleyip yönetin.</p>
+      <!-- STORE & WIDGET -->
+      <section id="hn-view-widget" class="hn-view hidden">
+        <header class="view-head">
+          <div><h1>Mağaza ve widget</h1><p>Platform bağlantısı, iade kuralları, widget anahtarı ve sık sorulan sorular.</p></div>
+        </header>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div><h3>Platform bağlantısı</h3><p>HelpNest'in sipariş ve ürün bilgisine eriştiği mağaza.</p></div></div>
+            <form id="store-connection-form" class="stack">
+              <div class="field"><label for="store-connector-type">Platform</label>
+                <select id="store-connector-type">
+                  <option value="manav_local">Yerel örnek mağaza (Taze Manav)</option>
+                  <option value="woocommerce">WooCommerce</option>
+                </select>
+              </div>
+              <label class="field"><span class="label">WooCommerce adresi</span><input id="store-api-url" type="url" placeholder="https://magazam.com" /></label>
+              <label class="field"><span class="label">API anahtarı ortam değişkeni</span><input id="store-credential-ref" placeholder="HELPNEST_WOO_CREDENTIALS" autocomplete="off" /><span class="hint">Değer sunucuda <code>ck_…:cs_…</code> biçiminde tutulur; anahtarın kendisi bu forma yazılmaz.</span></label>
+              <div id="store-connection-status" class="status-note" aria-live="polite"></div>
+              <div class="row wrap">
+                <button type="submit" class="btn btn-primary">Kaydet</button>
+                <button id="store-connection-test" type="button" class="btn">Bağlantıyı test et</button>
+                <button id="commerce-bind" type="button" class="btn btn-soft">Widget'ı mağaza vitrinine bağla</button>
+              </div>
+            </form>
           </div>
-          <span id="face-status-pill" class="badge badge-slate">Yetkili Kaydı Yok</span>
+
+          <div class="card">
+            <div class="card-head"><div><h3>İade ve kargo kuralları</h3><p>Otomatik para kararları yalnızca bu açık kurallara dayanır.</p></div></div>
+            <form id="commerce-policy-form" class="stack">
+              <div class="form-grid">
+                <label class="field"><span class="label">İade süresi (gün)</span><input id="cp-days" type="number" min="0" max="365" value="14" required /></label>
+                <label class="field"><span class="label">Otomatik onay güven eşiği</span><input id="cp-confidence" type="number" min="0.5" max="1" step="0.01" value="0.8" required /><span class="hint">ML laboratuvarında kalibre edin.</span></label>
+                <label class="field"><span class="label">Ücretsiz kargo limiti (TL)</span><input id="cp-free" type="number" min="0" step="0.01" value="500" required /></label>
+                <label class="field"><span class="label">Kargo ücreti (TL)</span><input id="cp-shipping" type="number" min="0" step="0.01" value="49.90" required /></label>
+              </div>
+              <label class="check"><input id="cp-enabled" type="checkbox" checked /><span>Kurallara uyan hasarlı ürünlerde otomatik iadeye izin ver</span></label>
+              <button type="submit" class="btn btn-primary">Kuralları kaydet</button>
+            </form>
+          </div>
         </div>
 
-        <div class="two-col">
+        <div class="grid-2 mt-3">
           <div class="card">
-            <h3>1. Canlı Kameradan Yeni Yetkili Yüzü Kaydet</h3>
-            <div class="field">
-              <label for="hn-auth-person-name">Yetkili Adı</label>
-              <input id="hn-auth-person-name" type="text" placeholder="Örn: Umut" required />
-            </div>
-            <div class="field">
-              <label for="hn-auth-person-role">Görevi / Unvanı (Opsiyonel)</label>
-              <input id="hn-auth-person-role" type="text" placeholder="Örn: Yönetici" />
-            </div>
-
-            <div class="camera-stage" id="train-camera-stage">
-              <video id="train-video" autoplay playsinline muted class="hidden"></video>
-              <div id="train-cam-placeholder" class="cam-placeholder">
-                <span>🎥</span>
-                <p>Yetkili yüz karesi çekmek için kamerayı açın</p>
+            <div class="card-head"><div><h3>Widget anahtarı</h3><p><span id="widget-store-name-label">Mağazanız</span> için herkese açık destek bileşeni. Hesap işlemlerine yetki vermez.</p></div></div>
+            <div class="key-box">
+              <code id="hn-widget-key">HN-XXXX-XXXX-XXXX</code>
+              <div class="row">
+                <button id="btn-copy-key" class="btn btn-sm" type="button">Kopyala</button>
+                <button id="btn-regen-key" class="btn btn-sm btn-ghost" type="button">Yenile</button>
               </div>
-              <div class="face-guide-oval hidden" id="train-face-guide"></div>
             </div>
-
-            <div class="progress-wrap hidden" id="train-capture-progress-wrap">
-              <div class="progress-bar" id="train-capture-progress"></div>
-            </div>
-
-            <div class="cam-actions" style="margin-top:12px">
-              <button id="btn-train-start-cam" class="btn btn-outline" type="button">Kamerayı Aç</button>
-              <button id="btn-train-capture" class="btn btn-indigo" type="button" disabled>
-                📸 Yetkili Yüzünü Tara &amp; Kaydet
-              </button>
-            </div>
+            <div class="field mt-2"><span class="label">Başka bir siteye gömme kodu</span><pre class="code" id="hn-embed-script">&lt;script src="…/widget.js?key=…"&gt;&lt;/script&gt;</pre></div>
           </div>
 
           <div class="card">
-            <div class="card-head-row">
-              <h3>2. Kayıtlı Yetkililer</h3>
-              <button id="btn-reset-face" class="btn btn-danger btn-xs" type="button">Tüm Yetkili Yüzlerini Sıfırla</button>
+            <div class="card-head"><div><h3>Sık sorulan sorular</h3><p>Widget'ın üstünde hızlı cevap olarak görünür ve modele eğitim örneği olarak eklenir.</p></div></div>
+            <form id="hn-form-faq" class="stack">
+              <input id="faq-q" type="text" placeholder="Soru — Örn: Hafta sonu teslimat var mı?" required />
+              <textarea id="faq-a" rows="2" placeholder="Kısa ve net cevap" required></textarea>
+              <button class="btn btn-soft" type="submit">+ Soru ekle</button>
+            </form>
+            <div id="hn-faq-list" class="stack mt-2"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- AUTHORIZED FACES -->
+      <section id="hn-view-face" class="hn-view hidden">
+        <header class="view-head">
+          <div><h1>Yetkililer</h1><p>Konsola yüz tanımayla girebilecek kişiler. Birden çok farklı kare istenir; bu kontrol canlılık tespiti değildir.</p></div>
+          <span id="face-status-pill" class="badge">Kayıt yok</span>
+        </header>
+        <div class="grid-2">
+          <div class="card stack">
+            <h3>Yeni yetkili</h3>
+            <div class="form-grid">
+              <div class="field"><label for="hn-auth-person-name">Ad</label><input id="hn-auth-person-name" type="text" placeholder="Örn: Umut" required /></div>
+              <div class="field"><label for="hn-auth-person-role">Görevi</label><input id="hn-auth-person-role" type="text" placeholder="Örn: Yönetici" /></div>
             </div>
-            <div id="face-train-report" class="metrics-box">Kayıtlı yetkili yüzleri yükleniyor...</div>
-            <div id="hn-authorized-faces-list" class="stack-list" style="margin-top:14px"></div>
-            <div id="captured-thumbs-grid" class="thumbs-grid" style="margin-top:14px"></div>
+            <div class="camera" id="train-camera-stage">
+              <video id="train-video" autoplay playsinline muted class="hidden"></video>
+              <div id="train-cam-placeholder" class="cam-ph"><span>🎥</span><p>Kamerayı açın; 8 kare otomatik çekilir.</p></div>
+              <div class="face-oval hidden" id="train-face-guide"></div>
+            </div>
+            <div class="meter hidden" id="train-capture-progress-wrap"><span id="train-capture-progress" style="width:0%"></span></div>
+            <div class="row">
+              <button id="btn-train-start-cam" class="btn grow" type="button">Kamerayı aç</button>
+              <button id="btn-train-capture" class="btn btn-primary grow" type="button" disabled>Tara ve kaydet</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3>Kayıtlı yetkililer</h3></div><button id="btn-reset-face" class="btn btn-danger btn-xs" type="button">Tümünü sıfırla</button></div>
+            <div id="face-train-report" class="small text-2"></div>
+            <div id="hn-authorized-faces-list" class="stack mt-2"></div>
+            <div id="captured-thumbs-grid" class="thumbs mt-2"></div>
           </div>
         </div>
       </section>
@@ -391,5 +380,6 @@
   <canvas id="capture-canvas" width="480" height="360" class="hidden"></canvas>
   <script src="/app.js"></script>
   <script src="/commerce-admin.js"></script>
+  <script src="/ml-lab.js"></script>
 </body>
 </html>

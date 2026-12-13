@@ -47,6 +47,68 @@ public sealed class VisionService(string root) : IDisposable, IProductAnalyzer
         catch(IOException) { return("Görsel model dosyaları okunamadı; temsilci incelemesi gerekli",0); }
         catch(JsonException) { return("Model sınıf bilgileri okunamadı; temsilci incelemesi gerekli",0); }
     }
+    /// <summary>Full, explainable analysis: softmax over 24 classes folded into product match and spoilage.</summary>
+    public VisionAnalysis Analyze(byte[] bytes)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using var image = Decode(bytes);
+        var quality = Quality(image);
+        try
+        {
+            var scores = Infer("best.onnx", image, 224);
+            var labels = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(root, "model", "best_classes.json")))!;
+            if (scores.Length != labels.Count || scores.Any(x => !float.IsFinite(x) || x < 0 || x > 1) || Math.Abs(scores.Sum() - 1) > 0.02)
+                return Failed("Model çıktısı doğrulanamadı.", quality, watch.ElapsedMilliseconds);
+            var classes = scores.Select((p, i) =>
+            {
+                var label = labels[i.ToString()];
+                var (product, rotten) = ProduceNames.Split(label);
+                return new VisionClassScore(label, product, ProduceNames.Turkish(product), rotten, Math.Round(p, 4));
+            }).OrderByDescending(c => c.P).ToArray();
+            var products = classes.GroupBy(c => c.Product)
+                .Select(g => new VisionProductScore(g.Key, ProduceNames.Turkish(g.Key), Math.Round(g.Sum(c => c.P), 4),
+                    Math.Round(g.Sum(c => c.P) > 0 ? g.Where(c => c.Rotten).Sum(c => c.P) / g.Sum(c => c.P) : 0, 4)))
+                .OrderByDescending(p => p.P).ToArray();
+            double entropy = -scores.Where(p => p > 0).Sum(p => p * Math.Log(p)) / Math.Log(scores.Length);
+            var best = classes[0];
+            return new VisionAnalysis(true, "", best.Label, best.P, best.Product, best.ProductTr, best.Rotten,
+                Math.Round(classes.Where(c => c.Rotten).Sum(c => c.P), 4), Math.Round(entropy, 4),
+                classes.Take(5).ToArray(), products.Take(5).ToArray(), quality, watch.ElapsedMilliseconds);
+        }
+        catch (StoreError) { return Failed("Görsel modeli yüklü değil.", quality, watch.ElapsedMilliseconds); }
+        catch (OnnxRuntimeException) { return Failed("Görsel çıkarımı başarısız.", quality, watch.ElapsedMilliseconds); }
+        catch (IOException) { return Failed("Model dosyaları okunamadı.", quality, watch.ElapsedMilliseconds); }
+        catch (JsonException) { return Failed("Sınıf bilgileri okunamadı.", quality, watch.ElapsedMilliseconds); }
+    }
+
+    static VisionAnalysis Failed(string message, ImageQuality quality, long ms) =>
+        new(false, message, "", 0, "", "", false, 0, 1, [], [], quality, ms);
+
+    /// <summary>Cheap photo-quality gate: exposure, contrast and Laplacian-variance sharpness on a 256px grayscale copy.</summary>
+    public static ImageQuality Quality(Image<Rgb24> source)
+    {
+        using var small = source.Clone(c => c.Resize(new ResizeOptions { Size = new Size(256, 256), Mode = ResizeMode.Max }));
+        int w = small.Width, h = small.Height;
+        var gray = new double[w * h];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { var p = small[x, y]; gray[y * w + x] = 0.299 * p.R + 0.587 * p.G + 0.114 * p.B; }
+        double mean = gray.Average();
+        double contrast = Math.Sqrt(gray.Sum(v => (v - mean) * (v - mean)) / gray.Length);
+        double lapSum = 0, lapSq = 0; int n = 0;
+        for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++)
+        {
+            double lap = gray[(y - 1) * w + x] + gray[(y + 1) * w + x] + gray[y * w + x - 1] + gray[y * w + x + 1] - 4 * gray[y * w + x];
+            lapSum += lap; lapSq += lap * lap; n++;
+        }
+        double sharpness = n > 0 ? lapSq / n - Math.Pow(lapSum / n, 2) : 0;
+        var issues = new List<string>();
+        if (mean < 55) issues.Add("Fotoğraf çok karanlık.");
+        if (mean > 225) issues.Add("Fotoğraf aşırı parlak.");
+        if (contrast < 18) issues.Add("Kontrast çok düşük; ürün arka plandan ayrışmıyor.");
+        if (sharpness < 40) issues.Add("Fotoğraf bulanık görünüyor.");
+        if (Math.Min(source.Width, source.Height) < 160) issues.Add("Çözünürlük çok düşük.");
+        return new ImageQuality(Math.Round(mean, 1), Math.Round(contrast, 1), Math.Round(sharpness, 1), issues.ToArray());
+    }
+
     // YuNet detection, five-point similarity alignment and SFace embedding run in ONNX Runtime.
     public float[] Face(string data)
     {

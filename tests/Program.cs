@@ -91,7 +91,9 @@ try
     var user=await Send("/kayit",new{ad="Test Customer",username="customer",sifre="password123"});string token=user.GetProperty("token").GetString()!;long uid=user.GetProperty("id").GetInt64();
     var other=await Send("/kayit",new{ad="Other Customer",username="other",sifre="password123"});string stranger=other.GetProperty("token").GetString()!;
     await Send("/siparisler/"+uid,token:stranger,method:"GET",expected:403);Check(true,"cross-user orders denied");
-    await Tool("change_address",new{address="Test Mahallesi Sokak 12 İstanbul"},token);
+    await Send("/me/adres",new{address="kısa"},token,method:"PUT",expected:400);
+    await Send("/me/adres",new{address="Test Mahallesi Sokak 12 İstanbul"},token,method:"PUT");
+    Check((await Send("/me",token:token,method:"GET")).GetProperty("adres").GetString()=="Test Mahallesi Sokak 12 İstanbul","storefront can save the delivery address checkout requires");
     object[] items=[new{urun_id=1,adet=2}];
     var quote=await Tool("quote_order",new{kalemler=items},token);long total=quote.GetProperty("total").GetInt64();
     Check(quote.GetProperty("remaining").GetInt64()==41000&&quote.GetProperty("suggestions").GetArrayLength()==3,"shipping gap and completion recommendations");
@@ -111,6 +113,19 @@ try
     await Tool("cancel_order",new{orderId=sid},token,expected:409);Check(await Balance(token)==100000,"repeat cancellation cannot double-credit");
     var second=await Tool("create_order",orderBody,token);long sid2=second.GetProperty("siparis_id").GetInt64();using(var db=new StoreDb(store,hn))line=db.Number("SELECT id FROM siparis_kalemleri WHERE siparis_id=$p0",sid2);
     analyzer.Confidence=0.2;var pending=await Return(line,token);Check(pending.GetProperty("karar").GetString()=="INCELEMEDE"&&await Balance(token)==100000-total,"low confidence preserves balance and queues review");
+    var failedChecks=pending.GetProperty("kontroller").EnumerateArray().Where(c=>!c.GetProperty("passed").GetBoolean()).Select(c=>c.GetProperty("key").GetString()).ToArray();
+    Check(failedChecks.SequenceEqual(new[]{"confidence"}),"return response explains exactly which check failed");
+    using(var db=new StoreDb(store,hn))Check(db.Text("SELECT escalation_reason FROM hn.tickets WHERE id=$p0",pending.GetProperty("ticketId").GetString()).StartsWith("Model güveni"),"agent queue reason names the failed check");
+    var overview=await Send("/api/ml/overview",token:"owner",method:"GET");
+    Check(overview.GetProperty("returns").GetArrayLength()==2&&overview.GetProperty("models").GetArrayLength()==3,"ML overview lists returns for calibration and model cards");
+    await Send("/api/ml/overview",token:token,method:"GET",expected:401);Check(true,"ML overview is owner-only");
+    using(var pre=new MultipartFormDataContent())
+    {
+        pre.Add(new ByteArrayContent(Photo()),"foto","photo.jpg");pre.Add(new StringContent(line.ToString()),"kalem_id");
+        using var preReq=new HttpRequestMessage(HttpMethod.Post,"/iade/on-analiz"){Content=pre};preReq.Headers.Authorization=new("Bearer",token);
+        using var preRes=await client.SendAsync(preReq);var preJson=JsonSerializer.Deserialize<JsonElement>(await preRes.Content.ReadAsStringAsync());
+        Check(preRes.IsSuccessStatusCode&&!preJson.TryGetProperty("guven",out _)&&!preJson.TryGetProperty("confidence",out _),"photo pre-check never reveals the refund confidence");
+    }
     long rid;using(var db=new StoreDb(store,hn)){rid=db.Number("SELECT id FROM iadeler WHERE kalem_id=$p0",line);Check(db.Text("SELECT state FROM hn.tickets WHERE id=$p0",pending.GetProperty("ticketId").GetString())=="TEMSILCI","review includes agent ticket");}
     await Tool("cancel_return",new{returnId=rid},stranger,expected:409);
     await Tool("cancel_return",new{returnId=rid},token);await Send($"/api/commerce/returns/{rid}/review",new{decision="ONAYLANDI"},"owner",expected:409);Check(true,"withdrawn return cannot be approved");

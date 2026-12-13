@@ -67,13 +67,16 @@ public sealed class StoreDb : IDisposable
         AddColumn("iadeler","musteri_aciklama","TEXT NOT NULL DEFAULT ''");
         AddColumn("iadeler","ticket_id","TEXT NOT NULL DEFAULT ''");
         AddColumn("iadeler","policy_snapshot","TEXT NOT NULL DEFAULT ''");
+        AddColumn("iadeler","ml_detail","TEXT NOT NULL DEFAULT ''");
+        string[] names=["Domates","Havuç","Salatalık","Patates","Portakal","Elma","Muz"];
+        string[] labels=["tomato","carrot","cucumber","potato","orange","apple","banana"];
+        string[] emojis=["🍅","🥕","🥒","🥔","🍊","🍎","🍌"];
+        string[] categories=["Sebze","Sebze","Sebze","Sebze","Meyve","Meyve","Meyve"];
+        int[] prices=[45,25,30,20,30,35,60];
         if(Number("SELECT count(*) FROM urunler")==0)
-        {
-            string[] names=["Domates","Havuç","Salatalık","Patates","Portakal","Elma","Muz"];
-            string[] labels=["tomato","carrot","cucumber","potato","orange","apple","banana"];
-            int[] prices=[45,25,30,20,30,35,60];
-            for(int i=0;i<names.Length;i++) Execute("INSERT INTO urunler(ad,emoji,kategori,fiyat,sinif_anahtari) VALUES($p0,'🥬','Manav',$p1,$p2)",names[i],prices[i],labels[i]);
-        }
+            for(int i=0;i<names.Length;i++) Execute("INSERT INTO urunler(ad,emoji,kategori,fiyat,sinif_anahtari) VALUES($p0,$p1,$p2,$p3,$p4)",names[i],emojis[i],categories[i],prices[i],labels[i]);
+        // Older databases used one placeholder icon and a single category for every product.
+        for(int i=0;i<labels.Length;i++) Execute("UPDATE urunler SET emoji=$p0,kategori=$p1 WHERE sinif_anahtari=$p2 AND emoji='🥬' AND kategori='Manav'",emojis[i],categories[i],labels[i]);
     }
     void AddColumn(string table,string column,string type)
     {

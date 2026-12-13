@@ -20,8 +20,8 @@ async function showTool() {
     const items=cartItems();
     if(!items.length) {toolResult('Önce katalogdan ürünleri sepetinize ekleyin.');return;}
     const quote=await callTool('quote_order',{kalemler:items}); toolState.quote={...quote,items};
-    fields.innerHTML=`<p>Ürünler: ${formatTL(quote.subtotal/100)} · Kargo: ${formatTL(quote.shipping/100)}<br><strong>Ödenecek: ${formatTL(quote.total/100)}</strong></p>${quote.remaining>0?`<p>Ücretsiz kargo için ${formatTL(quote.remaining/100)} kaldı.</p>`:'<p>Kargo ücretsiz.</p>'}<div id="tool-suggestions"></div><label><input id="tool-confirm" type="checkbox" required> Toplamın bakiyemden düşülmesini onaylıyorum.</label>`;
-    $('#tool-suggestions').innerHTML=quote.suggestions.map(s=>`<button type="button" data-suggest="${s.urun_id}" data-quantity="${s.adet}">${esc(s.ad)} × ${s.adet} ekle (${formatTL(s.ek_tutar_kurus/100)})</button>`).join('');
+    fields.innerHTML=`<p>Ürünler: ${formatTL(quote.subtotal/100)} · Kargo: ${formatTL(quote.shipping/100)}<br><strong>Ödenecek: ${formatTL(quote.total/100)}</strong></p>${quote.remaining>0?`<p>Ücretsiz kargo için ${formatTL(quote.remaining/100)} kaldı.</p>`:'<p>Kargo ücretsiz.</p>'}<div id="tool-suggestions"></div><label class="check" style="flex-direction:row"><input id="tool-confirm" type="checkbox" required> Toplamın bakiyemden düşülmesini onaylıyorum.</label>`;
+    $('#tool-suggestions').innerHTML=quote.suggestions.map(s=>`<button type="button" class="btn btn-sm" data-suggest="${s.urun_id}" data-quantity="${s.adet}">${esc(s.ad)} × ${s.adet} ekle (${formatTL(s.ek_tutar_kurus/100)})</button>`).join('');
     $('#tool-suggestions').onclick=async e=>{const b=e.target.closest('[data-suggest]');if(!b)return;state.cart[b.dataset.suggest]=(state.cart[b.dataset.suggest]||0)+Number(b.dataset.quantity);saveCart();try{await showTool();}catch(err){toolResult(err.message);}};
   }
   if(action==='create_return'||action==='cancel_order'||action==='change_address') {

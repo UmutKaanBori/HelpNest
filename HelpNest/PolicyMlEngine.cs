@@ -561,6 +561,34 @@ public static class PolicyMlEngine
         );
     }
 
+    /// <summary>
+    /// Explainability for the policy classifier: the softmax over every class and the vocabulary features
+    /// that pushed the winning class up (weight × TF-IDF value). Used by the ML lab, never for decisions.
+    /// </summary>
+    public static object Explain(TrainedStoreModel? model, string userMessage)
+    {
+        if (model == null || model.Classes.Count == 0 || model.Weights.Length == 0)
+            return new { classes = Array.Empty<object>(), terms = Array.Empty<object>(), matchedFeatures = 0, totalFeatures = 0 };
+        var feats = ExtractFeatures(userMessage);
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var f in feats) counts[f] = counts.TryGetValue(f, out int cur) ? cur + 1 : 1;
+        var vec = VectorizeCounts(counts, model.Vocabulary, model.Idf);
+        if (vec.Count == 0)
+            return new { classes = Array.Empty<object>(), terms = Array.Empty<object>(), matchedFeatures = 0, totalFeatures = counts.Count };
+        var probs = PredictProbs(vec, model.Weights, model.Biases);
+        int best = ArgMax(probs);
+        var reverse = model.Vocabulary.ToDictionary(kv => kv.Value, kv => kv.Key);
+        var classes = model.Classes.Select((c, i) => new { title = c.Title, escalate = c.IsEscalate, p = Math.Round(probs[i], 4) })
+            .GroupBy(c => c.title).Select(g => new { title = g.Key, escalate = g.First().escalate, p = Math.Round(g.Sum(x => x.p), 4) })
+            .OrderByDescending(c => c.p).Take(6).ToArray();
+        var terms = vec.Select(kv => (term: reverse.TryGetValue(kv.Key, out var t) ? t : "", score: model.Weights[best][kv.Key] * kv.Value))
+            .Where(x => x.score > 0 && (x.term.StartsWith("w:") || x.term.StartsWith("a:")))
+            .GroupBy(x => x.term[(x.term.IndexOf(':') + 1)..])
+            .Select(g => new { term = g.Key, score = Math.Round(g.Sum(x => x.score), 4) })
+            .OrderByDescending(x => x.score).Take(8).ToArray();
+        return new { classes, terms, matchedFeatures = vec.Count, totalFeatures = counts.Count };
+    }
+
     private static Dictionary<int, double> VectorizeCounts(
         Dictionary<string, int> counts,
         Dictionary<string, int> vocab,
