@@ -24,7 +24,7 @@ async function loadOverview() {
       <div class="funnel-row"><span>Temsilciye gitti</span><div class="meter warn"><span style="width:${total ? (esc_ / total) * 100 : 0}%"></span></div><strong>${esc_}</strong></div>
     </div>
     <p class="tiny muted mt-2">Temsilciye giden her konuşma, asistanın öğrenmesi gereken bir boşluğa işaret eder. Sık gelen soruları SSS'ye ekleyin.</p>
-    ${s.activeQueue ? `<button class="btn btn-soft btn-sm mt-2" data-go="tickets" type="button">${s.activeQueue} bekleyen talebe git →</button>` : ""}`;
+    ${s.activeQueue ? `<button class="btn btn-sm mt-2" data-go="tickets" type="button">${s.activeQueue} bekleyen talebe git</button>` : ""}`;
 
   const r = o.returns || [];
   const auto = r.filter((x) => x.karar === "ONAYLANDI" && !x.insan_inceledi).length;
@@ -43,8 +43,8 @@ async function loadOverview() {
       <div class="metric"><span>Ort. model güveni</span><strong>${r.length ? UI.pct(avg) : "–"}</strong></div>
     </div>
     <div class="row mt-2" style="gap:8px">
-      ${pending ? `<button class="btn btn-soft btn-sm" data-go="returns" type="button">İncelemeye git →</button>` : ""}
-      <button class="btn btn-ghost btn-sm" data-go="lab" type="button">Eşiği kalibre et →</button>
+      ${pending ? `<button class="btn btn-sm" data-go="returns" type="button">İncelemeye git</button>` : ""}
+      <button class="btn btn-ghost btn-sm" data-go="lab" type="button">Eşiği kalibre et</button>
     </div>`;
   const badge = $("#hn-returns-badge");
   badge.textContent = String(pending);
@@ -108,7 +108,7 @@ async function analyzeLabPhoto(file) {
     lab.lastVision = await hnApi("/api/ml/vision/analyze", { method: "POST", body: fd });
     renderVision(lab.lastVision);
   } catch (err) {
-    box.innerHTML = `<div class="note error"><span>✕</span><span>${esc(err.message)}</span></div>`;
+    box.innerHTML = `<div class="note error">${esc(err.message)}</div>`;
   }
 }
 
@@ -116,7 +116,7 @@ function renderVision(a) {
   const box = $("#lab-vision-result");
   if (!a) return;
   if (!a.modelOk) {
-    box.innerHTML = `<div class="note error"><span>✕</span><span>${esc(a.message)}</span></div>`;
+    box.innerHTML = `<div class="note error">${esc(a.message)}</div>`;
     return;
   }
   const expected = $("#lab-expected")?.value || a.product;
@@ -154,7 +154,7 @@ function renderVision(a) {
       <div class="metric ${q.contrast < 18 ? "bad" : ""}"><span>Kontrast</span><strong>${q.contrast}</strong></div>
       <div class="metric ${q.sharpness < 40 ? "bad" : ""}"><span>Netlik (Laplace)</span><strong>${Math.round(q.sharpness)}</strong></div>
     </div>
-    ${q.issues.length ? `<div class="note warn small"><span>📷</span><span>${q.issues.map(esc).join(" ")}</span></div>` : ""}
+    ${q.issues.length ? `<div class="note warn small">${q.issues.map(esc).join(" ")}</div>` : ""}
 
     <div class="card-sub stack-sm">
       <div class="row-between wrap">
@@ -164,7 +164,7 @@ function renderVision(a) {
         </label>
       </div>
       ${UI.checklist(checks)}
-      <div class="note ${would ? "ok" : "warn"} small"><span>${would ? "✓" : "→"}</span><span>${would ? "Diğer kurallar (süre, ödeme) da sağlanırsa <strong>otomatik onaylanır</strong>." : "<strong>Temsilci incelemesine</strong> gider."}</span></div>
+      <div class="note ${would ? "ok" : "warn"} small"><span>${would ? "Diğer kurallar (süre, ödeme) da sağlanırsa <strong>otomatik onaylanır</strong>." : "<strong>Temsilci incelemesine</strong> gider."}</span></div>
     </div>`;
 }
 
@@ -190,8 +190,8 @@ async function testPolicyModel(e) {
     const res = await hnApi("/api/model/test", { method: "POST", json: { question: $("#test-question-input").value.trim() } });
     const x = res.explain || {};
     const verdict = res.escalate
-      ? `<div class="note warn"><span>🧑‍💼</span><span><strong>Temsilciye aktarılır.</strong> ${esc(res.reason)}</span></div>`
-      : `<div class="note ok"><span>✓</span><span><strong>${esc(res.categoryTitle)}</strong> · güven ${UI.pct(res.confidence)}<br/>${esc(res.answer)}</span></div>`;
+      ? `<div class="note warn"><strong>Temsilciye aktarılır.</strong> ${esc(res.reason)}</div>`
+      : `<div class="note ok"><strong>${esc(res.categoryTitle)}</strong> · güven ${UI.pct(res.confidence)}<br/>${esc(res.answer)}</div>`;
     box.innerHTML = `
       <div class="stack">
         ${verdict}
@@ -200,7 +200,7 @@ async function testPolicyModel(e) {
         <p class="tiny muted">${x.matchedFeatures ?? 0}/${x.totalFeatures ?? 0} öznitelik model dağarcığında bulundu. Güven, softmax olasılığı ile sınıf merkezine kosinüs benzerliğinin birleşimidir; eşik altında kalırsa soru temsilciye gider.</p>
       </div>`;
   } catch (err) {
-    box.innerHTML = `<div class="note error"><span>✕</span><span>${esc(err.message)}</span></div>`;
+    box.innerHTML = `<div class="note error">${esc(err.message)}</div>`;
   }
 }
 
@@ -262,7 +262,7 @@ function renderCalibration(t) {
           <div class="hist mt-1">${bins.map((b, i) => `<div class="${(i + 1) / 10 > t ? "above" : ""}" style="height:${(b / maxBin) * 100}%" title="%${i * 10}–%${(i + 1) * 10}: ${b} iade"></div>`).join("")}</div>
           <div class="hist-axis"><span>%0</span><span>%50</span><span>%100</span></div>
         </div>
-        ${c.labeled < 5 ? `<div class="note small"><span>ℹ</span><span>Kalibrasyon için henüz az etiket var (${c.labeled}). Temsilciler iade inceledikçe bu grafik gerçek hata oranını gösterir.</span></div>` : ""}
+        ${c.labeled < 5 ? `<div class="note small">Kalibrasyon için henüz az etiket var (${c.labeled}). Temsilciler iade inceledikçe bu grafik gerçek hata oranını gösterir.</div>` : ""}
         <button id="calib-apply" class="btn btn-primary" type="button" ${Math.abs(t - lab.overview.threshold) < 0.001 ? "disabled" : ""}>Bu eşiği uygula (${UI.pct(t)})</button>
       </div>
     </div>`;

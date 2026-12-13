@@ -30,9 +30,18 @@ Yeni API uçları: `POST /iade/on-analiz` (müşteri), `POST /api/ml/vision/anal
 
 ## 3. Arayüz
 
-- **Ortak tasarım sistemi** (`wwwroot/ui.css`, `ui.js`): açık/koyu tema (sistem tercihine uyar, elle değiştirilebilir), yumuşak yeşil vurgu, tutarlı butonlar, rozetler, olasılık çubukları, halka göstergeler, kontrol listeleri, bildirimler (toast), onay pencereleri, sürükle-bırak foto alanı. Her iki uygulama da aynı sistemi kullanıyor.
-- **Mağaza** (`frontend_web`): bölünmüş giriş ekranı, üst menü (cüzdan, sepet, tema), ürün kartları (ürüne göre renkli), adet arttır/azalt, sepet çekmecesi, ödeme öncesi döküm (kargo, ücretsiz kargoya kalan, kalan bakiye, tamamlama önerisi), sipariş durum rozetleri, 3 adımlı iade formu + ön kontrol + "Karar nasıl verildi?" sonuç kartı, mesaj baloncuklu sohbet ve yazıyor göstergesi.
-- **Yönetim konsolu** (`HelpNest/wwwroot`): yan menülü düzen (Genel bakış, Destek masası, İade incelemeleri, ML laboratuvarı, Bilgi tabanı ve politika, Mağaza ve widget, Yetkililer), bekleyen iş rozetleri. İade inceleme kartlarında foto, kontrol listesi, modelin gördüğü ürün olasılıkları ve bozulma ölçeği yan yana; onay/ret kararları kalibrasyon verisine dönüşüyor.
+Hedef: göz yormayan, süssüz ve işe odaklı bir arayüz.
+
+- **Ortak stil** (`wwwroot/ui.css`, `ui.js`): tek açık tema, düz yüzeyler, sistem yazı tipi, tek vurgu rengi (koyu yeşil). Emoji, gradyan, gölge ve animasyon kullanılmıyor.
+- **Mağaza** (`frontend_web`):
+  - Giriş tek ve sade bir kutu.
+  - Ürünler tablo gibi satırlarda (ad, kategori, fiyat, miktar, sepete ekle).
+  - Sepet ürün listesinin yanında sürekli açık; ödeme onayında kargo, toplam ve kalan bakiye görünüyor.
+  - İade 3 numaralı alandan oluşan bir form; sonuçta hangi kontrolün geçip hangisinin takıldığı listeleniyor.
+- **Yönetim konsolu** (`HelpNest/wwwroot`):
+  - Yalnızca metinden oluşan yan menü: Genel bakış, İade incelemeleri, Destek talepleri, Modeller, Politikalar, Mağaza ayarları, Yetkililer.
+  - Bekleyen iş sayıları menüde görünüyor.
+  - İade inceleme kartlarında fotoğraf, kontrol listesi ve model sonucu yan yana duruyor; onay ve ret kararları eşik ayarına veri oluyor.
 - Kullanılmayan eski `wwwroot/styles.css` kaldırıldı.
 
 ## 4. Testler

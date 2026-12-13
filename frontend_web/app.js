@@ -26,19 +26,6 @@ const esc = UI.esc;
 const formatTL = UI.tl;
 const toast = UI.toast;
 
-/** Stable pastel hue per product so every card has its own calm tint. */
-function hueFor(p) {
-  const map = { tomato: 4, carrot: 26, cucumber: 110, potato: 38, orange: 32, apple: 355, banana: 50 };
-  const known = Object.entries(map).find(([k]) => (p.emoji || "").length && p.sinif_anahtari === k);
-  if (known) return known[1];
-  const s = String(p.ad || p.urun_ad || "");
-  let h = 0;
-  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 360;
-  return h;
-}
-const EMOJI_HUE = { "🍅": 4, "🥕": 26, "🥒": 110, "🥔": 38, "🍊": 32, "🍎": 355, "🍌": 50 };
-const tint = (p) => EMOJI_HUE[p.emoji] ?? hueFor(p);
-
 async function api(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
@@ -152,33 +139,26 @@ function renderProducts() {
 
   const grid = $("#product-grid");
   if (!list.length) {
-    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><span class="em">🔍</span>Aramanızla eşleşen ürün bulunamadı.</div>`;
+    grid.innerHTML = `<div class="empty" style="padding:20px 16px">Aramanızla eşleşen ürün yok.</div>`;
     return;
   }
   grid.innerHTML = list.map((p) => {
     const qty = state.qtyDraft[p.id] || 1;
     const inCart = state.cart[p.id] || 0;
     return `
-    <article class="product">
-      <div class="product-art" style="--h:${tint(p)}"><span>${esc(p.emoji)}</span></div>
-      <div class="product-body">
-        <div>
-          <div class="product-title"><h3>${esc(p.ad)}</h3><span class="price">${formatTL(p.fiyat)} <small>/ kg</small></span></div>
-          <div class="row mt-1" style="gap:6px">
-            <span class="badge">${esc(p.kategori)}</span>
-            ${inCart ? `<span class="badge badge-green">Sepette ${inCart}</span>` : ""}
-          </div>
-        </div>
-        <div class="product-actions">
-          <div class="stepper">
-            <button type="button" data-qty-dec="${p.id}" aria-label="Azalt">−</button>
-            <span>${qty}</span>
-            <button type="button" data-qty-inc="${p.id}" aria-label="Arttır">+</button>
-          </div>
-          <button class="btn btn-primary grow" type="button" data-add-cart="${p.id}">Sepete ekle</button>
-        </div>
+    <div class="product">
+      <div>
+        <div class="product-name">${esc(p.ad)}</div>
+        <div class="product-meta">${esc(p.kategori)}${inCart ? ` · <span class="in-cart">sepette ${inCart} kg</span>` : ""}</div>
       </div>
-    </article>`;
+      <span class="price">${formatTL(p.fiyat)} <small>/ kg</small></span>
+      <div class="stepper">
+        <button type="button" data-qty-dec="${p.id}" aria-label="Azalt">−</button>
+        <span>${qty}</span>
+        <button type="button" data-qty-inc="${p.id}" aria-label="Arttır">+</button>
+      </div>
+      <button class="btn btn-sm" type="button" data-add-cart="${p.id}">Sepete ekle</button>
+    </div>`;
   }).join("");
 }
 
@@ -192,7 +172,7 @@ function renderCart() {
   $("#cart-count").textContent = String(entries.reduce((sum, [, qty]) => sum + qty, 0));
   const container = $("#cart-items");
   if (!entries.length) {
-    container.innerHTML = `<div class="empty mt-2"><span class="em">🧺</span>Sepetiniz boş.<br/>Mağazadan ürün ekleyin.</div>`;
+    container.innerHTML = `<div class="empty">Sepetiniz boş.</div>`;
     updateCartSummary();
     return;
   }
@@ -202,9 +182,8 @@ function renderCart() {
     if (!p) return "";
     return `
     <div class="cart-line">
-      <span class="ic" style="--h:${tint(p)}">${esc(p.emoji)}</span>
       <div>
-        <strong>${esc(p.ad)}</strong>
+        <div>${esc(p.ad)}</div>
         <div class="row mt-1" style="gap:8px">
           <div class="stepper">
             <button type="button" data-cart-dec="${uid}" aria-label="Azalt">−</button>
@@ -214,7 +193,7 @@ function renderCart() {
           <button class="btn btn-ghost btn-xs" type="button" data-remove-cart="${uid}">Kaldır</button>
         </div>
       </div>
-      <strong class="price">${formatTL(p.fiyat * qty)}</strong>
+      <span class="price">${formatTL(p.fiyat * qty)}</span>
     </div>`;
   }).join("");
   updateCartSummary();
@@ -236,10 +215,11 @@ function updateCartSummary() {
   $("#checkout-btn").disabled = total <= 0 || remaining < 0;
 }
 
+// The cart is always visible next to the product list; on small screens "Sepet" scrolls to it.
 function openCartDrawer(open) {
-  $("#cart-drawer").classList.toggle("open", open);
-  $("#cart-drawer").setAttribute("aria-hidden", String(!open));
-  $("#cart-backdrop").classList.toggle("hidden", !open);
+  if (!open) return;
+  if (state.view !== "store") switchView("store");
+  $("#cart-drawer").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 async function submitCheckout() {
@@ -255,23 +235,23 @@ async function submitCheckout() {
   try {
     const quote = await api("/magaza/widget/tools/quote_order", { method: "POST", json: { kalemler: items } });
     const suggestions = quote.remaining > 0 && quote.suggestions?.length
-      ? `<div class="note warn mt-2"><span>🚚</span><span>Ücretsiz kargo için <strong>${formatTL(quote.remaining / 100)}</strong> daha ekleyin. Öneri: ${quote.suggestions.map((s) => `${esc(s.ad)} × ${s.adet}`).join(" veya ")}</span></div>`
-      : quote.shipping === 0 ? `<div class="note ok mt-2"><span>🚚</span><span>Kargo ücretsiz.</span></div>` : "";
+      ? `<p class="hint mt-2">Ücretsiz kargo için ${formatTL(quote.remaining / 100)} daha ekleyebilirsiniz (örneğin ${quote.suggestions.map((s) => `${esc(s.ad)} × ${s.adet}`).join(" veya ")}).</p>`
+      : "";
     const savedAddress = (state.user?.adres || "").trim();
     state.addressDraft = savedAddress;
     const addressHtml = savedAddress
-      ? `<div class="note mt-2"><span>📍</span><span><strong>Teslimat:</strong> ${esc(savedAddress)}</span></div>`
+      ? `<p class="mt-1">Teslimat adresi: ${esc(savedAddress)}</p>`
       : `<div class="field mt-2"><label for="checkout-address">Teslimat adresi</label><textarea id="checkout-address" rows="2" minlength="10" placeholder="Mahalle, sokak, no, ilçe / il"></textarea><span class="hint">Hesabınıza kaydedilir; sonraki siparişlerde tekrar sorulmaz.</span></div>`;
     const ok = await UI.confirm({
-      title: "Siparişi onaylıyor musunuz?",
+      title: "Siparişi onayla",
       bodyHtml: `${addressHtml}
         <dl class="kv mt-2">
           <dt>Ürünler</dt><dd>${formatTL(quote.subtotal / 100)}</dd>
           <dt>Kargo</dt><dd>${quote.shipping ? formatTL(quote.shipping / 100) : "Ücretsiz"}</dd>
-          <dt>Toplam</dt><dd style="font-size:1.05rem">${formatTL(quote.total / 100)}</dd>
+          <dt><strong>Toplam</strong></dt><dd><strong>${formatTL(quote.total / 100)}</strong></dd>
           <dt>Kalan bakiye</dt><dd>${formatTL(state.walletKurus / 100 - quote.total / 100)}</dd>
         </dl>${suggestions}`,
-      confirmText: `${formatTL(quote.total / 100)} öde`,
+      confirmText: `Onayla ve öde`,
     });
     if (!ok) return;
     if (!savedAddress) {
@@ -306,8 +286,8 @@ function statusBadge(status) {
     INCELEMEDE: ["badge-amber", "İncelemede"],
     REDDEDILDI: ["badge-red", "Reddedildi"],
     VAZGECILDI: ["", "Vazgeçildi"],
-    HAZIRLANIYOR: ["badge-blue", "Hazırlanıyor"],
-    KARGODA: ["badge-violet", "Kargoda"],
+    HAZIRLANIYOR: ["", "Hazırlanıyor"],
+    KARGODA: ["badge-blue", "Kargoda"],
     IPTAL: ["badge-red", "İptal edildi"],
   };
   const [cls, label] = map[status] || ["", status];
@@ -322,23 +302,23 @@ function shortDate(s) {
 
 async function loadOrders() {
   const list = $("#orders-list");
-  list.innerHTML = `<div class="skeleton" style="height:120px"></div><div class="skeleton" style="height:120px"></div>`;
+  list.innerHTML = `<div class="muted">Yükleniyor…</div>`;
   try {
     const orders = await api(`/siparisler/${state.user.id}`);
     if (!orders.length) {
-      list.innerHTML = `<div class="empty"><span class="em">📦</span>Henüz siparişiniz yok.<button class="btn btn-soft btn-sm mt-1" data-nav-go="store" type="button">Alışverişe başla</button></div>`;
+      list.innerHTML = `<div class="empty">Henüz siparişiniz yok. <button class="btn btn-sm" data-nav-go="store" type="button">Ürünlere git</button></div>`;
       return;
     }
     list.innerHTML = orders.map((s) => `
       <div class="order">
         <div class="order-head">
-          <div class="meta"><strong>Sipariş #${s.id}</strong>${statusBadge(s.durum)}<span class="muted small">${esc(shortDate(s.tarih))}</span></div>
+          <div class="meta"><strong>Sipariş #${s.id}</strong><span class="muted small">${esc(shortDate(s.tarih))}</span>${statusBadge(s.durum)}</div>
           <strong class="price">${formatTL(s.toplam)}</strong>
         </div>
         <div class="order-lines">
           ${s.kalemler.map((k) => `
             <div class="order-line">
-              <span>${esc(k.emoji)} ${esc(k.urun_ad)} <span class="muted">× ${k.adet}</span></span>
+              <span>${esc(k.urun_ad)} <span class="muted">× ${k.adet} kg</span></span>
               <span class="row" style="gap:8px">${k.iade_durumu ? `<span class="tiny muted">İade</span>${statusBadge(k.iade_durumu)}` : `<span class="muted small">${formatTL(k.birim_fiyat * k.adet)}</span>`}</span>
             </div>`).join("")}
         </div>
@@ -354,7 +334,7 @@ async function loadReturnsView() {
   const eligible = [];
   for (const s of orders) for (const k of s.kalemler)
     if (s.durum !== "IPTAL" && (!k.iade_durumu || k.iade_durumu === "VAZGECILDI"))
-      eligible.push({ id: k.id, label: `${k.emoji} ${k.urun_ad} × ${k.adet} — Sipariş #${s.id}` });
+      eligible.push({ id: k.id, label: `${k.urun_ad} × ${k.adet} kg — Sipariş #${s.id}` });
   const has = eligible.length > 0;
   $("#return-empty-notice").classList.toggle("hidden", has);
   $("#form-return").classList.toggle("hidden", !has);
@@ -365,7 +345,7 @@ async function loadReturnsView() {
 
   const list = $("#my-returns-list");
   if (!myReturns.length) {
-    list.innerHTML = `<div class="empty"><span class="em">🧾</span>Henüz iade talebiniz yok.</div>`;
+    list.innerHTML = `<div class="empty">Henüz iade talebiniz yok.</div>`;
     return;
   }
   list.innerHTML = myReturns.map((r) => {
@@ -378,7 +358,7 @@ async function loadReturnsView() {
         <div class="row-between"><strong>${esc(r.urun_ad)}</strong>${statusBadge(r.karar)}</div>
         <div class="history-desc">${esc(r.musteri_aciklama || r.aciklama)}</div>
         <div class="tiny muted mt-1">${esc(shortDate(r.tarih))} · Model: ${esc(describeLabel(r.ai_tahmin))} (${UI.pct(r.guven)})</div>
-        ${r.karar === "INCELEMEDE" && failed ? `<div class="tiny mt-1" style="color:var(--warn)">İnceleme nedeni: ${esc(failed.title)}</div>` : ""}
+        ${r.karar === "INCELEMEDE" && failed ? `<div class="tiny mt-1">İnceleme nedeni: ${esc(failed.title)}</div>` : ""}
       </div>
     </div>`;
   }).join("");
@@ -396,20 +376,20 @@ function describeLabel(label) {
 async function precheckReturnPhoto(file) {
   const box = $("#return-precheck");
   box.className = "precheck";
-  box.innerHTML = `<div class="note"><span>⏳</span><span>Fotoğraf kontrol ediliyor…</span></div>`;
+  box.innerHTML = `<div class="note">Fotoğraf kontrol ediliyor…</div>`;
   try {
     const fd = new FormData();
     fd.append("foto", file);
     fd.append("kalem_id", $("#return-item-select").value);
     const r = await api("/iade/on-analiz", { method: "POST", body: fd });
     const notes = [];
-    if (!r.modelOk) notes.push(`<div class="note warn"><span>⚠</span><span>Görsel modeli şu an kullanılamıyor; talebiniz temsilciye iletilecek.</span></div>`);
-    if (r.issues?.length) notes.push(`<div class="note warn"><span>💡</span><span><strong>Daha iyi bir fotoğraf deneyin:</strong> ${r.issues.map(esc).join(" ")}</span></div>`);
-    if (r.modelOk && !r.match) notes.push(`<div class="note warn"><span>🔎</span><span>Fotoğrafta <strong>${esc(r.visibleProduct)}</strong> görünüyor, seçtiğiniz ürün <strong>${esc(r.expected)}</strong>. Doğru ürünü çektiğinizden emin olun.</span></div>`);
-    if (!notes.length) notes.push(`<div class="note ok"><span>✓</span><span>Fotoğraf net ve ürün tanındı${r.visibleProduct ? ` (<strong>${esc(r.visibleProduct)}</strong>)` : ""}.</span></div>`);
+    if (!r.modelOk) notes.push(`<div class="note warn">Görsel modeli şu an kullanılamıyor; talebiniz temsilciye iletilecek.</div>`);
+    if (r.issues?.length) notes.push(`<div class="note warn"><strong>Daha iyi bir fotoğraf deneyin:</strong> ${r.issues.map(esc).join(" ")}</div>`);
+    if (r.modelOk && !r.match) notes.push(`<div class="note warn">Fotoğrafta <strong>${esc(r.visibleProduct)}</strong> görünüyor, seçtiğiniz ürün <strong>${esc(r.expected)}</strong>. Doğru ürünü çektiğinizden emin olun.</div>`);
+    if (!notes.length) notes.push(`<div class="note ok">Fotoğraf net ve ürün tanındı${r.visibleProduct ? ` (<strong>${esc(r.visibleProduct)}</strong>)` : ""}.</div>`);
     box.innerHTML = `<div class="stack-sm">${notes.join("")}</div>`;
   } catch (err) {
-    box.innerHTML = `<div class="note error"><span>✕</span><span>${esc(err.message)}</span></div>`;
+    box.innerHTML = `<div class="note error">${esc(err.message)}</div>`;
   }
 }
 
@@ -420,15 +400,14 @@ function renderReturnResult(res) {
   const a = res.analiz;
   box.innerHTML = `
     <div class="result-head">
-      ${UI.ring(res.guven, UI.pct(res.guven), ok ? "var(--accent)" : "var(--warn)")}
       <div class="grow">
-        <div class="row wrap" style="gap:8px"><h4>${ok ? "İadeniz onaylandı" : "Temsilci incelemesinde"}</h4>${statusBadge(res.karar)}</div>
+        <div class="row wrap" style="gap:8px"><h4>${ok ? "İadeniz onaylandı" : "Talebiniz temsilciye iletildi"}</h4>${statusBadge(res.karar)}</div>
         <p class="text-2 small mt-1">${esc(res.aciklama)}</p>
-        <p class="tiny muted mt-1">Model sonucu: <strong>${esc(res.tahminTr || describeLabel(res.tahmin))}</strong></p>
+        <p class="tiny muted mt-1">Model sonucu: ${esc(res.tahminTr || describeLabel(res.tahmin))} (güven ${UI.pct(res.guven)})</p>
       </div>
     </div>
-    ${res.kontroller?.length ? `<hr class="divider" /><div class="section-title">Karar nasıl verildi?</div>${UI.checklist(res.kontroller)}` : ""}
-    ${a && !a.modelOk ? `<div class="note warn mt-2"><span>⚠</span><span>${esc(a.message)}</span></div>` : ""}`;
+    ${res.kontroller?.length ? `<div class="section-title mt-2">Kontroller</div>${UI.checklist(res.kontroller)}` : ""}
+    ${a && !a.modelOk ? `<div class="note warn mt-2">${esc(a.message)}</div>` : ""}`;
   box.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
@@ -510,14 +489,14 @@ async function syncHelpNestWidget(extra = {}) {
   state.lastMessageCount = messages.length;
 
   const label = $("#support-state-label");
-  if (data.state === "TEMSILCI") { label.innerHTML = `<span class="dot"></span> Müşteri temsilcisi bağlı`; label.style.color = "var(--info)"; }
-  else if (data.state === "COZULDU" || data.state === "KAPATILDI") { label.innerHTML = `✓ Görüşme tamamlandı`; label.style.color = "var(--muted)"; }
-  else { label.innerHTML = `<span class="dot"></span> Asistan çevrimiçi`; label.style.color = ""; }
+  if (data.state === "TEMSILCI") { label.textContent = "Müşteri temsilcisi bağlı"; label.style.color = "var(--info)"; }
+  else if (data.state === "COZULDU" || data.state === "KAPATILDI") { label.textContent = "Görüşme tamamlandı"; label.style.color = "var(--muted)"; }
+  else { label.textContent = "Asistan çevrimiçi"; label.style.color = ""; }
 
   const closed = data.state === "COZULDU" || data.state === "KAPATILDI";
   $("#support-input").disabled = closed;
   $("#support-send-btn").disabled = closed;
-  $("#support-input").placeholder = closed ? "Görüşme kapandı — yeni görüşme için ✎" : "Bir soru yazın…";
+  $("#support-input").placeholder = closed ? "Görüşme kapandı. Yeni görüşme başlatabilirsiniz." : "Sorunuzu yazın";
   $("#support-resolved-btn").classList.toggle("hidden", data.state !== "AI");
   $("#support-rate-select").classList.toggle("hidden", data.state === "AI");
   if (data.rating) $("#support-rate-select").value = String(data.rating);

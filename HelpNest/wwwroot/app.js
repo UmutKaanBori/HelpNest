@@ -91,7 +91,7 @@ function renderWelcomeBanner(name) {
   const clean = (name || "").trim();
   [$("#hn-welcome-banner"), $("#hn-personal-greeting")].forEach((el) => {
     if (!el) return;
-    el.textContent = clean ? `👋 ${clean}, hoş geldin` : "";
+    el.textContent = clean ? `Hoş geldin, ${clean}` : "";
     el.classList.toggle("hidden", !clean);
   });
 }
@@ -210,15 +210,15 @@ function renderKpis(stats) {
   const sat = stats.avgRating ? `${stats.avgRating}` : "–";
   const card = (ic, label, value, foot) => `
     <div class="card kpi">
-      <div class="kpi-top"><span class="stat-label">${label}</span><span class="kpi-ic">${ic}</span></div>
+      <div class="kpi-top"><span class="stat-label">${label}</span></div>
       <div class="stat-value">${value}</div>
       <div class="stat-foot">${foot}</div>
     </div>`;
   $("#hn-kpi-grid").innerHTML =
-    card("💬", "Toplam görüşme", total, "Müşterinin yazdığı konuşmalar") +
-    card("🤖", "Asistanla çözüldü", stats.aiResolved, `Otomatik çözüm oranı ${UI.pct(aiRate)}`) +
-    card("🧑‍💼", "Temsilciye aktarıldı", stats.escalated, `${stats.activeQueue || 0} tanesi şu an bekliyor`) +
-    card("★", "Memnuniyet", sat === "–" ? "–" : `${sat}<small class="muted" style="font-size:.9rem"> / 5</small>`, stats.ratingCount ? `${stats.ratingCount} değerlendirme` : "Henüz puan yok");
+    card("", "Toplam görüşme", total, "Müşterinin yazdığı konuşmalar") +
+    card("", "Asistanla çözüldü", stats.aiResolved, `Otomatik çözüm oranı ${UI.pct(aiRate)}`) +
+    card("", "Temsilciye aktarıldı", stats.escalated, `${stats.activeQueue || 0} tanesi şu an bekliyor`) +
+    card("", "Memnuniyet", sat === "–" ? "–" : `${sat}<small class="muted" style="font-size:.9rem"> / 5</small>`, stats.ratingCount ? `${stats.ratingCount} değerlendirme` : "Henüz puan yok");
 }
 
 function messagesHtml(messages) {
@@ -235,16 +235,16 @@ function renderTickets(tickets) {
 
   const activeEl = $("#hn-active-tickets");
   if (!active.length) {
-    activeEl.innerHTML = `<div class="empty"><span class="em">☕</span>Bekleyen talep yok. Asistanın çözemediği konuşmalar anında burada görünür.</div>`;
+    activeEl.innerHTML = `<div class="empty">Bekleyen talep yok. Asistanın çözemediği konuşmalar anında burada görünür.</div>`;
   } else {
     activeEl.innerHTML = active.map((t) => `
       <article class="ticket">
         <div class="ticket-head">
           <div class="row"><span class="avatar">${esc((t.customerName || "M").charAt(0).toUpperCase())}</span>
             <div><strong>${esc(t.customerName)}</strong><div class="tiny muted">#${esc(t.id.slice(0, 7))} · ${esc(shortDate(t.updatedAt))}</div></div></div>
-          <button class="btn btn-sm" type="button" data-close-ticket="${esc(t.id)}">✓ Çözüldü, kapat</button>
+          <button class="btn btn-sm" type="button" data-close-ticket="${esc(t.id)}">Çözüldü olarak kapat</button>
         </div>
-        ${t.escalationReason ? `<div class="note warn ticket-reason"><span>⚠</span><span><strong>Neden aktarıldı:</strong> ${esc(t.escalationReason)}</span></div>` : ""}
+        ${t.escalationReason ? `<div class="note warn ticket-reason"><strong>Neden aktarıldı:</strong> ${esc(t.escalationReason)}</div>` : ""}
         ${t.contextSummary ? `<details class="ticket-context"><summary class="small strong" style="cursor:pointer">Müşteri bağlamı</summary><div class="mt-1">${esc(t.contextSummary)}</div></details>` : ""}
         <div class="chat-log">${messagesHtml(t.messages)}</div>
         <div class="ticket-reply">
@@ -267,7 +267,7 @@ function renderTickets(tickets) {
         <summary>
           <div class="row-between"><strong class="small">${esc(t.customerName)}</strong><span class="badge ${state[0]}">${state[1]}</span></div>
           <div class="tiny muted ellipsis mt-1">${last ? esc(last.message) : "Mesaj yok"}</div>
-          <div class="tiny muted">${esc(shortDate(t.updatedAt))}${t.rating ? ` · ${"★".repeat(t.rating)}` : ""}</div>
+          <div class="tiny muted">${esc(shortDate(t.updatedAt))}${t.rating ? ` · puan ${t.rating}/5` : ""}</div>
         </summary>
         <div class="chat-log">${messagesHtml(t.messages)}</div>
       </details>
@@ -292,7 +292,7 @@ function renderPdfKnowledgeSummary(store, docs) {
   const el = $("#hn-pdf-kb-summary");
   if (!el) return;
   const chunks = store?.pdfChunkCount ?? 0;
-  if (!docs.length) { el.innerHTML = `<div class="empty"><span class="em">📄</span>Henüz belge yok. ${chunks} metin parçası indekste.</div>`; return; }
+  if (!docs.length) { el.innerHTML = `<div class="empty">Henüz belge yok. ${chunks} metin parçası indekste.</div>`; return; }
   el.innerHTML = `
     <div class="row-between small"><span class="muted">${docs.length} belge</span><span class="badge badge-blue">${chunks} indeks parçası</span></div>
     <div class="mt-1">${docs.map((d) => `

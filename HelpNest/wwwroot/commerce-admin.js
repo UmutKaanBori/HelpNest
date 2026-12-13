@@ -24,7 +24,7 @@ async function loadCommerceAdmin() {
   const status = $("#store-connection-status");
   const ok = connection.status !== "error" && connection.status !== "not_tested";
   status.className = `status-note ${connection.status === "error" ? "error" : ok ? "ok" : ""}`;
-  status.innerHTML = `<span>${connection.status === "error" ? "✕" : ok ? "✓" : "…"}</span><span><strong>${platform}</strong> — ${
+  status.innerHTML = `<span><strong>${platform}</strong> — ${
     connection.status === "error" ? `test başarısız: ${esc(connection.lastError)}` :
     connection.status === "not_tested" ? "kaydedildi, henüz test edilmedi." :
     connection.connectorType === "manav_local" ? "hazır." : "bağlantı doğrulandı."
@@ -56,7 +56,7 @@ async function loadReturnReviews() {
 
   const shown = returnsState.filter === "ALL" ? returns : returns.filter((r) => r.karar === "INCELEMEDE");
   if (!shown.length) {
-    list.innerHTML = `<div class="empty"><span class="em">✓</span>${returnsState.filter === "ALL" ? "Henüz iade talebi yok." : "İncelemeyi bekleyen iade yok. Model ve kurallar diğerlerini otomatik çözdü."}</div>`;
+    list.innerHTML = `<div class="empty">${returnsState.filter === "ALL" ? "Henüz iade talebi yok." : "İncelemeyi bekleyen iade yok. Model ve kurallar diğerlerini otomatik çözdü."}</div>`;
     return;
   }
 
@@ -87,7 +87,7 @@ async function loadReturnReviews() {
         <div class="section-title">Ürün olasılıkları</div>
         ${productBars}
         ${rot !== null ? `<div class="row-between small"><span class="muted">Bozulma olasılığı</span><strong>${UI.pct(rot, 1)}</strong></div><div class="meter ${rot > 0.5 ? "warn" : ""}"><span style="width:${rot * 100}%"></span></div>` : ""}
-        ${a?.quality?.issues?.length ? `<div class="note warn small"><span>📷</span><span>${a.quality.issues.map(esc).join(" ")}</span></div>` : ""}
+        ${a?.quality?.issues?.length ? `<div class="note warn small">${a.quality.issues.map(esc).join(" ")}</div>` : ""}
         ${r.karar === "INCELEMEDE" ? `
           <div class="return-actions">
             <button class="btn btn-primary grow" data-review="${r.id}" data-decision="ONAYLANDI" data-amount="${r.tutar_kurus || 0}" type="button">Onayla · ${UI.tl((r.tutar_kurus || 0) / 100)} iade et</button>
@@ -110,7 +110,7 @@ async function loadProposals() {
   let items = [];
   try { items = await hnApi("/api/policies/proposals"); } catch { items = []; }
   if (!items.length) {
-    box.innerHTML = `<div class="empty"><span class="em">🧾</span>Bekleyen kural önerisi yok. Yerel dil modeli açıkken yüklenen PDF'lerden sayısal kurallar çıkarılıp buraya gelir.</div>`;
+    box.innerHTML = `<div class="empty">Bekleyen kural önerisi yok. Yerel dil modeli açıkken yüklenen PDF'lerden sayısal kurallar çıkarılıp buraya gelir.</div>`;
     return;
   }
   const fmt = (rules) => {
@@ -126,7 +126,7 @@ async function loadProposals() {
     <div class="proposal">
       <div class="row-between"><strong class="small">v${p.version} · ${esc(p.fileName)}</strong><span class="badge ${status[p.status]?.[0] || ""}">${status[p.status]?.[1] || esc(p.status)}</span></div>
       <div class="small text-2">${fmt(p.rules || {})}</div>
-      ${p.uncertainty ? `<div class="note warn small"><span>⚠</span><span>${esc(p.uncertainty)}</span></div>` : ""}
+      ${p.uncertainty ? `<div class="note warn small">${esc(p.uncertainty)}</div>` : ""}
       ${p.status === "PENDING" ? `<div class="row"><button class="btn btn-primary btn-sm" data-proposal="${p.id}" data-act="approve" data-conflict="${/çelişen/i.test(p.uncertainty || "")}" type="button">Onayla ve uygula</button><button class="btn btn-ghost btn-sm" data-proposal="${p.id}" data-act="reject" type="button">Reddet</button></div>` : ""}
     </div>`).join("");
 }

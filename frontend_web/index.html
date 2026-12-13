@@ -4,253 +4,195 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Taze Manav — Online Mağaza</title>
-  <script src="/ui.js"></script>
-  <link rel="stylesheet" href="/ui.css" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="/ui.js?v=4"></script>
+  <link rel="stylesheet" href="/ui.css?v=4" />
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
 </head>
 <body>
   <div id="toast-container" class="toasts" aria-live="polite"></div>
 
-  <!-- ============ AUTH ============ -->
+  <!-- ============ GİRİŞ ============ -->
   <section id="auth-screen" class="auth">
-    <aside class="auth-side">
-      <div class="brand"><span class="brand-mark">🍅</span><span>Taze Manav</span></div>
-      <div class="auth-pitch">
-        <h1>Tarladan kapına,<br />tazeliği garantili.</h1>
-        <p>Ürün bozuk mu geldi? Fotoğrafını yükle; görüntü tanıma modelimiz saniyeler içinde inceler, uygunsa tutar anında cüzdanına döner.</p>
-        <ul class="auth-points">
-          <li><span>📸</span><div><strong>Fotoğrafla iade</strong><small>24 sınıflı tazelik modeli</small></div></li>
-          <li><span>💬</span><div><strong>Akıllı destek</strong><small>Mağaza politikasıyla eğitilmiş asistan</small></div></li>
-          <li><span>🔒</span><div><strong>Güvenli cüzdan</strong><small>Çift tahsilata karşı korumalı defter</small></div></li>
-        </ul>
+    <div class="auth-card card">
+      <div class="brand">Taze Manav</div>
+      <p class="muted small mt-1">Sebze ve meyve siparişi, fotoğrafla iade.</p>
+
+      <div class="segmented mt-3" role="tablist">
+        <button class="auth-tab active" data-auth-tab="login" type="button">Giriş yap</button>
+        <button class="auth-tab" data-auth-tab="register" type="button">Hesap oluştur</button>
       </div>
-      <small class="auth-foot">HelpNest ile güçlendirildi</small>
-    </aside>
 
-    <main class="auth-main">
-      <div class="auth-card">
-        <div class="row-between">
-          <div>
-            <h2>Hoş geldiniz</h2>
-            <p class="muted small mt-1">Alışverişe devam etmek için giriş yapın.</p>
-          </div>
-          <button class="icon-btn theme-toggle" data-theme-toggle type="button" aria-label="Temayı değiştir"><span class="moon">☾</span><span class="sun">☀</span></button>
+      <form id="form-login" class="stack mt-3">
+        <div class="field">
+          <label for="login-email">Kullanıcı adı veya e-posta</label>
+          <input id="login-email" type="text" autocomplete="username" required />
         </div>
-
-        <div class="segmented mt-3" role="tablist">
-          <button class="auth-tab active" data-auth-tab="login" type="button">Giriş yap</button>
-          <button class="auth-tab" data-auth-tab="register" type="button">Hesap oluştur</button>
+        <div class="field">
+          <label for="login-pass">Şifre</label>
+          <input id="login-pass" type="password" autocomplete="current-password" required />
         </div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">Giriş yap</button>
+      </form>
 
-        <form id="form-login" class="stack mt-3">
-          <div class="field">
-            <label for="login-email">Kullanıcı adı veya e-posta</label>
-            <input id="login-email" type="text" placeholder="kullaniciadi" autocomplete="username" required />
-          </div>
-          <div class="field">
-            <label for="login-pass">Şifre</label>
-            <input id="login-pass" type="password" placeholder="••••••" autocomplete="current-password" required />
-          </div>
-          <button class="btn btn-primary btn-lg btn-block" type="submit">Giriş yap</button>
-        </form>
-
-        <form id="form-register" class="stack mt-3 hidden">
-          <div class="field">
-            <label for="reg-name">Ad soyad</label>
-            <input id="reg-name" type="text" placeholder="Ayşe Yılmaz" required />
-          </div>
-          <div class="field">
-            <label for="reg-user">Kullanıcı adı veya e-posta</label>
-            <input id="reg-user" type="text" placeholder="ayseyilmaz" autocomplete="username" required />
-          </div>
-          <div class="field">
-            <label for="reg-pass">Şifre</label>
-            <input id="reg-pass" type="password" minlength="6" placeholder="En az 6 karakter" autocomplete="new-password" required />
-          </div>
-          <p class="note ok small"><span>🎁</span><span>Yeni hesaplara deneme için <strong>1.000 TL</strong> demo bakiye tanımlanır.</span></p>
-          <button class="btn btn-primary btn-lg btn-block" type="submit">Hesap oluştur</button>
-        </form>
-      </div>
-    </main>
+      <form id="form-register" class="stack mt-3 hidden">
+        <div class="field">
+          <label for="reg-name">Ad soyad</label>
+          <input id="reg-name" type="text" required />
+        </div>
+        <div class="field">
+          <label for="reg-user">Kullanıcı adı veya e-posta</label>
+          <input id="reg-user" type="text" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="reg-pass">Şifre</label>
+          <input id="reg-pass" type="password" minlength="6" autocomplete="new-password" required />
+          <span class="hint">En az 6 karakter.</span>
+        </div>
+        <p class="hint">Yeni hesaplara deneme için 1.000 TL bakiye tanımlanır.</p>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">Hesap oluştur</button>
+      </form>
+    </div>
   </section>
 
-  <!-- ============ APP ============ -->
+  <!-- ============ UYGULAMA ============ -->
   <div id="app-shell" class="hidden">
     <header class="topbar">
       <div class="topbar-inner">
-        <a href="#store" class="brand" data-nav="store"><span class="brand-mark">🍅</span><span>Taze Manav</span></a>
+        <a href="#store" class="brand" data-nav="store">Taze Manav</a>
 
         <nav class="tabs" id="main-nav">
-          <button class="nav-pill active" data-nav="store" type="button">Mağaza</button>
+          <button class="nav-pill active" data-nav="store" type="button">Ürünler</button>
           <button class="nav-pill" data-nav="orders" type="button">Siparişlerim</button>
-          <button class="nav-pill" data-nav="returns" type="button">İadeler</button>
+          <button class="nav-pill" data-nav="returns" type="button">İade</button>
         </nav>
 
         <div class="topbar-right">
-          <div class="wallet" title="Cüzdan bakiyesi">
-            <span class="wallet-ic">◎</span>
-            <strong id="wallet-balance">0,00 TL</strong>
-          </div>
-          <button id="cart-open-btn" class="btn btn-soft" type="button" aria-label="Sepeti aç">
-            🧺 <span class="hide-sm">Sepet</span><span id="cart-count" class="count">0</span>
-          </button>
-          <button class="icon-btn theme-toggle" data-theme-toggle type="button" aria-label="Temayı değiştir"><span class="moon">☾</span><span class="sun">☀</span></button>
-          <div class="user">
-            <span class="avatar" id="user-avatar">U</span>
-            <span class="hide-md" id="user-name">Müşteri</span>
-            <button id="logout-btn" class="btn btn-ghost btn-sm" type="button">Çıkış</button>
-          </div>
+          <span class="wallet">Bakiye: <strong id="wallet-balance">0,00 TL</strong></span>
+          <button id="cart-open-btn" class="btn btn-sm show-sm" type="button">Sepet (<span id="cart-count">0</span>)</button>
+          <span class="user"><span id="user-avatar" hidden></span><span id="user-name">Müşteri</span></span>
+          <button id="logout-btn" class="btn btn-ghost btn-sm" type="button">Çıkış</button>
           <button id="mobile-menu-btn" class="icon-btn show-sm" type="button" aria-label="Menü">☰</button>
         </div>
       </div>
     </header>
 
     <main class="page">
-      <!-- STORE -->
+      <!-- ÜRÜNLER -->
       <section id="view-store" class="view">
-        <div class="hero">
-          <div>
-            <span class="badge badge-green"><span class="dot"></span> Bugün taze geldi</span>
-            <h1 class="mt-1">Mevsimin en tazeleri</h1>
-            <p class="text-2 mt-1">Sipariş öncesi toplamı, kargoyu ve ücretsiz kargoya kalan tutarı her zaman önceden görürsünüz.</p>
-          </div>
-          <div class="hero-art" aria-hidden="true">🍅🥕🍊</div>
-        </div>
-
-        <div class="toolbar">
-          <div class="chips" id="category-chips"></div>
-          <div class="row toolbar-right">
-            <div class="search">
-              <span>⌕</span>
-              <input id="store-search" type="search" placeholder="Ürün ara…" />
+        <div class="store-layout">
+          <div class="card card-flush">
+            <div class="toolbar">
+              <div class="chips" id="category-chips"></div>
+              <div class="row toolbar-right">
+                <input id="store-search" type="search" placeholder="Ürün ara" aria-label="Ürün ara" />
+                <select id="store-sort" aria-label="Sıralama">
+                  <option value="default">Varsayılan sıra</option>
+                  <option value="price-asc">Fiyat: artan</option>
+                  <option value="price-desc">Fiyat: azalan</option>
+                  <option value="name">İsim (A-Z)</option>
+                </select>
+              </div>
             </div>
-            <select id="store-sort" aria-label="Sıralama">
-              <option value="default">Önerilen</option>
-              <option value="price-asc">Fiyat: artan</option>
-              <option value="price-desc">Fiyat: azalan</option>
-              <option value="name">İsim (A-Z)</option>
-            </select>
+            <div id="product-grid" class="products"></div>
           </div>
-        </div>
 
-        <div id="product-grid" class="products"></div>
+          <!-- SEPET -->
+          <div id="cart-backdrop" class="drawer-backdrop hidden"></div>
+          <aside id="cart-drawer" class="cart card" aria-label="Sepet">
+            <div class="row-between">
+              <h3>Sepet</h3>
+              <button id="cart-close-btn" class="btn btn-ghost btn-xs show-sm" type="button">Kapat</button>
+            </div>
+            <div id="cart-items" class="cart-items"></div>
+            <dl class="kv cart-sum">
+              <dt>Ürünler</dt><dd id="cart-total">0,00 TL</dd>
+              <dt>Sipariş sonrası bakiye</dt><dd id="cart-remaining">0,00 TL</dd>
+            </dl>
+            <p class="hint">Kargo ücreti onay adımında hesaplanır.</p>
+            <button id="checkout-btn" class="btn btn-primary btn-block" type="button">Siparişi tamamla</button>
+          </aside>
+        </div>
       </section>
 
-      <!-- ORDERS -->
+      <!-- SİPARİŞLER -->
       <section id="view-orders" class="view hidden">
         <div class="page-head">
-          <div>
-            <h2>Siparişlerim</h2>
-            <p class="muted">Siparişlerinizin durumu, kalemleri ve iade bilgileri.</p>
-          </div>
-          <button class="btn btn-sm" id="refresh-orders-btn" type="button">↻ Yenile</button>
+          <h2>Siparişlerim</h2>
+          <button class="btn btn-sm" id="refresh-orders-btn" type="button">Yenile</button>
         </div>
         <div id="orders-list" class="stack"></div>
       </section>
 
-      <!-- RETURNS -->
+      <!-- İADE -->
       <section id="view-returns" class="view hidden">
         <div class="page-head">
           <div>
-            <h2>İadeler</h2>
-            <p class="muted">Bozuk veya hasarlı gelen ürünü fotoğraflayın; görüntü modeli inceler, uygunsa tutar anında cüzdanınıza döner.</p>
+            <h2>İade</h2>
+            <p class="muted small mt-1">Bozuk gelen ürünün fotoğrafını yükleyin. Uygunsa tutar bakiyenize hemen iade edilir, değilse temsilci inceler.</p>
           </div>
         </div>
 
         <div class="returns-grid">
           <div class="card">
-            <div class="card-head">
-              <div><h3>Yeni iade talebi</h3><p>Üç adımda tamamlanır.</p></div>
-            </div>
+            <h3>Yeni iade talebi</h3>
 
             <div id="return-empty-notice" class="empty hidden">
-              <span class="em">📦</span>
-              İade açılabilecek bir sipariş kaleminiz yok.<br />Önce mağazadan sipariş verin.
+              İade açılabilecek bir sipariş kaleminiz yok. Önce bir sipariş verin.
             </div>
 
-            <form id="form-return" class="steps">
-              <div class="step">
-                <span class="step-no">1</span>
-                <div class="field grow">
-                  <label for="return-item-select">Hangi ürün?</label>
-                  <select id="return-item-select" required></select>
-                </div>
+            <form id="form-return" class="stack mt-2">
+              <div class="field">
+                <label for="return-item-select">1. Ürün</label>
+                <select id="return-item-select" required></select>
               </div>
 
-              <div class="step">
-                <span class="step-no">2</span>
-                <div class="field grow">
-                  <label for="return-photo-input">Ürünün fotoğrafı</label>
-                  <label class="dropzone" id="return-dropzone" for="return-photo-input">
-                    <input id="return-photo-input" type="file" accept="image/jpeg,image/png" hidden />
-                    <div id="return-preview-wrap" class="stack-sm" style="align-items:center">
-                      <span class="em">📸</span>
-                      <strong>Fotoğraf seçin veya buraya sürükleyin</strong>
-                      <small>Ürün kadrajı doldursun, iyi ışıkta ve net çekin.</small>
-                    </div>
-                    <img id="return-preview-img" class="hidden" alt="Yüklenen ürün önizlemesi" />
-                  </label>
-                  <div id="return-precheck" class="hidden"></div>
-                </div>
+              <div class="field">
+                <label for="return-photo-input">2. Fotoğraf</label>
+                <label class="dropzone" id="return-dropzone" for="return-photo-input">
+                  <input id="return-photo-input" type="file" accept="image/jpeg,image/png" hidden />
+                  <div id="return-preview-wrap">
+                    <strong>Fotoğraf seçin</strong> veya buraya sürükleyin
+                    <div class="hint mt-1">Ürün kadrajı doldursun, iyi ışıkta ve net çekin.</div>
+                  </div>
+                  <img id="return-preview-img" class="hidden" alt="Yüklenen ürün önizlemesi" />
+                </label>
+                <div id="return-precheck" class="hidden"></div>
               </div>
 
-              <div class="step">
-                <span class="step-no">3</span>
-                <div class="field grow">
-                  <label for="return-description">Ne oldu?</label>
-                  <textarea id="return-description" minlength="5" maxlength="2000" placeholder="Örn: Domateslerin ikisi ezik ve küflü geldi." required></textarea>
-                </div>
+              <div class="field">
+                <label for="return-description">3. Ne oldu?</label>
+                <textarea id="return-description" minlength="5" maxlength="2000" placeholder="Örn: Domateslerin ikisi ezik ve küflü geldi." required></textarea>
               </div>
 
-              <button id="return-submit-btn" class="btn btn-primary btn-lg btn-block" type="submit">İade talebini gönder</button>
-              <p class="tiny muted center">Fotoğrafınız yalnızca bu iade için kullanılır; meta verileri silinerek saklanır.</p>
+              <button id="return-submit-btn" class="btn btn-primary btn-block" type="submit">İade talebini gönder</button>
             </form>
 
             <div id="return-result-card" class="result hidden"></div>
           </div>
 
           <div class="card">
-            <div class="card-head"><div><h3>Geçmiş talepler</h3><p>Model sonucu ve son karar.</p></div></div>
-            <div id="my-returns-list" class="stack"></div>
+            <h3>Geçmiş talepler</h3>
+            <div id="my-returns-list" class="mt-2"></div>
           </div>
         </div>
       </section>
     </main>
 
-    <!-- CART -->
-    <div id="cart-backdrop" class="drawer-backdrop hidden"></div>
-    <aside id="cart-drawer" class="drawer" aria-hidden="true">
-      <div class="drawer-head">
-        <h3>Sepetim</h3>
-        <button id="cart-close-btn" class="icon-btn" type="button" aria-label="Sepeti kapat">✕</button>
-      </div>
-      <div id="cart-items" class="drawer-body"></div>
-      <div class="drawer-foot">
-        <div class="row-between"><span class="muted">Ürünler</span><strong id="cart-total">0,00 TL</strong></div>
-        <div class="row-between small"><span class="muted">Sipariş sonrası bakiye</span><span id="cart-remaining">0,00 TL</span></div>
-        <p class="tiny muted">Kargo ücreti ve ücretsiz kargo durumu onay ekranında hesaplanır.</p>
-        <button id="checkout-btn" class="btn btn-primary btn-lg btn-block" type="button">Siparişi tamamla</button>
-      </div>
-    </aside>
-
-    <!-- SUPPORT WIDGET -->
+    <!-- DESTEK -->
     <div id="helpnest-widget-root" class="hidden">
-      <button id="support-fab" class="fab" type="button" aria-label="Canlı destek">
-        <span class="fab-ic">💬</span><span id="support-fab-label">Destek</span>
+      <button id="support-fab" class="fab" type="button" aria-label="Destek">
+        <span id="support-fab-label">Destek</span>
       </button>
 
       <div id="support-popover" class="chat hidden" role="dialog" aria-label="Destek sohbeti">
         <div class="chat-head">
-          <div class="row">
-            <span class="chat-avatar">🪺</span>
-            <div>
-              <strong id="widget-store-title">Mağaza Destek</strong>
-              <small id="support-state-label"><span class="dot"></span> Asistan çevrimiçi</small>
-            </div>
+          <div>
+            <strong id="widget-store-title">Mağaza Destek</strong>
+            <small id="support-state-label">Asistan çevrimiçi</small>
           </div>
           <div class="row" style="gap:2px">
-            <button id="support-new-btn" class="icon-btn" type="button" title="Yeni görüşme">✎</button>
-            <button id="support-close-btn" class="icon-btn" type="button" aria-label="Kapat">✕</button>
+            <button id="support-new-btn" class="btn btn-ghost btn-xs" type="button">Yeni görüşme</button>
+            <button id="support-close-btn" class="btn btn-ghost btn-xs" type="button">Kapat</button>
           </div>
         </div>
 
@@ -265,19 +207,19 @@
         <div id="support-messages" class="chat-log chat-body"></div>
 
         <div class="chat-extra">
-          <button id="support-resolved-btn" class="btn btn-soft btn-xs" type="button">✓ Sorunum çözüldü</button>
+          <button id="support-resolved-btn" class="btn btn-xs" type="button">Sorunum çözüldü</button>
           <select id="support-rate-select" aria-label="Memnuniyet puanı" class="hidden">
             <option value="">Görüşmeyi puanlayın</option>
-            <option value="5">★★★★★ Çok iyi</option>
-            <option value="4">★★★★ İyi</option>
-            <option value="3">★★★ Orta</option>
-            <option value="2">★★ Zayıf</option>
-            <option value="1">★ Kötü</option>
+            <option value="5">5 — Çok iyi</option>
+            <option value="4">4 — İyi</option>
+            <option value="3">3 — Orta</option>
+            <option value="2">2 — Zayıf</option>
+            <option value="1">1 — Kötü</option>
           </select>
         </div>
 
         <details class="widget-tools">
-          <summary>⚙ Sipariş, iade ve hesap işlemleri</summary>
+          <summary>Sipariş, iade ve hesap işlemleri</summary>
           <form id="widget-tool-form" class="stack mt-2">
             <div class="field">
               <label for="widget-tool">İşlem</label>
@@ -299,14 +241,14 @@
         </details>
 
         <form id="support-form" class="chat-input">
-          <input id="support-input" type="text" placeholder="Bir soru yazın…" maxlength="2000" autocomplete="off" required />
-          <button id="support-send-btn" class="btn btn-primary btn-sm" type="submit" aria-label="Gönder">➤</button>
+          <input id="support-input" type="text" placeholder="Sorunuzu yazın" maxlength="2000" autocomplete="off" required />
+          <button id="support-send-btn" class="btn btn-primary btn-sm" type="submit">Gönder</button>
         </form>
       </div>
     </div>
   </div>
 
-  <script src="/static/app.js"></script>
-  <script src="/static/commerce.js"></script>
+  <script src="/static/app.js?v=4"></script>
+  <script src="/static/commerce.js?v=4"></script>
 </body>
 </html>

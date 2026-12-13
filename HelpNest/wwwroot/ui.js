@@ -1,9 +1,9 @@
 /* Shared UI helpers for the shop and the HelpNest console: theme, toasts, modal confirm, small renderers. */
 (() => {
   const KEY = "helpnest_theme";
-  const saved = localStorage.getItem(KEY);
-  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-  document.documentElement.dataset.theme = saved || (prefersDark ? "dark" : "light");
+  // One calm light theme; the old dark preference is cleared.
+  localStorage.removeItem(KEY);
+  document.documentElement.dataset.theme = "light";
 
   const UI = {
     toggleTheme() {
@@ -89,7 +89,7 @@
 
     ring(value, label, tone = "var(--accent)") {
       const p = Math.round(Math.max(0, Math.min(1, value)) * 100);
-      return `<div class="ring" style="--p:${p};--c:${tone}" data-label="${UI.esc(label ?? `%${p}`)}"></div>`;
+      return `<div class="figure" style="color:${tone}">${UI.esc(label ?? `%${p}`)}</div>`;
     },
 
     parseJson(text) {
