@@ -15,6 +15,8 @@
 
 Yerel Studio sitesi HTTP kullandığında C# bağlayıcı WooCommerce isteklerini OAuth 1.0a/HMAC-SHA256 ile imzalar. Uzak mağazalarda HTTPS ve Basic kimlik doğrulaması kullanılır. API anahtarı widget'a veya WordPress eklenti ayarlarına girilmez.
 
+Windows yerel demosunda `baslat.bat`, varsa Git tarafından yok sayılan `.test-runs/woocommerce-local-secret.txt` dosyasındaki `ck_...:cs_...` çiftini yalnızca HelpNest sürecine yükler. Bağlantıdaki kimlik bilgisi referansı `HELPNEST_WOO_CREDENTIALS` olmalıdır. Bu dosyayı her ekip üyesi kendi Studio mağazası için oluşturur; anahtar dosyasını paylaşmayın.
+
 ## İşlev sınırı
 
 Eklenti gerçek WooCommerce yönetiminde ayarlanır ve mağaza vitrinine HelpNest'in **anonim destek widget'ını** ekler. HelpNest'in WooCommerce bağlayıcısı ürün arama, fiyat ve stok okuma işlemlerini destekler. WooCommerce müşteri oturumu HelpNest'e doğrulanmış kimlik olarak aktarılmadığı için sipariş, iade, adres ve ödeme araçları bu bağlantıda kapalıdır. Yerel Taze Manav demosunun bakiyesi WooCommerce bakiyesi değildir.

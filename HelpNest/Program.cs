@@ -1252,7 +1252,7 @@ app.MapPost("/api/widget/start", (JsonElement body) =>
     return Results.Ok(new { ticketId, state = "AI" });
 });
 
-app.MapPost("/api/widget/chat", (JsonElement body) =>
+app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =>
 {
     string key = StrProp(body, "key").Trim();
     if (string.IsNullOrEmpty(key)) key = StrProp(body, "widgetKey").Trim();
@@ -1353,8 +1353,14 @@ app.MapPost("/api/widget/chat", (JsonElement body) =>
         {
             string folded = PolicyMlEngine.FoldTurkishAscii(PolicyMlEngine.NormalizeTurkish(cleanMsg));
             bool humanRequested = folded.Contains("temsilci") || folded.Contains("canli destek") || folded.Contains("insanla gorus");
+            // Anonim widget yalnızca mağazanın canlı, salt okuma kataloğunu sorgular.
+            string? catalogAnswer = humanRequested ? null : await AnonymousCatalogService.TryAnswerAsync(
+                st.Value.StoreId, cleanMsg,
+                new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath), ct);
             var pred = humanRequested
                 ? new PolicyPrediction(true, "Müşteri açıkça insan desteği istedi", "Temsilci", "", 1.0)
+                : catalogAnswer != null
+                    ? new PolicyPrediction(false, "", "Canlı Ürün Kataloğu", catalogAnswer, 1.0)
                 : PdfKnowledgeService.AnswerFromStoreKnowledge(db, st.Value.StoreId, st.Value.StoreName,
                     GetOrLoadStoreModel(db, st.Value.StoreId, st.Value.StoreName), cleanMsg);
 
