@@ -40,7 +40,8 @@
     },
 
     /** Promise-based confirm dialog that replaces window.confirm. bodyHtml must already be escaped. */
-    confirm({ title, bodyHtml = "", confirmText = "Onayla", cancelText = "Vazgeç", danger = false }) {
+    /** validate(modalEl) may return an error message: the dialog then stays open and shows it. */
+    confirm({ title, bodyHtml = "", confirmText = "Onayla", cancelText = "Vazgeç", danger = false, validate = null }) {
       return new Promise((resolve) => {
         const back = document.createElement("div");
         back.className = "modal-backdrop";
@@ -48,15 +49,29 @@
           <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ui-modal-title">
             <h3 id="ui-modal-title">${UI.esc(title)}</h3>
             <div class="text-2 small">${bodyHtml}</div>
+            <div class="modal-error hidden" role="alert"></div>
             <div class="modal-actions">
               <button class="btn btn-ghost" data-r="0" type="button">${UI.esc(cancelText)}</button>
               <button class="btn ${danger ? "btn-danger" : "btn-primary"}" data-r="1" type="button">${UI.esc(confirmText)}</button>
             </div>
           </div>`;
-        const done = (r) => { back.remove(); document.removeEventListener("keydown", onKey); resolve(r); };
-        const onKey = (e) => { if (e.key === "Escape") done(false); if (e.key === "Enter" && e.target.tagName !== "TEXTAREA") done(true); };
+        const finish = (r) => { back.remove(); document.removeEventListener("keydown", onKey); resolve(r); };
+        const done = (r) => {
+          if (r && validate) {
+            const err = validate(back.querySelector(".modal"));
+            if (err) {
+              const box = back.querySelector(".modal-error");
+              box.textContent = err;
+              box.classList.remove("hidden");
+              back.querySelector("[aria-invalid='true'], input, textarea, select")?.focus();
+              return;
+            }
+          }
+          finish(r);
+        };
+        const onKey = (e) => { if (e.key === "Escape") finish(false); if (e.key === "Enter" && e.target.tagName !== "TEXTAREA") done(true); };
         back.addEventListener("click", (e) => {
-          if (e.target === back) return done(false);
+          if (e.target === back) return finish(false);
           const b = e.target.closest("[data-r]");
           if (b) done(b.dataset.r === "1");
         });

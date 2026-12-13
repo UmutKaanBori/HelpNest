@@ -44,6 +44,16 @@ Hedef: göz yormayan, süssüz ve işe odaklı bir arayüz.
   - İade inceleme kartlarında fotoğraf, kontrol listesi ve model sonucu yan yana duruyor; onay ve ret kararları eşik ayarına veri oluyor.
 - Kullanılmayan eski `wwwroot/styles.css` kaldırıldı.
 
+## 3b. Mağaza: görseller ve akış düzeltmeleri
+
+- Her ürün için özgün SVG çizimleri (`frontend_web/img/`); ürün kartlarında, sepette ve siparişlerde görünüyor.
+- Ürünlerin üstünde 3 adımlık "nasıl çalışır" şeridi: ürünü seç, siparişi onayla, bozuk geleni fotoğrafla iade et.
+- Sepette ücretsiz kargoya kalan tutar ve ilerleme çubuğu; bakiye yetmezse sepet bunu açıkça yazıyor.
+- **Adres düzeltmesi:** Adres boş ya da çok kısaysa onay penceresi kapanmıyor; alan kırmızıyla işaretleniyor ve pencerede uyarı çıkıyor. Kayıtlı adres her siparişte görülüp değiştirilebiliyor.
+- **Sipariş iptali:** Hazırlanan siparişler artık "Siparişlerim" sayfasından iptal edilebiliyor (önceden yalnızca sohbetten yapılabiliyordu). Tutar bakiyeye dönüyor.
+- **Sepet karışması:** Sepet artık kullanıcıya özel saklanıyor; aynı bilgisayarda başka hesapla girince önceki kişinin sepeti görünmüyor.
+- **Tutar biçimi:** Müşteriye giden mesajlarda tutarlar Türkçe biçimde (219,90 TL) yazılıyor.
+
 ## 4. Testler
 
 Entegrasyon testleri 63 → **69** doğrulama, hepsi geçiyor. Yeni testler: adres kaydı (kısa adres reddi dahil), iade cevabının hangi kontrolün takıldığını doğru söylemesi, temsilci kuyruğu gerekçesi, ML genel bakışın yalnızca sahibe açık olması, ön kontrolün güven skorunu sızdırmaması.

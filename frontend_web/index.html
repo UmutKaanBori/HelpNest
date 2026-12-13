@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Taze Manav — Online Mağaza</title>
-  <script src="/ui.js?v=4"></script>
-  <link rel="stylesheet" href="/ui.css?v=4" />
-  <link rel="stylesheet" href="/static/styles.css?v=4" />
+  <script src="/ui.js?v=6"></script>
+  <link rel="stylesheet" href="/ui.css?v=6" />
+  <link rel="stylesheet" href="/static/styles.css?v=6" />
 </head>
 <body>
   <div id="toast-container" class="toasts" aria-live="polite"></div>
@@ -79,8 +79,14 @@
     <main class="page">
       <!-- ÜRÜNLER -->
       <section id="view-store" class="view">
+        <ol class="steps-strip">
+          <li><b>1</b><span><strong>Ürünü seçin</strong>Miktarı kilo olarak ayarlayıp sepete ekleyin.</span></li>
+          <li><b>2</b><span><strong>Siparişi onaylayın</strong>Tutar bakiyenizden düşer, kargo onayda hesaplanır.</span></li>
+          <li><b>3</b><span><strong>Sorun mu var?</strong>Bozuk gelen ürünü <a href="#returns" data-nav-go="returns">fotoğrafla iade edin</a>.</span></li>
+        </ol>
+
         <div class="store-layout">
-          <div class="card card-flush">
+          <div>
             <div class="toolbar">
               <div class="chips" id="category-chips"></div>
               <div class="row toolbar-right">
@@ -104,11 +110,12 @@
               <button id="cart-close-btn" class="btn btn-ghost btn-xs show-sm" type="button">Kapat</button>
             </div>
             <div id="cart-items" class="cart-items"></div>
+            <div id="cart-shipping" class="hidden"></div>
             <dl class="kv cart-sum">
               <dt>Ürünler</dt><dd id="cart-total">0,00 TL</dd>
               <dt>Sipariş sonrası bakiye</dt><dd id="cart-remaining">0,00 TL</dd>
             </dl>
-            <p class="hint">Kargo ücreti onay adımında hesaplanır.</p>
+            <p id="cart-hint" class="cart-warning hidden" role="alert"></p>
             <button id="checkout-btn" class="btn btn-primary btn-block" type="button">Siparişi tamamla</button>
           </aside>
         </div>
@@ -248,7 +255,7 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=4"></script>
-  <script src="/static/commerce.js?v=4"></script>
+  <script src="/static/app.js?v=6"></script>
+  <script src="/static/commerce.js?v=6"></script>
 </body>
 </html>

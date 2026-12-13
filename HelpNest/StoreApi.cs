@@ -93,7 +93,7 @@ public static class StoreApi
             : "İade talebi yok";
 
         string cleanDetail = latestDetail.Length > 240 ? latestDetail[..240] + "..." : latestDetail;
-        return $"Müşteri: {userInfo} | Bakiye: {balanceKurus / 100m:0.00} TL | Adres: {addressInfo} | " +
+        return $"Müşteri: {userInfo} | Bakiye: {CommerceTools.Tl(balanceKurus)} TL | Adres: {addressInfo} | " +
                $"Son Siparişler: {orderSummary} | İadeler: {returnSummary} | " +
                $"Tetikleyen Mesaj/İşlem: \"{cleanDetail}\" | Aktarım Nedeni: {reason}";
     }
@@ -591,7 +591,7 @@ public static class StoreApi
                     suggestedTool = "account";
                     string addr = db.Text("SELECT adres FROM kullanicilar WHERE id=$p0", uid);
                     Message(db, ticket, "HelpNest AI",
-                        $"Güncel cüzdan bakiyeniz: {CommerceTools.Balance(db, uid) / 100m:0.00} TL. Kayıtlı adresiniz: {(string.IsNullOrWhiteSpace(addr) ? "Henüz kayıtlı değil" : addr)}.");
+                        $"Güncel cüzdan bakiyeniz: {CommerceTools.Tl(CommerceTools.Balance(db, uid))} TL. Kayıtlı adresiniz: {(string.IsNullOrWhiteSpace(addr) ? "Henüz kayıtlı değil" : addr)}.");
                 }
                 else if (!looksLikePolicyQuestion && ascii.Contains("iadelerim"))
                 {
@@ -775,7 +775,7 @@ public static class StoreApi
                 long amount = db.Number("SELECT round(birim_fiyat*100)*adet FROM siparis_kalemleri WHERE id=$p0", line);
                 string productName = Convert.ToString(rows[0]["urun_ad"]) ?? "Ürün";
                 string reason = approved
-                    ? $"İadeniz onaylandı; {amount / 100m:0.00} TL bakiyenize aktarıldı."
+                    ? $"İadeniz onaylandı; {CommerceTools.Tl(amount)} TL bakiyenize aktarıldı."
                     : "Görsel, açıklama ve politika kontrolü temsilci incelemesine aktarıldı.";
 
                 db.Execute(
@@ -798,7 +798,7 @@ public static class StoreApi
 
                     string ctx = BuildCustomerContextSummary(
                         db, uid, store, escalationWhy,
-                        $"Sipariş #{rows[0]["siparis_id"]} · {productName} ({amount / 100m:0.00} TL) · Açıklama: {description}"
+                        $"Sipariş #{rows[0]["siparis_id"]} · {productName} ({CommerceTools.Tl(amount)} TL) · Açıklama: {description}"
                     );
                     db.Execute(
                         "UPDATE hn.tickets SET state='TEMSILCI', escalation_reason=$p0, context_summary=$p1, updated_at=datetime('now') WHERE id=$p2",
@@ -950,7 +950,7 @@ public static class StoreApi
             db.Execute("UPDATE iadeler SET karar=$p0,aciklama='Temsilci tarafından incelendi.' WHERE id=$p1", decision, id);
             Message(db, (string)row["ticket_id"]!, "Müşteri Temsilcisi",
                 decision == "ONAYLANDI"
-                    ? $"İade onaylandı; {Convert.ToInt64(row["amount"]) / 100m:0.00} TL bakiyenize aktarıldı."
+                    ? $"İade onaylandı; {CommerceTools.Tl(Convert.ToInt64(row["amount"]))} TL bakiyenize aktarıldı."
                     : "İade talebi reddedildi.");
             db.Commit();
             return Results.Ok(new { ok = true });

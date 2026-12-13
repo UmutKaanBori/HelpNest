@@ -120,6 +120,8 @@ public sealed class CommerceTools
         var suggestions=remaining==0?[]:db.Rows("SELECT id,ad,round(fiyat*100) kurus FROM urunler WHERE fiyat>0 ORDER BY fiyat").Select(r=>new {urun_id=r["id"],ad=r["ad"],adet=(long)Math.Ceiling((decimal)remaining/Convert.ToInt64(r["kurus"])),ek_tutar_kurus=(long)Math.Ceiling((decimal)remaining/Convert.ToInt64(r["kurus"]))*Convert.ToInt64(r["kurus"])}).Where(x=>x.adet<=1000).OrderBy(x=>x.ek_tutar_kurus).Take(3).Cast<object>().ToArray();
         return(items,subtotal,remaining>0?p.Shipping:0,suggestions);
     }
+    /// <summary>Kuruş → "1.234,50" (Turkish money format for customer-facing messages).</summary>
+    public static string Tl(long kurus)=>(kurus/100m).ToString("N2",System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
     public static object Execute(StoreDb db,long uid,string name,JsonElement b,string key)
     {
         if(!Names.Contains(name)) throw new StoreError(400,"Bilinmeyen araç.");
@@ -144,13 +146,13 @@ public sealed class CommerceTools
             else
             {
                 if(!b.TryGetProperty("confirmed",out var confirmed)||confirmed.ValueKind!=JsonValueKind.True||N(b,"expectedTotal")!=total) throw new StoreError(409,"Güncel toplamı kontrol edip siparişi onaylayın.");
-                if(Balance(db,uid)<total) throw new StoreError(400,$"Yetersiz bakiye. Gerekli: {total/100m:0.00} TL; bakiye: {Balance(db,uid)/100m:0.00} TL.");
+                if(Balance(db,uid)<total) throw new StoreError(400,$"Yetersiz bakiye. Gerekli: {CommerceTools.Tl(total)} TL; bakiye: {CommerceTools.Tl(Balance(db,uid))} TL.");
                 var address=db.Text("SELECT adres FROM kullanicilar WHERE id=$p0",uid);
                 if(address.Length<10) throw new StoreError(400,"Önce teslimat adresinizi kaydedin (en az 10 karakter).");
                 var sid=db.Number("INSERT INTO siparisler(kullanici_id,toplam,tarih,adres,store_id,kargo_kurus) VALUES($p0,$p1/100.0,datetime('now'),$p2,$p3,$p4); SELECT last_insert_rowid()",uid,total,address,store,q.Shipping);
                 foreach(var item in q.Items) db.Execute("INSERT INTO siparis_kalemleri(siparis_id,urun_id,adet,birim_fiyat) SELECT $p0,id,$p1,fiyat FROM urunler WHERE id=$p2",sid,item.adet,item.urun_id);
                 db.Execute("INSERT INTO ledger VALUES($p0,$p1,$p2)",uid,"siparis:"+sid,-total);
-                result=new {siparis_id=sid,kurus=Balance(db,uid),message=$"Sipariş #{sid} oluşturuldu; {total/100m:0.00} TL bakiyenizden düşüldü."};
+                result=new {siparis_id=sid,kurus=Balance(db,uid),message=$"Sipariş #{sid} oluşturuldu; {CommerceTools.Tl(total)} TL bakiyenizden düşüldü."};
             }
         }
         else if(name=="cancel_order")
@@ -165,7 +167,7 @@ public sealed class CommerceTools
             db.Execute("UPDATE siparisler SET durum='IPTAL' WHERE id=$p0",sid);
             db.Execute("UPDATE iadeler SET karar='VAZGECILDI' WHERE karar='INCELEMEDE' AND kalem_id IN (SELECT id FROM siparis_kalemleri WHERE siparis_id=$p0)",sid);
             db.Execute("INSERT INTO ledger VALUES($p0,$p1,$p2)",uid,"iptal:"+sid,Math.Max(0,paid-refunded));
-            result=new {message=$"Sipariş iptal edildi; {(paid-refunded)/100m:0.00} TL bakiyeye aktarıldı.",kurus=Balance(db,uid)};
+            result=new {message=$"Sipariş iptal edildi; {CommerceTools.Tl(paid-refunded)} TL bakiyeye aktarıldı.",kurus=Balance(db,uid)};
         }
         else if(name=="change_address")
         {

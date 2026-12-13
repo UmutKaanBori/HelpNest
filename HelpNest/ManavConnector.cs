@@ -292,7 +292,7 @@ public sealed class ManavConnector(Func<StoreDb> dbFactory) : IStoreConnector
 
         long balanceKurus = CommerceTools.Balance(db, customerId);
         if (balanceKurus > 0)
-            throw new StoreError(409, $"Hesabınızda {balanceKurus / 100m:0.00} TL bakiye bulunmaktadır; bakiye sıfırlanmadan hesap silinemez.");
+            throw new StoreError(409, $"Hesabınızda {CommerceTools.Tl(balanceKurus)} TL bakiye bulunmaktadır; bakiye sıfırlanmadan hesap silinemez.");
 
         string anonymizedEmail = $"deleted_{customerId}_{Guid.NewGuid():N}@deleted.local";
         db.Execute(

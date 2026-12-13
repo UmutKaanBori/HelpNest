@@ -315,14 +315,14 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm)
             string basket = string.Join(", ", state.Items.Select(item =>
                 $"{item.adet} × {db.Text("SELECT ad FROM urunler WHERE id=$p0", item.urun_id)}"));
             string shipping = quote.GetProperty("shipping").GetInt64() == 0 ? "Kargo ücretsiz." :
-                $"Kargo: {quote.GetProperty("shipping").GetInt64() / 100m:0.00} TL. Ücretsiz kargoya kalan: {quote.GetProperty("remaining").GetInt64() / 100m:0.00} TL.";
+                $"Kargo: {CommerceTools.Tl(quote.GetProperty("shipping").GetInt64())} TL. Ücretsiz kargoya kalan: {CommerceTools.Tl(quote.GetProperty("remaining").GetInt64())} TL.";
             var suggestions = quote.GetProperty("suggestions").EnumerateArray().Take(2).Select(item =>
                 $"{item.GetProperty("ad").GetString()} × {item.GetProperty("adet").GetInt64()}").ToArray();
             if (suggestions.Length > 0) shipping += " İsteğe bağlı tamamlama: " + string.Join(" veya ", suggestions) + ". Onayınız olmadan eklemem.";
             if (address.Length < 10)
-            { state.Status = "DRAFT"; state.Missing = "address"; return finish($"Sepet: {basket}. Toplam: {state.QuotedTotal / 100m:0.00} TL. {shipping} Sipariş için önce teslimat adresinizi yazın.", "", null); }
+            { state.Status = "DRAFT"; state.Missing = "address"; return finish($"Sepet: {basket}. Toplam: {CommerceTools.Tl(state.QuotedTotal)} TL. {shipping} Sipariş için önce teslimat adresinizi yazın.", "", null); }
             state.Status = "AWAITING_CONFIRMATION"; state.ApprovalKey = Guid.NewGuid().ToString("N");
-            return finish($"Sepet: {basket}. {shipping} Toplam: {state.QuotedTotal / 100m:0.00} TL. Teslimat adresi: {address}. Siparişi onaylıyor musunuz?", "", null);
+            return finish($"Sepet: {basket}. {shipping} Toplam: {CommerceTools.Tl(state.QuotedTotal)} TL. Teslimat adresi: {address}. Siparişi onaylıyor musunuz?", "", null);
         }
         catch (StoreError error)
         { state.Status = "FAILED"; return finish(error.Message, "", null); }

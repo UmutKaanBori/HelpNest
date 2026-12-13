@@ -2,7 +2,7 @@ const state = {
   user: null,
   token: localStorage.getItem("manav_token") || "",
   products: [],
-  cart: JSON.parse(localStorage.getItem("manav_cart") || "{}"),
+  cart: {},
   qtyDraft: {},
   walletKurus: 0,
   category: "Hepsi",
@@ -77,6 +77,23 @@ function clearSession() {
   $("#auth-screen").classList.remove("hidden");
 }
 
+/** Each customer keeps their own cart on a shared computer. */
+const cartKey = () => `manav_cart_${state.user?.id || 0}`;
+function loadCart() {
+  try { state.cart = JSON.parse(localStorage.getItem(cartKey()) || "{}") || {}; } catch { state.cart = {}; }
+  localStorage.removeItem("manav_cart");
+}
+
+/** Product illustration by model class key; falls back to the emoji if there is no drawing. */
+function productImg(p, cls = "") {
+  const key = p.sinif_anahtari || "";
+  return key
+    ? `<img class="${cls}" src="/static/img/${esc(key)}.svg?v=1" alt="${esc(p.ad || p.urun_ad || "")}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls} img-fallback',textContent:'${esc(p.emoji || "")}'}))" />`
+    : `<span class="${cls} img-fallback">${esc(p.emoji || "")}</span>`;
+}
+const productById = (id) => state.products.find((p) => String(p.id) === String(id));
+const productByName = (name) => state.products.find((p) => p.ad === name);
+
 function updateUserHeader() {
   const u = state.user;
   if (!u) return;
@@ -89,6 +106,7 @@ async function enterApp() {
   $("#app-shell").classList.remove("hidden");
   try { state.user = { ...state.user, ...(await api("/me")) }; } catch { /* header falls back to login payload */ }
   updateUserHeader();
+  loadCart();
   await Promise.all([refreshWallet(), loadProducts(), checkStoreWidgetStatus()]);
   renderCart();
   switchView("store");
@@ -139,31 +157,34 @@ function renderProducts() {
 
   const grid = $("#product-grid");
   if (!list.length) {
-    grid.innerHTML = `<div class="empty" style="padding:20px 16px">Aramanızla eşleşen ürün yok.</div>`;
+    grid.innerHTML = `<div class="empty" style="grid-column:1/-1">Aramanızla eşleşen ürün yok.</div>`;
     return;
   }
   grid.innerHTML = list.map((p) => {
     const qty = state.qtyDraft[p.id] || 1;
     const inCart = state.cart[p.id] || 0;
     return `
-    <div class="product">
-      <div>
+    <article class="product">
+      <div class="product-img">${productImg(p)}${inCart ? `<span class="in-cart">Sepette ${inCart} kg</span>` : ""}</div>
+      <div class="product-body">
         <div class="product-name">${esc(p.ad)}</div>
-        <div class="product-meta">${esc(p.kategori)}${inCart ? ` · <span class="in-cart">sepette ${inCart} kg</span>` : ""}</div>
+        <div class="product-meta">${esc(p.kategori)}</div>
+        <div class="price mt-1">${formatTL(p.fiyat)} <small>/ kg</small></div>
+        <div class="product-actions">
+          <div class="stepper">
+            <button type="button" data-qty-dec="${p.id}" aria-label="Azalt">−</button>
+            <span>${qty} kg</span>
+            <button type="button" data-qty-inc="${p.id}" aria-label="Arttır">+</button>
+          </div>
+          <button class="btn btn-primary btn-sm grow" type="button" data-add-cart="${p.id}" aria-label="${esc(p.ad)} sepete ekle">Ekle</button>
+        </div>
       </div>
-      <span class="price">${formatTL(p.fiyat)} <small>/ kg</small></span>
-      <div class="stepper">
-        <button type="button" data-qty-dec="${p.id}" aria-label="Azalt">−</button>
-        <span>${qty}</span>
-        <button type="button" data-qty-inc="${p.id}" aria-label="Arttır">+</button>
-      </div>
-      <button class="btn btn-sm" type="button" data-add-cart="${p.id}">Sepete ekle</button>
-    </div>`;
+    </article>`;
   }).join("");
 }
 
 function saveCart() {
-  localStorage.setItem("manav_cart", JSON.stringify(state.cart));
+  if (state.user?.id) localStorage.setItem(cartKey(), JSON.stringify(state.cart));
   renderCart();
 }
 
@@ -172,7 +193,7 @@ function renderCart() {
   $("#cart-count").textContent = String(entries.reduce((sum, [, qty]) => sum + qty, 0));
   const container = $("#cart-items");
   if (!entries.length) {
-    container.innerHTML = `<div class="empty">Sepetiniz boş.</div>`;
+    container.innerHTML = `<div class="empty">Sepetiniz boş. Ürün kartlarındaki "Ekle" ile başlayın.</div>`;
     updateCartSummary();
     return;
   }
@@ -182,6 +203,7 @@ function renderCart() {
     if (!p) return "";
     return `
     <div class="cart-line">
+      ${productImg(p, "thumb")}
       <div>
         <div>${esc(p.ad)}</div>
         <div class="row mt-1" style="gap:8px">
@@ -213,6 +235,30 @@ function updateCartSummary() {
   rem.textContent = formatTL(remaining);
   rem.style.color = remaining < 0 ? "var(--danger)" : "";
   $("#checkout-btn").disabled = total <= 0 || remaining < 0;
+  const hint = $("#cart-hint");
+  hint.textContent = remaining < 0 ? `Bakiyeniz yetersiz: ${formatTL(-remaining)} eksik. Sepetten ürün çıkarın.` : "";
+  hint.classList.toggle("hidden", remaining >= 0);
+  refreshShippingInfo(total);
+}
+
+/** Free-shipping progress, from the store's own quote (so the limit always matches the policy). */
+let shippingTimer = 0;
+function refreshShippingInfo(total) {
+  const box = $("#cart-shipping");
+  const items = Object.entries(state.cart).filter(([, q]) => q > 0).map(([uid, adet]) => ({ urun_id: Number(uid), adet: Number(adet) }));
+  clearTimeout(shippingTimer);
+  if (!items.length || !total) { box.classList.add("hidden"); return; }
+  shippingTimer = setTimeout(async () => {
+    try {
+      const q = await api("/magaza/widget/tools/quote_order", { method: "POST", json: { kalemler: items } });
+      const limit = (q.subtotal + q.remaining) / 100;
+      const pctDone = limit > 0 ? Math.min(100, (q.subtotal / 100 / limit) * 100) : 100;
+      box.innerHTML = q.remaining > 0
+        ? `<div class="small">Ücretsiz kargoya <strong>${formatTL(q.remaining / 100)}</strong> kaldı</div><div class="meter mt-1"><span style="width:${pctDone}%"></span></div>`
+        : `<div class="small ok-text">Kargo ücretsiz</div>`;
+      box.classList.remove("hidden");
+    } catch { box.classList.add("hidden"); }
+  }, 250);
 }
 
 // The cart is always visible next to the product list; on small screens "Sepet" scrolls to it.
@@ -239,9 +285,7 @@ async function submitCheckout() {
       : "";
     const savedAddress = (state.user?.adres || "").trim();
     state.addressDraft = savedAddress;
-    const addressHtml = savedAddress
-      ? `<p class="mt-1">Teslimat adresi: ${esc(savedAddress)}</p>`
-      : `<div class="field mt-2"><label for="checkout-address">Teslimat adresi</label><textarea id="checkout-address" rows="2" minlength="10" placeholder="Mahalle, sokak, no, ilçe / il"></textarea><span class="hint">Hesabınıza kaydedilir; sonraki siparişlerde tekrar sorulmaz.</span></div>`;
+    const addressHtml = `<div class="field mt-1"><label for="checkout-address">Teslimat adresi</label><textarea id="checkout-address" rows="2" placeholder="Mahalle, sokak, kapı no, ilçe / il">${esc(savedAddress)}</textarea><span class="hint">${savedAddress ? "Gerekirse bu sipariş için değiştirebilirsiniz." : "Hesabınıza kaydedilir; sonraki siparişlerde hazır gelir."}</span></div>`;
     const ok = await UI.confirm({
       title: "Siparişi onayla",
       bodyHtml: `${addressHtml}
@@ -252,11 +296,18 @@ async function submitCheckout() {
           <dt>Kalan bakiye</dt><dd>${formatTL(state.walletKurus / 100 - quote.total / 100)}</dd>
         </dl>${suggestions}`,
       confirmText: `Onayla ve öde`,
+      validate: (modal) => {
+        const field = modal.querySelector("#checkout-address");
+        const value = field.value.trim();
+        field.setAttribute("aria-invalid", String(value.length < 10));
+        if (!value) return "Siparişin gönderilebilmesi için teslimat adresi gerekli.";
+        if (value.length < 10) return "Adres çok kısa. Mahalle, sokak, kapı no ve ilçe/il bilgisini yazın.";
+        return "";
+      },
     });
     if (!ok) return;
-    if (!savedAddress) {
-      const address = (state.addressDraft || "").trim();
-      if (address.length < 10) throw new Error("Teslimat adresi en az 10 karakter olmalıdır.");
+    const address = (state.addressDraft || "").trim();
+    if (address !== savedAddress) {
       await api("/me/adres", { method: "PUT", json: { address } });
       state.user.adres = address;
     }
@@ -271,7 +322,7 @@ async function submitCheckout() {
     saveCart();
     openCartDrawer(false);
     await refreshWallet();
-    toast(`Sipariş #${res.siparis_id} oluşturuldu.`);
+    toast(`Sipariş #${res.siparis_id} alındı. Siparişlerim sayfasından takip edebilirsiniz.`);
   } catch (err) {
     toast(err.message, true);
   } finally {
@@ -313,12 +364,15 @@ async function loadOrders() {
       <div class="order">
         <div class="order-head">
           <div class="meta"><strong>Sipariş #${s.id}</strong><span class="muted small">${esc(shortDate(s.tarih))}</span>${statusBadge(s.durum)}</div>
-          <strong class="price">${formatTL(s.toplam)}</strong>
+          <div class="row" style="gap:12px">
+            ${s.durum === "HAZIRLANIYOR" ? `<button class="btn btn-ghost btn-xs" type="button" data-cancel-order="${s.id}">Siparişi iptal et</button>` : ""}
+            <strong class="price">${formatTL(s.toplam)}</strong>
+          </div>
         </div>
         <div class="order-lines">
           ${s.kalemler.map((k) => `
             <div class="order-line">
-              <span>${esc(k.urun_ad)} <span class="muted">× ${k.adet} kg</span></span>
+              <span class="row" style="gap:10px">${productImg(productByName(k.urun_ad) || { ad: k.urun_ad, emoji: k.emoji }, "thumb-sm")}<span>${esc(k.urun_ad)} <span class="muted">× ${k.adet} kg</span></span></span>
               <span class="row" style="gap:8px">${k.iade_durumu ? `<span class="tiny muted">İade</span>${statusBadge(k.iade_durumu)}` : `<span class="muted small">${formatTL(k.birim_fiyat * k.adet)}</span>`}</span>
             </div>`).join("")}
         </div>
@@ -577,6 +631,29 @@ function bindEvents() {
   $("#checkout-btn").onclick = submitCheckout;
   document.addEventListener("input", (e) => { if (e.target.id === "checkout-address") state.addressDraft = e.target.value; });
   $("#refresh-orders-btn").onclick = loadOrders;
+  $("#orders-list").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-cancel-order]");
+    if (!btn) return;
+    const id = btn.dataset.cancelOrder;
+    const ok = await UI.confirm({
+      title: `Sipariş #${id} iptal edilsin mi?`,
+      bodyHtml: "Sipariş henüz hazırlanıyor. İptal ederseniz ödediğiniz tutar bakiyenize geri yüklenir.",
+      confirmText: "İptal et",
+      cancelText: "Vazgeç",
+      danger: true,
+    });
+    if (!ok) return;
+    btn.disabled = true;
+    try {
+      const key = crypto.randomUUID ? crypto.randomUUID() : `iptal-${id}-${Date.now()}`;
+      const res = await api("/magaza/widget/tools/cancel_order", { method: "POST", headers: { "Idempotency-Key": key }, json: { orderId: Number(id) } });
+      toast(res.message || "Sipariş iptal edildi.");
+      await Promise.all([refreshWallet(), loadOrders()]);
+    } catch (err) {
+      toast(err.message, true);
+      btn.disabled = false;
+    }
+  });
 
   UI.dropzone($("#return-dropzone"), (file) => {
     $("#return-preview-wrap").classList.add("hidden");
