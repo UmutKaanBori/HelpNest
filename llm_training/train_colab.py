@@ -70,6 +70,10 @@ def main():
 
     if not torch.cuda.is_available():
         raise SystemExit("Colab'da Çalışma zamanı → Çalışma zamanı türünü değiştir → GPU seçin.")
+    # T4 (7.5) BF16 tensörünü kısmen kabul etse de GEMM geri yayılımı için 8.0 gerekir.
+    use_bf16 = torch.cuda.get_device_capability()[0] >= 8 and torch.cuda.is_bf16_supported()
+    compute_dtype = torch.bfloat16 if use_bf16 else torch.float16
+    print(f"GPU: {torch.cuda.get_device_name()}; eğitim hesaplama türü: {compute_dtype}", flush=True)
 
     root = Path(__file__).resolve().parent
     output = Path(args.output)
@@ -100,7 +104,6 @@ def main():
         print(f"Drive kontrol noktasından devam ediliyor: {resume.name}")
 
     tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL)
-    compute_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     model = AutoModelForCausalLM.from_pretrained(
         BASE_MODEL,
         dtype=compute_dtype,
@@ -133,8 +136,8 @@ def main():
         num_train_epochs=args.epochs,
         learning_rate=1e-4,
         warmup_steps=5,
-        fp16=not torch.cuda.is_bf16_supported(),
-        bf16=torch.cuda.is_bf16_supported(),
+        fp16=not use_bf16,
+        bf16=use_bf16,
         gradient_checkpointing=True,
         logging_steps=5,
         save_strategy="steps",

@@ -5,6 +5,7 @@ Temel model [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instru
 ## Colab ve Google Drive
 
 1. [HelpNest_Colab.ipynb](HelpNest_Colab.ipynb) dosyasını Colab'da açıp GPU çalışma zamanı seçin.
+   T4 seçilirse betik FP16, BF16 destekleyen yeni GPU seçilirse BF16 kullanır.
 2. İlk hücre bağımlılıkları kurar ve projeyi getirir. İkinci hücre Google Drive'ı bağlar. Eğitim hücresi Drive bağlantısını doğrulamadan modeli indirmez.
 3. Eğitim sırasında her 10 adımda tam kontrol noktası `MyDrive/HelpNest-model/nestlm-qwen3-4b/checkpoints` klasörüne kopyalanır. Son iki kontrol noktası tutulur. `progress.json` son adımı ve ölçümleri gösterir.
 4. Colab oturumu kesilirse aynı eğitim hücresini yeniden çalıştırın. Betik son tamamlanmış kontrol noktasından sürer. Veri veya eğitim ayarları değişirse yeni bir `--drive-dir` kullanın.
