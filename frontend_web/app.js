@@ -122,6 +122,7 @@ function switchView(viewName) {
   window.scrollTo({ top: 0, behavior: "smooth" });
   if (viewName === "orders") loadOrders();
   if (viewName === "returns") loadReturnsView();
+  if (viewName === "account") api("/me").then((user) => { state.user = { ...state.user, ...user }; $("#account-address").value = user.adres || ""; }).catch((err) => toast(err.message, true));
 }
 
 async function refreshWallet() {
@@ -396,10 +397,12 @@ async function loadReturnsView() {
   const has = eligible.length > 0;
   $("#return-empty-notice").classList.toggle("hidden", has);
   $("#form-return").classList.toggle("hidden", !has);
-  const select = $("#return-item-select");
-  const prev = select.value;
-  select.innerHTML = eligible.map((e) => `<option value="${e.id}">${esc(e.label)}</option>`).join("");
-  if (eligible.some((e) => String(e.id) === prev)) select.value = prev;
+  const selected = new Set($$(".return-item-check:checked").map((el) => el.value));
+  $("#return-items").innerHTML = eligible.map((e) => `<div class="card-sub stack-sm">
+    <label class="check"><input class="return-item-check" type="checkbox" value="${e.id}" ${selected.has(String(e.id)) ? "checked" : ""} /><span>${esc(e.label)}</span></label>
+    <input class="return-item-photo" type="file" accept="image/jpeg,image/png" data-line="${e.id}" aria-label="${esc(e.label)} fotoğrafı" />
+    <div class="return-item-precheck small" data-line="${e.id}"></div>
+  </div>`).join("");
 
   const list = $("#my-returns-list");
   if (!myReturns.length) {
@@ -431,14 +434,14 @@ function describeLabel(label) {
 }
 
 /** Photo pre-check: quality and visible product only (no spoilage score, so the refund rule cannot be gamed). */
-async function precheckReturnPhoto(file) {
-  const box = $("#return-precheck");
+async function precheckReturnPhoto(file, lineId) {
+  const box = $(`.return-item-precheck[data-line="${lineId}"]`);
   box.className = "precheck";
   box.innerHTML = `<div class="note">Fotoğraf kontrol ediliyor…</div>`;
   try {
     const fd = new FormData();
     fd.append("foto", file);
-    fd.append("kalem_id", $("#return-item-select").value);
+    fd.append("kalem_id", lineId);
     const r = await api("/iade/on-analiz", { method: "POST", body: fd });
     const notes = [];
     if (!r.modelOk) notes.push(`<div class="note warn">Görsel modeli şu an kullanılamıyor; talebiniz temsilciye iletilecek.</div>`);
@@ -535,11 +538,17 @@ async function syncHelpNestWidget(extra = {}) {
     && (conversation.status || conversation.Status) === 'DRAFT'
     && (conversation.missing || conversation.Missing) === 'address';
   const step = data.suggestedTool === 'create_return' ? 'create_return'
+    : data.suggestedTool === 'change_address' ? 'change_address'
     : data.suggestedTool === 'order_address' || needsAddress ? 'order_address' : '';
   if (typeof showTool === 'function') {
     if (step) await showTool(step, extra.message || '');
     else if (extra.message) hideTool();
   }
+  // Agent aracı bakiyeyi veritabanında düşürür; vitrindeki cüzdanı işlemden sonra tazele.
+  const intent = conversation.intent || conversation.Intent;
+  const status = conversation.status || conversation.Status;
+  if (extra.message && status === 'COMPLETED' && ['create_order', 'cancel_order'].includes(intent))
+    await Promise.all([refreshWallet(), loadOrders()]);
 
   const msgEl = $("#support-messages");
   const messages = data.messages || [];
@@ -679,40 +688,70 @@ function bindEvents() {
     }
   });
 
-  UI.dropzone($("#return-dropzone"), (file) => {
-    $("#return-preview-wrap").classList.add("hidden");
-    precheckReturnPhoto(file);
-  });
-  $("#return-item-select").onchange = () => { const f = $("#return-photo-input").files?.[0]; if (f) precheckReturnPhoto(f); };
+  $("#return-items").onchange = (e) => {
+    if (!e.target.matches(".return-item-photo")) return;
+    const file = e.target.files?.[0];
+    if (file) {
+      e.target.closest(".card-sub").querySelector(".return-item-check").checked = true;
+      precheckReturnPhoto(file, e.target.dataset.line);
+    }
+  };
 
   $("#form-return").onsubmit = async (e) => {
     e.preventDefault();
-    const file = $("#return-photo-input").files?.[0];
-    if (!file) return toast("Lütfen ürünün fotoğrafını ekleyin.", true);
+    const selected = $$(".return-item-check:checked");
+    if (!selected.length) return toast("En az bir ürün seçin.", true);
+    if (selected.some((el) => !el.closest(".card-sub").querySelector(".return-item-photo").files?.[0]))
+      return toast("Seçtiğiniz her ürün için ayrı fotoğraf yükleyin.", true);
     const btn = $("#return-submit-btn");
     btn.disabled = true;
     btn.textContent = "Görüntü modeli inceliyor…";
     try {
-      const fd = new FormData();
-      fd.append("kalem_id", $("#return-item-select").value);
-      fd.append("kullanici_id", String(state.user.id));
-      fd.append("foto", file);
-      fd.append("aciklama", $("#return-description").value);
-      const res = await api("/iade", { method: "POST", body: fd });
-      if (res.ticketId) { state.supportTicket = res.ticketId; sessionStorage.setItem("helpnestStoreTicket", res.ticketId); }
-      renderReturnResult(res);
+      const outcomes = [];
+      for (const item of selected) {
+        const fd = new FormData();
+        fd.append("kalem_id", item.value);
+        fd.append("kullanici_id", String(state.user.id));
+        fd.append("foto", item.closest(".card-sub").querySelector(".return-item-photo").files[0]);
+        fd.append("aciklama", $("#return-description").value);
+        try {
+          const res = await api("/iade", { method: "POST", body: fd });
+          outcomes.push(`${item.closest(".card-sub").querySelector("span").textContent}: ${res.aciklama}`);
+          if (res.ticketId) { state.supportTicket = res.ticketId; sessionStorage.setItem("helpnestStoreTicket", res.ticketId); }
+        } catch (err) { outcomes.push(`${item.closest(".card-sub").querySelector("span").textContent}: ${err.message}`); }
+      }
+      $("#return-result-card").classList.remove("hidden");
+      $("#return-result-card").innerHTML = outcomes.map((entry) => `<p>${esc(entry)}</p>`).join("");
       $("#form-return").reset();
-      $("#return-preview-img").classList.add("hidden");
-      $("#return-preview-wrap").classList.remove("hidden");
-      $("#return-precheck").classList.add("hidden");
       await Promise.all([refreshWallet(), loadReturnsView()]);
-      toast(res.karar === "ONAYLANDI" ? "İade onaylandı, tutar cüzdanınızda." : "Talebiniz temsilciye iletildi.");
+      toast("İade talepleri işlendi.");
     } catch (err) {
       toast(err.message, true);
     } finally {
       btn.disabled = false;
       btn.textContent = "İade talebini gönder";
     }
+  };
+
+  $("#form-account-address").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const result = await api("/me/adres", { method: "PUT", json: { address: $("#account-address").value.trim() } });
+      state.user.adres = $("#account-address").value.trim();
+      toast(result.message || "Teslimat adresi kaydedildi.");
+    } catch (err) { toast(err.message, true); }
+  };
+  $("#form-account-delete").onsubmit = async (e) => {
+    e.preventDefault();
+    const ok = await UI.confirm({ title: "Hesap silinsin mi?", bodyHtml: "Sipariş, iade ve görüşme kayıtlarınız kalıcı olarak silinecek.", confirmText: "Hesabı sil", danger: true });
+    if (!ok) return;
+    try {
+      await api("/me", { method: "DELETE", json: { password: $("#account-delete-password").value } });
+      localStorage.removeItem(cartKey());
+      state.cart = {};
+      clearSession();
+      toast("Hesabınız silindi.");
+    } catch (err) { toast(err.message, true); }
   };
 
   $("#support-fab").onclick = async () => {
@@ -753,7 +792,7 @@ function bindEvents() {
     if (!val) return;
     $("#support-input").value = "";
     const log = $("#support-messages");
-    log.insertAdjacentHTML("beforeend", `<div class="msg user">${esc(val)}</div><div class="msg bot typing"><span class="who">NestAI</span>yazıyor…</div>`);
+    log.insertAdjacentHTML("beforeend", `<div class="msg user">${esc(val)}</div><div class="msg bot typing"><span class="who">NestAI</span>Düşünüyor...</div>`);
     log.scrollTop = log.scrollHeight;
     try { await syncHelpNestWidget({ message: val }); }
     catch (err) { toast(err.message, true); log.querySelector(".typing")?.remove(); }

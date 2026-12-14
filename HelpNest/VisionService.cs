@@ -115,6 +115,11 @@ public sealed class VisionService(string root) : IDisposable, IProductAnalyzer
         byte[] bytes;
         try { bytes=Convert.FromBase64String(data.Contains(',')?data[(data.IndexOf(',')+1)..]:data); } catch { throw new StoreError(400,"Geçersiz yüz karesi."); }
         using var image=Decode(bytes);
+        if (Math.Min(image.Width,image.Height)<240)
+            throw new StoreError(400,"Yüz karesi çok küçük. Kameraya yaklaşın ve yeniden deneyin.");
+        var quality=Quality(image);
+        if (quality.Brightness<45||quality.Brightness>230)
+            throw new StoreError(400,"Yüz karesi çok karanlık veya aşırı parlak. Daha dengeli ışıkta yeniden deneyin.");
         const int size=640;
         using var resized=image.Clone(c=>c.Resize(size,size));
         var tensor=new DenseTensor<float>(new[]{1,3,size,size});

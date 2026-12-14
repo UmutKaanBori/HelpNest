@@ -62,11 +62,11 @@ async function enter() {
   await load();
 }
 async function load() {
-  const [dashboard, orders, returns, connection, widget] = await Promise.all([
+  const [dashboard, orders, returns, widgetConnection] = await Promise.all([
     api("/api/dashboard"), api("/api/merchant/orders"), api("/api/commerce/returns"),
-    api("/api/store/connection"), api("/magaza/widget-durum")
+    api("/api/merchant/widget-connection")
   ]);
-  state.data = { dashboard, orders, returns, connection, widget };
+  state.data = { dashboard, orders, returns, widgetConnection };
   $("#queue-count").textContent = dashboard.stats.activeQueue || "";
   render();
 }
@@ -80,7 +80,7 @@ function select(tab) {
 }
 function render() {
   if (!state.data.dashboard) return;
-  const { dashboard, orders, returns, connection, widget } = state.data;
+  const { dashboard, orders, returns, widgetConnection } = state.data;
   if (state.tab === "overview") {
     $("#overview").innerHTML = `<div class="stats">
       <div class="card stat">Temsilci kuyruğu<strong>${dashboard.stats.activeQueue}</strong></div>
@@ -99,6 +99,7 @@ function render() {
       ${o.hazir_tarihi ? `<div class="small muted">Hazırlandı: ${orderWhen(o.hazir_tarihi)}</div>` : ""}
       ${o.teslim_tarihi ? `<div class="small muted">Teslim edildi: ${orderWhen(o.teslim_tarihi)}</div>` : ""}
       <div class="row"><span>Ödeme kaydı: ${tl(-Number(o.odeme_kurus) / 100)} · Kargo: ${tl(Number(o.kargo_kurus) / 100)}${Number(o.iade_kurus) > 0 ? ` · İade edilen: ${tl(Number(o.iade_kurus) / 100)}` : ""}</span><strong>Toplam: ${tl(o.toplam)}</strong></div>
+      ${o.durum === "HAZIRLANIYOR" ? `<div class="actions"><button data-address="${o.id}" type="button">Adresi düzelt</button><button class="danger" data-cancel-order="${o.id}" type="button">Siparişi iptal et</button></div>` : ""}
       ${o.durum === "HAZIR" || refundable(o) > 0 ? `<div class="actions">${o.durum === "HAZIR" ? `<button class="primary" data-deliver="${o.id}" type="button">Teslimatı onayla</button>` : ""}${refundable(o) > 0 && String(state.refundOpen) !== String(o.id) ? `<button data-refund="${o.id}" type="button">Para iadesi yap</button>` : ""}</div>` : ""}
       ${String(state.refundOpen) === String(o.id) && refundable(o) > 0 ? refundForm(o) : ""}
     </article>`).join("") : `<div class="card section">Henüz sipariş yok.</div>`;
@@ -106,21 +107,16 @@ function render() {
   }
   if (state.tab === "returns") renderReturns();
   if (state.tab === "integration") {
-    const active = widget.connected && Number(widget.config?.storeId) === Number(dashboard.store.id);
-    $("#integration").innerHTML = `<div class="card section stack"><h2>Yerel mağaza bağlantısı</h2>
-      <p>Bu mağazanın vitrini HelpNest widget'ını bu bağlantı üzerinden kullanır.</p>
-      <div>Durum: <span class="pill ${active ? "" : "pending"}">${active ? "Bağlı" : "Bağlı değil"}</span></div>
-      <label>Widget anahtarı<div class="code">${esc(dashboard.store.widgetKey)}</div></label>
-      <form id="connection-form" class="stack">
-        <label>Mağaza platformu<select id="connector-type"><option value="manav_local" ${connection.connectorType === "manav_local" ? "selected" : ""}>Yerel Manavınız</option><option value="woocommerce" ${connection.connectorType === "woocommerce" ? "selected" : ""}>WooCommerce</option></select></label>
-        <label>WooCommerce site adresi<input id="connector-url" type="url" value="${esc(connection.apiBaseUrl || "")}" placeholder="https://magazam.example" /></label>
-        <label>REST anahtarı ortam değişkeni adı<input id="connector-credential" value="${esc(connection.credentialRef || "")}" placeholder="HELPNEST_WOO_CREDENTIALS" /></label>
-        <p class="small muted">WooCommerce bağlantısı şu anda yalnızca ürün arama, fiyat ve stok okur. REST anahtarının kendisini bu forma yazmayın.</p>
+    $("#integration").innerHTML = `<div class="card section stack"><h2>HelpNest bağlantısı</h2>
+      <p>HelpNest hesabınızdaki mağaza widget anahtarını girin. Bu bağlantı mağaza vitrininin sohbetini açar.</p>
+      <form id="widget-connection-form" class="stack">
+        <label>HelpNest adresi<input id="helpnest-base-url" type="url" value="${esc(widgetConnection.baseUrl || "")}" placeholder="http://127.0.0.1:5090" /></label>
+        <label>Widget anahtarı<input id="helpnest-widget-key" type="text" value="${esc(widgetConnection.widgetKey || "")}" autocomplete="off" placeholder="HN-XXXX-XXXX-XXXX" /></label>
+        <label class="check"><input id="helpnest-widget-enabled" type="checkbox" ${widgetConnection.enabled ? "checked" : ""} /> Destek widget'ını mağazada göster</label>
         <div class="actions"><button class="primary" type="submit">Bağlantıyı kaydet</button></div>
       </form>
-      <div>Bağlantı durumu: <strong>${esc(connection.status)}</strong>${connection.lastError ? ` · ${esc(connection.lastError)}` : ""}</div>
-      <div class="actions"><button id="bind-local" class="primary">Yerel vitrini bağla</button><button id="test-connection">Bağlantıyı test et</button></div>
-      <p class="small muted">WooCommerce eklentisi ayrı olarak korunur. Sunucu API kimlik bilgilerini widget anahtarına yazmayın.</p>
+      <div>Durum: <span class="pill ${widgetConnection.connected ? "" : "pending"}">${widgetConnection.connected ? "Bağlantı doğrulandı" : "Bağlı değil"}</span></div>
+      <p class="small muted">Anahtarı HelpNest yönetimindeki Mağaza ayarları bölümünden alın. Sipariş ve ödeme işlemleri mağaza müşterisinin oturumu ve ayrı sunucu yetkileriyle yürütülür.</p>
     </div>`;
   }
 }
@@ -184,6 +180,26 @@ $("#panel").addEventListener("click", async (event) => {
     validateRefund(); return;
   }
   const delivery = target.closest("[data-deliver]");
+  const addressButton = target.closest("[data-address]");
+  if (addressButton) {
+    const id = addressButton.dataset.address;
+    const order = state.data.orders.find((o) => String(o.id) === id);
+    const address = prompt(`#${id} için yeni teslimat adresi:`, order?.adres || "")?.trim();
+    if (address == null) return;
+    if (address.length < 10 || address.length > 1000) { note("Adres 10–1000 karakter olmalıdır.", true); return; }
+    try { await api(`/api/merchant/orders/${encodeURIComponent(id)}/address`, { method: "POST", json: { address } }); await load(); note(`Sipariş #${id} adresi güncellendi.`); }
+    catch (error) { note(error.message, true); }
+    return;
+  }
+  const cancelButton = target.closest("[data-cancel-order]");
+  if (cancelButton) {
+    const id = cancelButton.dataset.cancelOrder;
+    if (!confirm(`#${id} numaralı sipariş iptal edilip kalan ödeme müşteri bakiyesine aktarılsın mı?`)) return;
+    cancelButton.disabled = true;
+    try { await api(`/api/merchant/orders/${encodeURIComponent(id)}/cancel`, { method: "POST" }); await load(); note(`Sipariş #${id} iptal edildi ve bakiye iade edildi.`); }
+    catch (error) { cancelButton.disabled = false; note(error.message, true); }
+    return;
+  }
   if (delivery) {
     const id = delivery.dataset.deliver;
     if (!confirm(`Sipariş #${id} müşteriye teslim edildi olarak işaretlensin mi?`)) return;
@@ -200,12 +216,6 @@ $("#panel").addEventListener("click", async (event) => {
     review.disabled = true;
     try { await api(`/api/commerce/returns/${item.id}/review`, { method: "POST", json: { decision: review.dataset.decision } }); await load(); note(approve ? "İade onaylandı ve bakiye güncellendi." : "İade reddedildi."); }
     catch (error) { review.disabled = false; note(error.message, true); }
-  }
-  if (target.id === "bind-local") {
-    try { await api("/api/store/bind-commerce", { method: "POST" }); await load(); note("Yerel vitrin bağlandı."); } catch (error) { note(error.message, true); }
-  }
-  if (target.id === "test-connection") {
-    try { const result = await api("/api/store/connection/test", { method: "POST" }); await load(); note(result.detail || "Bağlantı testi tamamlandı."); } catch (error) { note(error.message, true); }
   }
 });
 $("#panel").addEventListener("input", (event) => {
@@ -229,15 +239,15 @@ $("#panel").addEventListener("submit", async (event) => {
     } catch (error) { $("#refund-error").textContent = error.message; button.disabled = false; button.textContent = "İadeyi onayla"; }
     return;
   }
-  if (event.target.id === "connection-form") {
+  if (event.target.id === "widget-connection-form") {
     event.preventDefault();
     try {
-      await api("/api/store/connection", { method: "POST", json: {
-        connectorType: $("#connector-type").value,
-        apiBaseUrl: $("#connector-url").value,
-        credentialRef: $("#connector-credential").value
+      await api("/api/merchant/widget-connection", { method: "POST", json: {
+        baseUrl: $("#helpnest-base-url").value.trim(),
+        widgetKey: $("#helpnest-widget-key").value.trim(),
+        enabled: $("#helpnest-widget-enabled").checked
       } });
-      await load(); note("Mağaza bağlantısı kaydedildi.");
+      await load(); note("Widget bağlantısı kaydedildi.");
     } catch (error) { note(error.message, true); }
     return;
   }

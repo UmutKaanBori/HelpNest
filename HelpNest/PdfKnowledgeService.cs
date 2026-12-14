@@ -979,29 +979,37 @@ public static class PdfKnowledgeService
             y -= gap;
         }
 
-        WriteLine($"{storeName} - Resmi Mağaza Politikaları ve İşleyiş Kuralları", 15, 28);
+        WriteLine($"{storeName.ToUpperInvariant()} - MÜŞTERİ HİZMETLERİ VE SATIŞ POLİTİKASI", 14, 26);
+        WriteLine("Yürürlük: 14.12.2026 | Sürüm: 1.0 | Kapsam: yaş sebze ve meyve satışları", 10, 27);
 
-        WriteLine("1. İade Politikası:", 13, 20);
-        WriteLine("Teslimat tarihinden itibaren 14 gün içinde fatura ibrazı gerekmeden iade talebi oluşturulabilir.");
-        WriteLine("Çürük, ezik veya hasarlı ürünlerin fotoğrafını yüklediğinizde %80 ve üzeri güven eşiğinde");
-        WriteLine("tutar kesintisiz olarak anında mağaza cüzdan bakiyenize iade edilir.", 11, 24);
+        WriteLine("1. Ürün kalitesi ve iade bildirimi", 12, 19);
+        WriteLine("Teslimden itibaren 48 saat (2 gün) içinde fotoğraflı kalite iade talebi oluşturulabilir.");
+        WriteLine("Çürük, ezik, hasarlı veya yanlış teslim edilen her ürün türü ayrı seçilir ve");
+        WriteLine("her tür için o ürünü gösteren ayrı, net bir görsel ve açıklama eklenir.");
+        WriteLine("Farklı ürünün fotoğrafı ilgili kalemin iadesi için kabul edilmez.");
+        WriteLine("Belirsiz görseller ve uyuşmazlıklar müşteri temsilcisi tarafından incelenir.", 11, 24);
 
-        WriteLine("2. Kargo ve Ücretsiz Kargo Limiti:", 13, 20);
-        WriteLine("Standart teslimat ve kargo ücreti 49,90 TL'dir.");
-        WriteLine("500 TL ve üzeri tüm siparişlerde ücretsiz kargo uygulanır; teslimat bedeli alınmaz.", 11, 24);
+        WriteLine("2. Değerlendirme ve geri ödeme", 12, 19);
+        WriteLine("Sipariş sahipliği, ödeme kaydı, başvuru süresi ve ürün-görsel eşleşmesi doğrulanır.");
+        WriteLine("Koşulları sağlayan açık hasar talepleri otomatik onaylanabilir; diğerleri incelenir.");
+        WriteLine("Demo mağazada ödeme müşteri bakiyesinden yapıldığından onaylı tutar aynı");
+        WriteLine("bakiyeye aktarılır. Aynı kalem için mükerrer iade yapılmaz.", 11, 24);
 
-        WriteLine("3. Sipariş İptal Kuralları:", 13, 20);
-        WriteLine("Siparişiniz hazırlanıyor aşamasındayken ve kargoya teslim edilmeden önce ücretsiz iptal edilebilir.");
-        WriteLine("İptal edilen sipariş tutarı (varsa önceki kısmi iadeler düşülerek) anında bakiyenize aktarılır.");
-        WriteLine("Kargoya çıkmış siparişlerde sistem üzerinden iptal yapılamaz.", 11, 24);
+        WriteLine("3. Kargo ve ücretsiz teslimat", 12, 19);
+        WriteLine("Standart kargo ücreti 49,90 TL'dir.");
+        WriteLine("250 TL ve üzeri siparişlerde kargo ücretsizdir; bu tutarın altında");
+        WriteLine("standart kargo bedeli sipariş toplamına eklenir.", 11, 24);
 
-        WriteLine("4. Teslimat Adresi Değişikliği:", 13, 20);
-        WriteLine("Siparişiniz kargoya verilmeden önce teslimat adresinizi ücretsiz olarak güncelleyebilirsiniz.");
-        WriteLine("Teslimat adresinin en az 10 karakter açık adres bilgisi içermesi zorunludur.", 11, 24);
+        WriteLine("4. İptal ve adres değişikliği", 12, 19);
+        WriteLine("Hazırlık aşamasındaki sipariş müşteri onayıyla iptal edilebilir; kalan ödeme");
+        WriteLine("bakiyeye aktarılır. Teslim edilmiş sipariş otomatik iptal edilemez.");
+        WriteLine("Teslimat adresi yalnızca hazırlık aşamasındaki sipariş için güncellenebilir.", 11, 24);
 
-        WriteLine("5. Genel İşleyiş ve Ödeme Kuralları:", 13, 20);
-        WriteLine("Siparişler her gün 09:00 - 21:00 saatleri arasında taze olarak hazırlanıp aynı gün sevk edilir.");
-        WriteLine("Tüm sipariş ödemeleri ve onaylanan iadeler hesap cüzdan bakiyesi üzerinden gerçekleştirilir.");
+        WriteLine("5. Yasal haklar ve destek", 12, 19);
+        WriteLine("Bu 48 saatlik hızlı kalite bildirim süresi, ayıplı mala ilişkin kanuni");
+        WriteLine("başvuru ve seçimlik hakları sınırlandırmaz. Çabuk bozulan mallarda");
+        WriteLine("mesafeli satış cayma hakkı istisnaları ayrıca değerlendirilir.");
+        WriteLine("Çözülemeyen taleplerde müşteri onayıyla temsilciye aktarım yapılır.");
 
         return builder.Build();
     }

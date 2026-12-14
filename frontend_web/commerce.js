@@ -18,7 +18,7 @@ function hideTool() {
 function toolResult(message) { $('#tool-result').textContent = message; }
 
 async function showTool(action, message = '') {
-  if (!['create_return', 'order_address'].includes(action)) { hideTool(); return; }
+  if (!['create_return', 'order_address', 'change_address'].includes(action)) { hideTool(); return; }
   if (toolState.action === action && !document.querySelector('.widget-tools').classList.contains('hidden')) return;
   clearToolPhotoPreview();
   toolState.action = action;
@@ -31,8 +31,8 @@ async function showTool(action, message = '') {
   const submit = $('#tool-submit');
   submit.disabled = false;
 
-  if (action === 'order_address') {
-    $('#tool-title').textContent = 'Teslimat adresi';
+  if (action === 'order_address' || action === 'change_address') {
+    $('#tool-title').textContent = action === 'change_address' ? 'Adres değişikliği' : 'Teslimat adresi';
     $('#tool-fields').innerHTML = '<label>Adresinizi yazın<textarea id="tool-address" minlength="10" maxlength="1000" placeholder="Mahalle, sokak, kapı no, ilçe / il" required></textarea></label>';
     submit.textContent = 'Adresi sohbete gönder';
     return;
@@ -49,32 +49,19 @@ async function showTool(action, message = '') {
     submit.disabled = true;
     return;
   }
-  $('#tool-fields').innerHTML = `<p class="tool-step-intro">Ürünü seçin, sorunu anlatın ve fotoğrafını yükleyin.</p>
-    <label>1. İade edilecek ürün<select id="tool-line" required>${lines.map((line) => `<option value="${line.id}">#${line.sid} · ${esc(line.urun_ad)} × ${line.adet}</option>`).join('')}</select></label>
-    <label>2. Ne oldu?<textarea id="tool-description" minlength="5" maxlength="2000" placeholder="Örn: Elmalar çürük geldi." required></textarea></label>
-    <label>3. Ürün fotoğrafı (zorunlu)<input id="tool-photo" type="file" accept="image/jpeg,image/png" aria-describedby="tool-photo-hint" required></label>
-    <span id="tool-photo-hint" class="small muted">JPEG veya PNG, en fazla 8 MB.</span>
-    <div id="tool-photo-preview" class="tool-photo-preview hidden"><img id="tool-photo-image" alt="İade fotoğrafının önizlemesi"><span id="tool-photo-name"></span></div>`;
+  $('#tool-fields').innerHTML = `<p class="tool-step-intro">İade edilecek ürünleri seçin. Her ürün türü için ayrı fotoğraf yükleyin.</p>
+    ${lines.map((line) => `<label><input class="tool-return-check" type="checkbox" value="${line.id}"> #${line.sid} · ${esc(line.urun_ad)} × ${line.adet}
+      <input class="tool-return-photo" type="file" accept="image/jpeg,image/png" aria-label="${esc(line.urun_ad)} fotoğrafı"></label>`).join('')}
+    <label>Ne oldu?<textarea id="tool-description" minlength="5" maxlength="2000" placeholder="Örn: Elmalar çürük geldi." required></textarea></label>
+    <span class="small muted">JPEG veya PNG, her fotoğraf en fazla 8 MB.</span>`;
   if (/(çürük|bozuk|hasarlı|yanlış|eksik|kırık|ezik)/i.test(message))
     $('#tool-description').value = message.slice(0, 2000);
   const wanted = message.toLocaleLowerCase('tr-TR');
   const match = lines.find((line) => wanted.includes(line.urun_ad.toLocaleLowerCase('tr-TR')));
-  if (match) $('#tool-line').value = String(match.id);
-  $('#tool-photo').onchange = () => {
-    clearToolPhotoPreview();
-    const file = $('#tool-photo').files?.[0];
-    $('#tool-photo-preview').classList.add('hidden');
-    if (!file) return;
-    if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 8 * 1024 * 1024) {
-      $('#tool-photo').value = '';
-      toolResult('JPEG veya PNG biçiminde, en fazla 8 MB bir fotoğraf seçin.');
-      return;
-    }
-    toolResult('');
-    toolState.photoUrl = URL.createObjectURL(file);
-    $('#tool-photo-image').src = toolState.photoUrl;
-    $('#tool-photo-name').textContent = file.name;
-    $('#tool-photo-preview').classList.remove('hidden');
+  if (match) $('#tool-fields').querySelector(`.tool-return-check[value="${match.id}"]`).checked = true;
+  $('#tool-fields').onchange = (event) => {
+    if (event.target.matches('.tool-return-photo') && event.target.files?.[0])
+      event.target.closest('label').querySelector('.tool-return-check').checked = true;
   };
 };
 
@@ -83,29 +70,39 @@ async function runWidgetTool(event) {
   const submit = $('#tool-submit');
   submit.disabled = true;
   try {
-    if (toolState.action === 'order_address') {
+    if (toolState.action === 'order_address' || toolState.action === 'change_address') {
       const address = $('#tool-address').value.trim();
       if (address.length < 10) throw new Error('Teslimat adresi en az 10 karakter olmalı.');
       await syncHelpNestWidget({ message: address });
       hideTool();
     } else if (toolState.action === 'create_return') {
-      const file = $('#tool-photo').files?.[0];
-      if (!file || !['image/jpeg', 'image/png'].includes(file.type) || file.size > 8 * 1024 * 1024)
-        throw new Error('JPEG veya PNG biçiminde, en fazla 8 MB bir ürün fotoğrafı yükleyin.');
+      const selected = [...document.querySelectorAll('.tool-return-check:checked')];
+      if (!selected.length) throw new Error('İade edilecek ürünü seçin.');
+      if (selected.some((item) => !item.closest('label').querySelector('.tool-return-photo').files?.[0]))
+        throw new Error('Her ürün için ayrı fotoğraf yükleyin.');
       await ensureWidgetTicket();
-      const form = new FormData();
-      form.append('kalem_id', $('#tool-line').value);
-      form.append('aciklama', $('#tool-description').value);
-      form.append('foto', file);
-      form.append('ticketId', state.supportTicket);
-      const result = await api('/iade', { method: 'POST', body: form });
-      if (result.ticketId) {
-        state.supportTicket = result.ticketId;
-        sessionStorage.setItem('helpnestStoreTicket', result.ticketId);
+      const outcomes = [];
+      for (const item of selected) {
+        const file = item.closest('label').querySelector('.tool-return-photo').files[0];
+        if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 8 * 1024 * 1024) {
+          outcomes.push(`${item.closest('label').textContent.trim()}: JPEG/PNG, en fazla 8 MB gerekli.`);
+          continue;
+        }
+        const form = new FormData();
+        form.append('kalem_id', item.value);
+        form.append('aciklama', $('#tool-description').value);
+        form.append('foto', file);
+        form.append('ticketId', state.supportTicket);
+        try {
+          const result = await api('/iade', { method: 'POST', body: form });
+          outcomes.push(result.aciklama);
+          if (result.ticketId) { state.supportTicket = result.ticketId; sessionStorage.setItem('helpnestStoreTicket', result.ticketId); }
+        } catch (error) { outcomes.push(error.message); }
       }
       hideTool();
       await refreshWallet();
       await syncHelpNestWidget();
+      toast(outcomes.join(' '));
     }
   } catch (error) {
     toolResult(error.message);

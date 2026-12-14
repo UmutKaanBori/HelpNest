@@ -17,6 +17,9 @@ public sealed class ConversationState
     public string ApprovalKey { get; set; } = "";
     public string LastToolResult { get; set; } = "";
     public string Summary { get; set; } = "";
+    public string PendingHandoffReason { get; set; } = "";
+    public string PausedIntent { get; set; } = "";
+    public string PausedStatus { get; set; } = "";
 }
 
 public sealed record AgentTurn(bool Handled, string Answer = "", string SuggestedTool = "", string? EscalationReason = null);
@@ -83,6 +86,19 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
     private static string Fold(string text) => PolicyMlEngine.FoldTurkishAscii(PolicyMlEngine.NormalizeTurkish(text));
     private static bool Has(string text, params string[] words) => words.Any(text.Contains);
     private static bool Yes(string text) => text is "evet" or "onayliyorum" or "onayla" or "tamam" or "olur" or "siparisi onayliyorum";
+    private static bool No(string text) => text is "hayir" or "istemiyorum" or "vazgectim" or "gerek yok";
+
+    public void QueueHandoff(StoreDb db, string ticket, long uid, long store, string reason)
+    {
+        var state = Load(db, ticket, uid, store);
+        state.PausedIntent = state.Intent;
+        state.PausedStatus = state.Status;
+        state.PendingHandoffReason = reason;
+        state.Status = "AWAITING_CONFIRMATION";
+        state.Intent = "handoff";
+        state.ApprovalKey = "";
+        Save(db, ticket, uid, store, state);
+    }
     private static readonly Dictionary<string, long> SpokenNumbers = new()
     {
         ["bir"] = 1, ["iki"] = 2, ["uc"] = 3, ["dort"] = 4, ["bes"] = 5,
@@ -165,6 +181,29 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
     {
         var state = Load(db, ticket, uid, store);
         string folded = Fold(message);
+        if (state.Intent == "handoff" && state.Status == "AWAITING_CONFIRMATION")
+        {
+            if (Yes(folded))
+            {
+                string reason = state.PendingHandoffReason;
+                state.PendingHandoffReason = "";
+                state.Status = "COMPLETED";
+                Save(db, ticket, uid, store, state);
+                return new(true, "Onayınızla görüşmenizi müşteri temsilcisine aktarıyorum.", EscalationReason: reason);
+            }
+            if (No(folded))
+            {
+                state.PendingHandoffReason = "";
+                state.Intent = state.PausedIntent;
+                state.Status = state.PausedStatus == "AWAITING_CONFIRMATION" ? "DRAFT" : state.PausedStatus;
+                state.ApprovalKey = "";
+                state.PausedIntent = "";
+                state.PausedStatus = "";
+                Save(db, ticket, uid, store, state);
+                return new(true, "Aktarımı iptal ettim. Buradan yardımcı olmaya devam edebilirim.");
+            }
+            return new(true, "Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.");
+        }
         // "İptal edersem ne olur?", "Adresimi değiştirebilir miyim?" ask about a rule, not for an action:
         // leave them to the policy answerer instead of opening a money/address operation.
         bool idle = state.Status != "AWAITING_CONFIRMATION" && (state.Status != "DRAFT" || string.IsNullOrEmpty(state.Intent));
@@ -191,7 +230,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             Has(folded, "temsilci", "canli destek", "insanla gorus", "hesabimi sil", "hesabimi kapat",
                 "siparisimi iptal", "siparisi iptal", "iademden vazgec", "iade talebimi iptal",
                 "curuk geldi", "bozuk geldi", "iade etmek", "iade istiyorum", "iade yapmak", "iade edecegim",
-                "kargo ucretsiz olsun", "ucretsiz kargo olsun", "adresimi degistir", "adresimi guncelle",
+                "kargo ucretsiz olsun", "ucretsiz kargo olsun", "adresimi degistir", "adresimi guncelle", "adres degistir", "adres degisikligi",
                 "siparis vermek", "siparis olusturmak", "urun almak")
             || state.Status == "AWAITING_CONFIRMATION" && Yes(folded)
             || state.Status is "DRAFT" or "AWAITING_CONFIRMATION" && Has(folded, "vazgectim", "istemiyorum") && !Has(folded, "iade", "siparis")
@@ -248,11 +287,25 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             return Finish("Hangi ürünü kastettiniz: " + string.Join(" veya ", ambiguousProducts) + "?");
         }
 
+        // Koşullu sorular işlem onayı değildir; modelin iptal niyeti tahmini taslağı değiştiremez.
+        if (message.Contains('?') && Has(folded, "iptal") && Has(folded, "edersem", "olursa", "ne olur"))
+            return Finish("Hazırlık aşamasındaki siparişi iptal ederseniz ödediğiniz tutar bakiyenize geri aktarılır. İptal işlemi için ayrıca açık onayınız gerekir.");
+
         if (action == "human" || Has(folded, "temsilci", "canli destek", "insanla gorus"))
-            return Finish("Talebinizi konuşma ve işlem bağlamınızla temsilcimize aktarıyorum.", escalation: "Müşteri insan desteği istedi");
+        {
+            state.PausedIntent = state.Intent; state.PausedStatus = state.Status;
+            state.PendingHandoffReason = "Müşteri insan desteği istedi";
+            state.Intent = "handoff"; state.Status = "AWAITING_CONFIRMATION";
+            return Finish("Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.");
+        }
 
         if (action == "account_delete" || Has(folded, "hesabimi sil", "hesabimi kapat"))
-            return Finish("Hesap silme işlemi için doğrulama gerekir. Talebinizi temsilcimize aktarıyorum.", escalation: "Hesap silme API sözleşmesi henüz mevcut değil");
+        {
+            state.PausedIntent = state.Intent; state.PausedStatus = state.Status;
+            state.PendingHandoffReason = "Hesap silme API sözleşmesi henüz mevcut değil";
+            state.Intent = "handoff"; state.Status = "AWAITING_CONFIRMATION";
+            return Finish("Hesap silme işlemi için doğrulama gerekiyor. Müşteri temsilcisine aktarılmak ister misiniz?");
+        }
 
         if (state.Status == "AWAITING_CONFIRMATION" && Yes(folded) && action is not ("cart_change" or "order" or "cancel_draft"))
         {
@@ -363,12 +416,12 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             return Finish("Bu teslimat adresini hesabınıza kaydetmemi onaylıyor musunuz? Ardından sipariş toplamını yeniden göstereceğim.");
         }
 
-        if (action == "address" || Has(folded, "adresimi degistir", "adresimi guncelle") || (state.Intent == "change_address" && state.Status == "DRAFT"))
+        if (action == "address" || Has(folded, "adresimi degistir", "adresimi guncelle", "adres degistir", "adres degisikligi") || (state.Intent == "change_address" && state.Status == "DRAFT"))
         {
             string address = modelAddress.Length >= 10 ? modelAddress : message;
             state.Intent = "change_address"; state.Status = "DRAFT";
-            if (address.Length < 10 || Has(folded, "adresimi degistir", "adresimi guncelle") && modelAddress.Length < 10)
-            { state.Missing = "address"; return Finish("Yeni teslimat adresinizi yazın. Belirli bir sipariş içinse sipariş numarasını da belirtin."); }
+            if (address.Length < 10 || Has(folded, "adresimi degistir", "adresimi guncelle", "adres degistir", "adres degisikligi") && modelAddress.Length < 10)
+            { state.Missing = "address"; return Finish("Yeni teslimat adresinizi yazın. Belirli bir sipariş içinse sipariş numarasını da belirtin.", "change_address"); }
             state.PendingAddress = address.Trim();
             state.OrderId = modelOrderId;
             state.Status = "AWAITING_CONFIRMATION"; state.ApprovalKey = Guid.NewGuid().ToString("N");

@@ -12,20 +12,6 @@ async function fetchOverview() {
 /* ================= Overview page ================= */
 async function loadOverview() {
   const o = await fetchOverview();
-  const s = hnState.dashboard?.stats || {};
-  const total = s.totalTickets || 0;
-  const ai = s.aiResolved || 0;
-  const esc_ = s.escalated || 0;
-  $("#ov-funnel").innerHTML = `
-    <div class="card-head"><div><h3>Destek hunisi</h3><p>Müşteri konuşmaları nereye gidiyor?</p></div>${UI.ring(total ? ai / total : 0, total ? UI.pct(ai / total) : "–")}</div>
-    <div class="funnel">
-      <div class="funnel-row"><span>Tüm görüşmeler</span><div class="meter info"><span style="width:${total ? 100 : 0}%"></span></div><strong>${total}</strong></div>
-      <div class="funnel-row"><span>Asistan çözdü</span><div class="meter"><span style="width:${total ? (ai / total) * 100 : 0}%"></span></div><strong>${ai}</strong></div>
-      <div class="funnel-row"><span>Temsilciye gitti</span><div class="meter warn"><span style="width:${total ? (esc_ / total) * 100 : 0}%"></span></div><strong>${esc_}</strong></div>
-    </div>
-    <p class="tiny muted mt-2">Temsilciye giden her konuşma, asistanın öğrenmesi gereken bir boşluğa işaret eder. Sık gelen soruları SSS'ye ekleyin.</p>
-    ${s.activeQueue ? `<button class="btn btn-sm mt-2" data-go="tickets" type="button">${s.activeQueue} bekleyen talebe git</button>` : ""}`;
-
   const r = o.returns || [];
   const auto = r.filter((x) => x.karar === "ONAYLANDI" && !x.insan_inceledi).length;
   const humanOk = r.filter((x) => x.karar === "ONAYLANDI" && x.insan_inceledi).length;
@@ -47,10 +33,8 @@ async function loadOverview() {
       <button class="btn btn-ghost btn-sm" data-go="lab" type="button">Eşiği kalibre et</button>
     </div>`;
   const badge = $("#hn-returns-badge");
-  badge.textContent = String(pending);
-  badge.classList.toggle("hot", pending > 0);
+  if (badge) { badge.textContent = String(pending); badge.classList.toggle("hot", pending > 0); }
 
-  $("#ov-models").innerHTML = modelCards(o);
 }
 
 function modelCards(o) {
@@ -63,8 +47,8 @@ function modelCards(o) {
     </div>`);
   cards.unshift(`
     <div class="card model-card">
-      <div class="row-between"><strong>Destek asistanı modeli</strong><span class="badge badge-green"><span class="dot"></span>Eğitildi</span></div>
-      <div class="small text-2">Politika metinleri ve SSS'den öğrenilen niyet sınıflandırıcısı</div>
+      <div class="row-between"><strong>Politika niyet sınıflandırıcısı</strong><span class="badge badge-green"><span class="dot"></span>Hazır</span></div>
+      <div class="small text-2">Politika metinleri ve SSS'den öğrenilen yönlendirme modeli. NestLM'den ayrıdır.</div>
       <dl class="kv"><dt>Mimari</dt><dd>TF-IDF + softmax</dd><dt>Örnek</dt><dd>${esc(st.modelSamples ?? "–")} soru</dd><dt>Bilgi tabanı</dt><dd>${esc(st.pdfChunkCount ?? 0)} PDF parçası</dd></dl>
     </div>`);
   return cards.join("");

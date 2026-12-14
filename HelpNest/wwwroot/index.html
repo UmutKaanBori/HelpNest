@@ -16,7 +16,7 @@
     <main class="hn-auth-main">
       <div class="hn-auth-card card">
         <div class="row-between">
-          <div><div class="logo">HelpNest</div><p class="muted small mt-1">Mağaza destek ve iade yönetimi</p></div>
+          <div><div class="logo">HelpNest</div><p class="muted small mt-1">Widget, politika ve model yönetimi</p></div>
         </div>
 
         <div id="hn-welcome-banner" class="status-note ok hidden mt-2"></div>
@@ -56,13 +56,6 @@
           <div class="field"><label for="hn-reg-user">Kullanıcı adı veya e-posta</label><input id="hn-reg-user" type="text" placeholder="ahmet@tazemanav.com" autocomplete="username" required /></div>
           <div class="field"><label for="hn-reg-pass">Şifre</label><input id="hn-reg-pass" type="password" minlength="6" placeholder="En az 6 karakter" autocomplete="new-password" required /></div>
 
-          <div class="card-sub stack-sm">
-            <div class="row-between"><strong class="small">Politika PDF'i</strong><a href="/api/policies/sample-pdf" download="ornek_magaza_politikalari.pdf" class="btn btn-ghost btn-xs">Örnek PDF indir</a></div>
-            <p class="tiny muted">İade, kargo, iptal ve kampanya kurallarınız. PDF taranır, bilgi tabanına eklenir; çıkarılan işlem kuralları onayınızı bekler.</p>
-            <input id="hn-reg-policy-pdf" type="file" accept="application/pdf,.pdf" required />
-            <div id="hn-reg-pdf-info" class="status-note hidden"></div>
-          </div>
-
           <div class="card-sub">
             <label class="check"><input id="hn-reg-enable-face" type="checkbox" /><span><strong>İsteğe bağlı:</strong> yetkili yüz kaydı ekle</span></label>
             <div id="hn-reg-face-section" class="stack mt-2 hidden">
@@ -99,12 +92,11 @@
 
       <nav class="side-nav">
         <button class="hn-nav-btn active" data-view="overview" type="button">Genel bakış</button>
-        <button class="hn-nav-btn" data-view="returns" type="button">İade incelemeleri<span id="hn-returns-badge" class="nav-count">0</span></button>
-        <button class="hn-nav-btn" data-view="tickets" type="button">Destek talepleri<span id="hn-queue-badge" class="nav-count">0</span></button>
         <button class="hn-nav-btn" data-view="lab" type="button">Modeller</button>
         <button class="hn-nav-btn" data-view="policies" type="button">Politikalar</button>
         <button class="hn-nav-btn" data-view="widget" type="button">Mağaza ayarları</button>
         <button class="hn-nav-btn" data-view="face" type="button">Yetkililer</button>
+        <a class="btn btn-ghost btn-block" href="http://localhost:8000/magaza-yonetim">Mağaza yönetim paneli</a>
       </nav>
 
       <div class="side-foot">
@@ -119,6 +111,17 @@
       <button class="btn btn-sm menu-btn" id="menu-btn" type="button">Menü</button>
       <div id="hn-personal-greeting" class="status-note ok hidden" style="margin-bottom:16px"></div>
 
+      <section id="hn-view-onboarding" class="hn-view hidden">
+        <header class="view-head"><div><h1>Mağaza politikalarını yükleyin</h1><p>Kayıt tamamlandı. Widget adresi ve anahtarı, PDF tarandıktan sonra açılır.</p></div></header>
+        <form id="hn-onboarding-form" class="card stack">
+          <p class="muted small">İade, kargo, iptal ve kampanya koşullarını içeren metin tabanlı PDF yükleyin. Çıkarılan işlem kuralları onayınızı bekler.</p>
+          <a href="/api/policies/sample-pdf" download="ornek_magaza_politikalari.pdf">Örnek politika PDF'i indir</a>
+          <input id="hn-onboarding-pdf" type="file" accept="application/pdf,.pdf" required />
+          <button class="btn btn-primary" type="submit">PDF'i tara ve devam et</button>
+          <div id="hn-onboarding-status" class="status-note hidden"></div>
+        </form>
+      </section>
+
       <!-- OVERVIEW -->
       <section id="hn-view-overview" class="hn-view">
         <header class="view-head">
@@ -126,44 +129,13 @@
           <span class="muted small">Otomatik güncelleniyor</span>
         </header>
         <div id="hn-kpi-grid" class="grid-4"></div>
-        <div class="grid-2 mt-3">
-          <div class="card" id="ov-funnel"></div>
-          <div class="card" id="ov-returns"></div>
-        </div>
-        <div class="grid-3 mt-3" id="ov-models"></div>
-      </section>
-
-      <!-- TICKETS -->
-      <section id="hn-view-tickets" class="hn-view hidden">
-        <header class="view-head">
-          <div><h1>Destek talepleri</h1><p>Asistanın çözemeyip size aktardığı konuşmalar.</p></div>
-          <span class="muted" id="active-queue-count-label">0 bekleyen</span>
-        </header>
-        <div class="tickets-layout">
-          <div class="stack" id="hn-active-tickets"></div>
-          <div class="card">
-            <div class="card-head"><div><h3>Geçmiş görüşmeler</h3><p>Son 15 kayıt</p></div></div>
-            <div id="hn-history-tickets" class="stack"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- RETURNS -->
-      <section id="hn-view-returns" class="hn-view hidden">
-        <header class="view-head">
-          <div><h1>İade incelemeleri</h1><p>Otomatik onaylanamayan iadeler. Fotoğrafa ve takılan kontrole bakıp karar verin.</p></div>
-          <div class="segmented" id="returns-filter" style="width:auto">
-            <button class="active" data-filter="INCELEMEDE" type="button">Bekleyen</button>
-            <button data-filter="ALL" type="button">Tümü</button>
-          </div>
-        </header>
-        <div id="commerce-return-list" class="stack" aria-live="polite"></div>
+        <div class="card mt-3" id="ov-returns"></div>
       </section>
 
       <!-- ML LAB -->
       <section id="hn-view-lab" class="hn-view hidden">
         <header class="view-head">
-          <div><h1>Modeller</h1><p>Görüntü ve destek modellerini deneyin, otomatik onay eşiğini geçmiş kararlara göre ayarlayın.</p></div>
+          <div><h1>Modeller</h1><p>Görüntü ve politika sınıflandırıcısını deneyin. Yerel NestLM, müşteri işlem niyeti belirsizse ve model sunucusu açıksa kullanılır; dış site widget'ı şu anda katalog ve PDF bilgi tabanından yanıt verir.</p></div>
         </header>
 
         <div class="lab-grid">
@@ -210,7 +182,7 @@
       <!-- KNOWLEDGE & POLICIES -->
       <section id="hn-view-policies" class="hn-view hidden">
         <header class="view-head">
-          <div><h1>Politikalar</h1><p>Asistan cevaplarını bu belgelerden ve metinlerden üretir.</p></div>
+          <div><h1>Politikalar</h1><p>PDF bilgi tabanı ve mağaza kurallarını yönetin. Bu işlem NestLM'i yeniden eğitmez.</p></div>
           <div id="model-badge-summary" class="muted small">Model hazır</div>
         </header>
 
@@ -236,11 +208,11 @@
             <div class="card-head"><div><h3>Politika metinleri</h3><p>Asistanın yanıtları bu metinlerden üretilir. Kaydedince mağaza bilgi indeksi güncellenir.</p></div></div>
             <form id="hn-form-policies" class="stack">
               <div id="hn-policies-inputs" class="stack"></div>
-              <button id="btn-save-train-policies" class="btn btn-primary btn-block" type="submit">Kaydet ve modeli eğit</button>
+              <button id="btn-save-train-policies" class="btn btn-primary btn-block" type="submit">Kaydet ve sınıflandırıcıyı güncelle</button>
             </form>
           </div>
           <div class="card">
-            <div class="card-head"><div><h3>Model eğitim durumu</h3><p>Son eğitim metrikleri</p></div><button id="btn-retrain-only" class="btn btn-sm" type="button">Yeniden eğit</button></div>
+            <div class="card-head"><div><h3>Politika sınıflandırıcısı</h3><p>Politika ve SSS örnekleriyle güncellenen küçük yönlendirme modeli; NestLM ayrı çalışır.</p></div><button id="btn-retrain-only" class="btn btn-sm" type="button">Sınıflandırıcıyı güncelle</button></div>
             <div id="hn-train-metrics"></div>
           </div>
         </div>

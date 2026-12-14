@@ -57,7 +57,7 @@ public sealed class StoreDb : IDisposable
         CREATE TABLE IF NOT EXISTS checkout(uid INTEGER,key TEXT,payload TEXT,sid INTEGER,PRIMARY KEY(uid,key));
         CREATE TABLE IF NOT EXISTS tool_requests(uid INTEGER,key TEXT,payload TEXT,result TEXT,PRIMARY KEY(uid,key));
         CREATE TABLE IF NOT EXISTS customer_tickets(ticket TEXT PRIMARY KEY,uid INTEGER NOT NULL,store_id INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS commerce_policy(store_id INTEGER PRIMARY KEY,return_days INTEGER NOT NULL DEFAULT 14,threshold REAL NOT NULL DEFAULT 0.8,free_shipping INTEGER NOT NULL DEFAULT 50000,shipping INTEGER NOT NULL DEFAULT 4990,returns_enabled INTEGER NOT NULL DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS commerce_policy(store_id INTEGER PRIMARY KEY,return_days INTEGER NOT NULL DEFAULT 2,threshold REAL NOT NULL DEFAULT 0.8,free_shipping INTEGER NOT NULL DEFAULT 25000,shipping INTEGER NOT NULL DEFAULT 4990,returns_enabled INTEGER NOT NULL DEFAULT 1);
         """);
         AddColumn("kullanicilar","adres","TEXT NOT NULL DEFAULT ''");
         AddColumn("urunler","stok","INTEGER NOT NULL DEFAULT 100");
@@ -75,9 +75,13 @@ public sealed class StoreDb : IDisposable
         string[] labels=["tomato","carrot","cucumber","potato","orange","apple","banana"];
         string[] emojis=["🍅","🥕","🥒","🥔","🍊","🍎","🍌"];
         string[] categories=["Sebze","Sebze","Sebze","Sebze","Meyve","Meyve","Meyve"];
-        int[] prices=[45,25,30,20,30,35,60];
+        // 14.12.2026 İstanbul hal aralıkları ve perakende ilanları temel alınan demo kg fiyatları.
+        decimal[] prices=[69.95m,34.90m,89.90m,44.90m,39.95m,59.90m,79.90m];
         if(Number("SELECT count(*) FROM urunler")==0)
             for(int i=0;i<names.Length;i++) Execute("INSERT INTO urunler(ad,emoji,kategori,fiyat,sinif_anahtari) VALUES($p0,$p1,$p2,$p3,$p4)",names[i],emojis[i],categories[i],prices[i],labels[i]);
+        // Eski demo fiyatlarını yalnızca birebir eşleşiyorsa yükselt; elle düzenlenen fiyatlara dokunma.
+        int[] oldPrices=[45,25,30,20,30,35,60];
+        for(int i=0;i<labels.Length;i++) Execute("UPDATE urunler SET fiyat=$p0 WHERE sinif_anahtari=$p1 AND fiyat=$p2",prices[i],labels[i],oldPrices[i]);
         // Older databases used one placeholder icon and a single category for every product.
         for(int i=0;i<labels.Length;i++) Execute("UPDATE urunler SET emoji=$p0,kategori=$p1 WHERE sinif_anahtari=$p2 AND emoji='🥬' AND kategori='Manav'",emojis[i],categories[i],labels[i]);
     }

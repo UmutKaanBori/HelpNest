@@ -23,7 +23,7 @@ static class SmokeTests
         using var retry=await http.PostAsJsonAsync("/api/auth/register",new {fullName="Retry Owner",storeName="Retry Store",username=retryName,password="test-password-123"});
         Check(retry.IsSuccessStatusCode,"failed face enrollment leaves username available for retry");
         http.DefaultRequestHeaders.Authorization=new("Bearer",registered.GetProperty("token").GetString());
-        using var binding=await http.PostAsJsonAsync("/api/store/bind-commerce",new{});Check(binding.IsSuccessStatusCode,"owner binds commerce store");
+        Check(registered.GetProperty("store").GetProperty("widgetKey").GetString()=="","widget key stays unavailable before policy upload");
         using var dashboard=await http.GetAsync("/api/dashboard");Check(dashboard.IsSuccessStatusCode,"real owner dashboard loads");
         using var policy=await http.GetAsync("/api/commerce/policy");Check(policy.IsSuccessStatusCode,"commerce policy loads");
         var pdf=new PdfDocumentBuilder();var page=pdf.AddPage(PageSize.A4);var font=pdf.AddStandard14Font(Standard14Font.Helvetica);
@@ -31,6 +31,9 @@ static class SmokeTests
         byte[] policyBytes=pdf.Build();
         using var form=new MultipartFormDataContent();form.Add(new ByteArrayContent(policyBytes),"file","policy.pdf");
         using var upload=await http.PostAsync("/api/policies/pdf",form);var result=await upload.Content.ReadAsStringAsync();Check(upload.IsSuccessStatusCode,"PDF extraction and policy indexing: "+result);
+        var activated=await http.GetFromJsonAsync<JsonElement>("/api/auth/me");
+        string widgetKey=activated.GetProperty("store").GetProperty("widgetKey").GetString()!;
+        Check(widgetKey.StartsWith("HN-"),"policy upload activates integration key");
         long firstProposal=JsonSerializer.Deserialize<JsonElement>(result).GetProperty("proposalId").GetInt64();
         using var newerForm=new MultipartFormDataContent();newerForm.Add(new ByteArrayContent(policyBytes),"file","policy-v2.pdf");
         using var newerUpload=await http.PostAsync("/api/policies/pdf",newerForm);
@@ -61,11 +64,23 @@ static class SmokeTests
         Check((int)wrongPort.StatusCode==403,"HelpNest port cannot obtain demo admin session");
         using var alternateMerchantPage=await shop.GetAsync("/magaza/yonetim");
         Check(alternateMerchantPage.IsSuccessStatusCode,"merchant admin alternate address opens");
-        using var anonymousMerchantBind=await shop.PostAsJsonAsync("/api/store/bind-commerce",new{});
+        using var anonymousMerchantBind=await shop.PostAsJsonAsync("/api/merchant/widget-connection",new{baseUrl=adminUrl,widgetKey,enabled=true});
         Check((int)anonymousMerchantBind.StatusCode==401,"merchant integration rejects anonymous activation");
         shop.DefaultRequestHeaders.Authorization=new("Bearer",registered.GetProperty("token").GetString());
-        using var merchantBind=await shop.PostAsJsonAsync("/api/store/bind-commerce",new{});
-        Check(merchantBind.IsSuccessStatusCode,"owner activates the local demo widget through authenticated API");
+        var unbound=await shop.GetFromJsonAsync<JsonElement>("/api/merchant/widget-connection");
+        Check(!unbound.GetProperty("connected").GetBoolean(),"local storefront remains unbound before merchant setup");
+        string setupKey=widgetKey;
+        using var invalidBinding=await shop.PostAsJsonAsync("/api/merchant/widget-connection",new{baseUrl=adminUrl,widgetKey="HN-0000-0000-0000",enabled=true});
+        Check((int)invalidBinding.StatusCode==403,"merchant connection rejects another widget key");
+        using var merchantBind=await shop.PostAsJsonAsync("/api/merchant/widget-connection",new{baseUrl=adminUrl,widgetKey=setupKey,enabled=true});
+        Check(merchantBind.IsSuccessStatusCode,"owner connects local storefront with HelpNest address and widget key");
+        var connected=await shop.GetFromJsonAsync<JsonElement>("/api/merchant/widget-connection");
+        Check(connected.GetProperty("connected").GetBoolean()&&connected.GetProperty("baseUrl").GetString()==adminUrl,"merchant panel retains verified widget settings");
+        using var disabled=await shop.PostAsJsonAsync("/api/merchant/widget-connection",new{baseUrl=adminUrl,widgetKey=setupKey,enabled=false});
+        var hiddenWidget=await shop.GetFromJsonAsync<JsonElement>("/magaza/widget-durum");
+        Check(disabled.IsSuccessStatusCode&&!hiddenWidget.GetProperty("connected").GetBoolean(),"merchant can hide storefront widget without removing connection");
+        using var reenabled=await shop.PostAsJsonAsync("/api/merchant/widget-connection",new{baseUrl=adminUrl,widgetKey=setupKey,enabled=true});
+        Check(reenabled.IsSuccessStatusCode,"merchant can show verified widget again");
         shop.DefaultRequestHeaders.Authorization=null;
         var html=await shop.GetStringAsync("/");Check(html.Contains("widget-tool-form")&&html.Contains("return-description"),"store serves commerce widget and return description");
         var admin=await http.GetStringAsync("/");Check(admin.Contains("commerce-policy-form")&&!admin.Contains("C# Yapay Zeka Modeli Eğitimi"),"owner UI serves policy controls without prohibited heading");
@@ -74,14 +89,16 @@ static class SmokeTests
         using var started=await shop.PostAsJsonAsync("/magaza/widget/start",new{});var ticket=await started.Content.ReadFromJsonAsync<JsonElement>();
         using var chat=await shop.PostAsJsonAsync("/magaza/widget/chat",new{ticketId=ticket.GetProperty("ticketId").GetString(),message="İade yapmak istiyorum"});
         var conversation=await chat.Content.ReadFromJsonAsync<JsonElement>();Check(chat.IsSuccessStatusCode&&conversation.GetProperty("suggestedTool").GetString()=="create_return","real widget routes return intent");
-        using var publicAttempt=await http.PostAsJsonAsync("/api/widget/chat",new{key=registered.GetProperty("store").GetProperty("widgetKey").GetString(),ticketId=ticket.GetProperty("ticketId").GetString()});
+        using var publicAttempt=await http.PostAsJsonAsync("/api/widget/chat",new{key=widgetKey,ticketId=ticket.GetProperty("ticketId").GetString()});
         Check((int)publicAttempt.StatusCode==403,"public widget key cannot read authenticated commerce conversation");
-        string widgetKey=registered.GetProperty("store").GetProperty("widgetKey").GetString()!;
         using var anonStart=await http.PostAsJsonAsync("/api/widget/start",new{key=widgetKey});
         string anonTicket=(await anonStart.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("ticketId").GetString()!;
         using var humanChat=await http.PostAsJsonAsync("/api/widget/chat",new{key=widgetKey,ticketId=anonTicket,message="Canlı temsilciyle görüşmek istiyorum"});
         var humanJson=await humanChat.Content.ReadFromJsonAsync<JsonElement>();
-        Check(humanJson.GetProperty("state").GetString()=="TEMSILCI","anonymous widget explicit human request hands off");
+        Check(humanJson.GetProperty("state").GetString()=="AI"&&humanJson.GetProperty("messages").EnumerateArray().Last().GetProperty("message").GetString()!.Contains("aktarılmak ister misiniz"),"anonymous widget asks before human handoff");
+        using var humanApproval=await http.PostAsJsonAsync("/api/widget/chat",new{key=widgetKey,ticketId=anonTicket,message="Evet"});
+        var approvedHuman=await humanApproval.Content.ReadFromJsonAsync<JsonElement>();
+        Check(approvedHuman.GetProperty("state").GetString()=="TEMSILCI","anonymous widget transfers after consent");
         var humanDashboard=await http.GetFromJsonAsync<JsonElement>("/api/dashboard");
         Check(humanDashboard.GetProperty("tickets").EnumerateArray().Any(t=>t.GetProperty("id").GetString()==anonTicket),"representative dashboard receives handoff");
         using var representative=new HttpClient {BaseAddress=new Uri(shopUrl)};
@@ -92,11 +109,22 @@ static class SmokeTests
         var customerView=await customerPoll.Content.ReadFromJsonAsync<JsonElement>();
         Check(customerView.GetProperty("messages").EnumerateArray().Any(m=>m.GetProperty("sender").GetString()=="Müşteri Temsilcisi"
             &&m.GetProperty("message").GetString()=="Merhaba, talebinizi inceliyorum."),"representative reply reaches customer widget");
+        using var closeHuman=await representative.PostAsJsonAsync($"/api/tickets/{anonTicket}/close",new{});
+        Check(closeHuman.IsSuccessStatusCode,"representative can close transferred conversation");
+        using var rated=await http.PostAsJsonAsync("/api/widget/chat",new{key=widgetKey,ticketId=anonTicket,rating=5});
+        Check(rated.IsSuccessStatusCode,"customer rating is persisted after representative close");
+        var measured=await http.GetFromJsonAsync<JsonElement>("/api/dashboard");
+        var measuredStats=measured.GetProperty("stats");
+        Check(measuredStats.GetProperty("escalated").GetInt64()>=1&&measuredStats.GetProperty("aiResolved").GetInt64()==0,
+            "representative-closed ticket is never counted as NestAI resolution");
+        Check(measuredStats.GetProperty("satisfactionPercent").GetDouble()==100,
+            "dashboard satisfaction uses real 4-5 star customer ratings");
 
         // Requirement 2: Verify NO manual agent button exists in storefront widget or embed widget, and manual requestAgent is ignored
         Check(!html.Contains("support-agent-btn")&&!html.Contains("Temsilciye Bağlan"),"storefront widget has no manual connect-to-agent button");
         var embedHtml=await http.GetStringAsync("/embed.html");
         Check(!embedHtml.Contains("agent-btn"),"embed widget has no manual connect-to-agent button");
+        Check(embedHtml.Contains("rating-select"),"embedded widget lets customers rate completed conversations");
         using var manualEscalationAttempt=await shop.PostAsJsonAsync("/magaza/widget/chat",new{ticketId=ticket.GetProperty("ticketId").GetString(),requestAgent=true});
         var manualState=(await manualEscalationAttempt.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("state").GetString();
         Check(manualState=="AI","manual requestAgent flag cannot force agent escalation");
@@ -159,10 +187,13 @@ static class SmokeTests
         string lastBotMsg=inScopeJson.GetProperty("messages").EnumerateArray().Last().GetProperty("message").GetString()!;
         Check(inScopeJson.GetProperty("state").GetString()=="AI"&&lastBotMsg.Contains("750"),"widget answers strictly from store's uploaded PDF policy (750 TL)");
 
-        // Out-of-PDF / unresolvable question automatically escalates with full context summary
+        // PDF dışı soruda önce müşterinin aktarım onayı alınır.
         using var outScopeRes=await shop.PostAsJsonAsync("/magaza/widget/chat",new{ticketId=t2,message="Kripto para veya çek ile taksitli kurumsal ödeme kabul ediyor musunuz?"});
         var outScopeJson=await outScopeRes.Content.ReadFromJsonAsync<JsonElement>();
-        Check(outScopeJson.GetProperty("state").GetString()=="TEMSILCI","out-of-PDF question automatically escalates to live representative");
+        Check(outScopeJson.GetProperty("state").GetString()=="AI"&&outScopeJson.GetProperty("messages").EnumerateArray().Last().GetProperty("message").GetString()!.Contains("aktarılmak ister misiniz"),"out-of-PDF question asks for human handoff consent");
+        using var outScopeApproval=await shop.PostAsJsonAsync("/magaza/widget/chat",new{ticketId=t2,message="Evet"});
+        var approvedOutScope=await outScopeApproval.Content.ReadFromJsonAsync<JsonElement>();
+        Check(approvedOutScope.GetProperty("state").GetString()=="TEMSILCI","out-of-PDF question transfers after approval");
 
         var dashAfterEsc=await http2.GetFromJsonAsync<JsonElement>("/api/dashboard");
         var escalatedTicket=dashAfterEsc.GetProperty("tickets").EnumerateArray().First(x=>x.GetProperty("id").GetString()==t2);

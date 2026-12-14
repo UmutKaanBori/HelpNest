@@ -252,14 +252,21 @@ public static class StoreApi
             db.Execute("INSERT INTO hn.ticket_messages(ticket_id,sender,message,created_at,meta) VALUES($p0,$p1,$p2,datetime('now'),$p3)",
                 ticket, sender, message, meta == null ? null : JsonSerializer.Serialize(meta, JsonSerializerOptions.Web));
 
-        void EscalateToRepresentative(StoreDb db, long uid, long store, string ticket, string reason, string triggerText, string aiNotice)
+        void EscalateToRepresentative(StoreDb db, long uid, long store, string ticket, string reason, string triggerText, string aiNotice, bool confirmed = false)
         {
+            // Müşterinin açık onayı gelene kadar görüşme NestAI durumunda kalır.
+            if (!confirmed)
+            {
+                agent.QueueHandoff(db, ticket, uid, store, reason);
+                Message(db, ticket, "NestAI", "Bu konuda müşteri temsilcisi yardımcı olabilir. Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.");
+                return;
+            }
             string ctx = BuildCustomerContextSummary(db, uid, store, reason, triggerText);
             var memory = agent.Load(db, ticket, uid, store);
             var recent = db.Rows("SELECT sender,message FROM hn.ticket_messages WHERE ticket_id=$p0 ORDER BY id DESC LIMIT 8", ticket);
             string history = string.Join(" | ", recent.AsEnumerable().Reverse().Select(row => $"{row["sender"]}: {row["message"]}"));
             if (history.Length > 1200) history = history[^1200..];
-            ctx += $" | Aktif işlem: {memory.Intent}/{memory.Status}; Özet: {memory.Summary} | Son konuşma: {history}";
+            ctx += $" | Aktif işlem: {memory.PausedIntent}/{memory.PausedStatus}; Özet: {memory.Summary} | Son konuşma: {history}";
             Message(db, ticket, "NestAI", aiNotice);
             db.Execute(
                 "UPDATE hn.tickets SET state='TEMSILCI', escalation_reason=$p0, context_summary=$p1, updated_at=datetime('now') WHERE id=$p2",
@@ -337,6 +344,41 @@ public static class StoreApi
             return Results.Ok(CommerceTools.Execute(db, uid, "change_address", payload, "adres-" + Guid.NewGuid().ToString("N")));
         });
 
+        app.MapDelete("/me", async (HttpRequest req) =>
+        {
+            long uid = User(req);
+            var body = await JsonSerializer.DeserializeAsync<JsonElement>(req.Body);
+            string password = CommerceTools.S(body, "password");
+            if (password == "") throw new StoreError(400, "Hesabı silmek için şifrenizi girin.");
+            using var db = Open();
+            var credential = db.Text("SELECT sifre FROM kullanicilar WHERE id=$p0 AND rol='musteri'", uid);
+            if (credential == "" || !StoreDb.Verify(password, credential))
+                throw new StoreError(403, "Şifre doğrulanamadı.");
+            var photos = db.Rows("SELECT i.foto_yolu FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id WHERE s.kullanici_id=$p0", uid)
+                .Select(row => Convert.ToString(row["foto_yolu"]) ?? "").ToArray();
+            db.Begin();
+            // Müşteriye ait sipariş, bakiye ve görüşme kayıtları birlikte temizlenir.
+            db.Execute("DELETE FROM hn.ticket_messages WHERE ticket_id IN (SELECT ticket FROM customer_tickets WHERE uid=$p0)", uid);
+            if (db.Number("SELECT count(*) FROM hn.sqlite_master WHERE type='table' AND name='widget_handoff_pending'") > 0)
+                db.Execute("DELETE FROM hn.widget_handoff_pending WHERE ticket_id IN (SELECT ticket FROM customer_tickets WHERE uid=$p0)", uid);
+            db.Execute("DELETE FROM hn.tickets WHERE id IN (SELECT ticket FROM customer_tickets WHERE uid=$p0)", uid);
+            db.Execute("DELETE FROM agent_conversations WHERE uid=$p0", uid);
+            db.Execute("DELETE FROM customer_tickets WHERE uid=$p0", uid);
+            db.Execute("DELETE FROM iadeler WHERE kalem_id IN (SELECT k.id FROM siparis_kalemleri k JOIN siparisler s ON s.id=k.siparis_id WHERE s.kullanici_id=$p0)", uid);
+            db.Execute("DELETE FROM siparis_kalemleri WHERE siparis_id IN (SELECT id FROM siparisler WHERE kullanici_id=$p0)", uid);
+            db.Execute("DELETE FROM siparisler WHERE kullanici_id=$p0", uid);
+            db.Execute("DELETE FROM ledger WHERE uid=$p0", uid);
+            db.Execute("DELETE FROM checkout WHERE uid=$p0", uid);
+            db.Execute("DELETE FROM tool_requests WHERE uid=$p0", uid);
+            db.Execute("DELETE FROM kullanicilar WHERE id=$p0", uid);
+            db.Commit();
+            foreach (var photo in photos.Where(name => name != "" && Path.GetFileName(name) == name))
+                try { File.Delete(Path.Combine(uploads, photo)); } catch (IOException) { /* Veritabanı silme işlemi tamamlandı. */ }
+            foreach (var session in sessions.Where(entry => entry.Value.Id == uid).ToArray())
+                sessions.TryRemove(session.Key, out _);
+            return Results.Ok(new { ok = true });
+        });
+
         app.MapPost("/cikis", (HttpRequest req) =>
         {
             sessions.TryRemove(req.Headers.Authorization.ToString().Replace("Bearer ", ""), out _);
@@ -374,6 +416,9 @@ public static class StoreApi
         app.MapGet("/magaza/widget-durum", () =>
         {
             using var db = Open();
+            if (db.Text("SELECT deger FROM magaza_ayarlari WHERE anahtar='widget_enabled'") == "0" ||
+                db.Text("SELECT deger FROM magaza_ayarlari WHERE anahtar='helpnest_url'") == "")
+                return Results.Ok(new { connected = false });
             long store = CommerceTools.Store(db);
             if (store == 0) return Results.Ok(new { connected = false });
             var row = db.Rows("SELECT store_name,widget_key FROM hn.stores WHERE id=$p0", store).Single();
@@ -392,6 +437,64 @@ public static class StoreApi
                     faqs = db.Rows("SELECT id,question,answer FROM hn.store_faqs WHERE store_id=$p0", store)
                 }
             });
+        });
+
+        app.MapGet("/api/merchant/widget-connection", (HttpRequest req) =>
+        {
+            _ = ownerStore(req) ?? throw new StoreError(401, "Mağaza yönetimi oturumu gerekli.");
+            using var db = Open();
+            string url = db.Text("SELECT deger FROM magaza_ayarlari WHERE anahtar='helpnest_url'");
+            string key = db.Text("SELECT deger FROM magaza_ayarlari WHERE anahtar='widget_api_key'");
+            bool enabled = db.Text("SELECT deger FROM magaza_ayarlari WHERE anahtar='widget_enabled'") != "0" && key != "" && url != "";
+            return Results.Ok(new { baseUrl = url, widgetKey = key, enabled, connected = enabled && CommerceTools.Store(db) > 0 });
+        });
+
+        app.MapPost("/api/merchant/widget-connection", async (JsonElement body, HttpRequest req, CancellationToken ct) =>
+        {
+            long owner = ownerStore(req) ?? throw new StoreError(401, "Mağaza yönetimi oturumu gerekli.");
+            string url = CommerceTools.S(body, "baseUrl").TrimEnd('/');
+            string key = CommerceTools.S(body, "widgetKey").ToUpperInvariant();
+            bool enabled = body.TryGetProperty("enabled", out var enabledElement) && enabledElement.ValueKind == JsonValueKind.True;
+            if (enabled && (url == "" || key == "")) throw new StoreError(400, "Widget için HelpNest adresi ve anahtar gerekli.");
+            if (key != "" && !Regex.IsMatch(key, "^HN-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$"))
+                throw new StoreError(400, "Geçerli bir widget anahtarı girin.");
+            if (key != "")
+            {
+                using var checkDb = Open();
+                if (checkDb.Text("SELECT widget_key FROM hn.stores WHERE id=$p0", owner) != key)
+                    throw new StoreError(403, "Widget anahtarı bu mağazaya ait değil.");
+            }
+            if (url != "")
+            {
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.UserInfo != "" || uri.Query != "" || uri.Fragment != "" || uri.AbsolutePath != "/" ||
+                    (uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
+                    throw new StoreError(400, "HelpNest adresi HTTPS olmalı; HTTP yalnızca yerel sunucuda kullanılabilir.");
+            }
+            string storeName = "";
+            if (enabled)
+            {
+                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+                try
+                {
+                    using var response = await client.GetAsync(url + "/api/widget/config?key=" + Uri.EscapeDataString(key), ct);
+                    if (!response.IsSuccessStatusCode) throw new StoreError(400, "HelpNest bağlantısı doğrulanamadı.");
+                    using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+                    var config = document.RootElement;
+                    if (CommerceTools.S(config, "widgetKey") != key || CommerceTools.N(config, "storeId") != owner)
+                        throw new StoreError(403, "Widget anahtarı bu mağazaya ait değil.");
+                    storeName = CommerceTools.S(config, "storeName");
+                }
+                catch (StoreError) { throw; }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+                { throw new StoreError(400, "HelpNest bağlantısı doğrulanamadı. Adresi ve sunucunun çalıştığını kontrol edin."); }
+            }
+            using var db = Open();
+            db.Begin();
+            db.Execute("INSERT INTO magaza_ayarlari VALUES('helpnest_url',$p0) ON CONFLICT(anahtar) DO UPDATE SET deger=excluded.deger", url);
+            db.Execute("INSERT INTO magaza_ayarlari VALUES('widget_api_key',$p0) ON CONFLICT(anahtar) DO UPDATE SET deger=excluded.deger", key);
+            db.Execute("INSERT INTO magaza_ayarlari VALUES('widget_enabled',$p0) ON CONFLICT(anahtar) DO UPDATE SET deger=excluded.deger", enabled ? "1" : "0");
+            db.Commit();
+            return Results.Ok(new { connected = enabled, enabled, storeName });
         });
 
                 // Binding is owner-authenticated, not writable by arbitrary customers with a public key.
@@ -514,7 +617,7 @@ public static class StoreApi
                 {
                     suggestedTool = turn.SuggestedTool;
                     if (turn.EscalationReason is { } reason)
-                        EscalateToRepresentative(db, uid, store, ticket, reason, message, turn.Answer);
+                        EscalateToRepresentative(db, uid, store, ticket, reason, message, turn.Answer, confirmed: true);
                     else
                         Message(db, ticket, "NestAI", turn.Answer);
                     return Results.Ok(Chat(db, ticket, suggestedTool));
@@ -757,6 +860,11 @@ public static class StoreApi
             (string Label, double Confidence) analysis = detail != null
                 ? (detail.ModelOk ? (detail.Label, detail.Confidence) : (detail.Message + " Temsilci incelemesi gerekli.", 0d))
                 : analyzer!.Classify(bytes);
+            // Güvenilir biçimde başka bir ürün tanınırsa yanlış ürün için iade kaydı açılmaz.
+            var expectedClass = Convert.ToString(rows[0]["sinif_anahtari"]) ?? "";
+            var (detectedClass, rotten) = ProduceNames.Split(analysis.Label);
+            if (expectedClass != "" && detectedClass != "" && detectedClass != expectedClass && analysis.Confidence >= 0.8)
+                throw new StoreError(422, $"Beklenen: {Convert.ToString(rows[0]["urun_ad"])}. Algılanan: {(rotten ? "çürük " : "")}{ProduceNames.Turkish(detectedClass).ToLower(TrCulture)}. Lütfen doğru ürünün görselini yükleyin.");
             string filename = Guid.NewGuid().ToString("N") + ".jpg";
 
             // Re-encode image to remove metadata and reject non-image payloads.
@@ -957,6 +1065,40 @@ public static class StoreApi
                     """, order["id"], store);
             }
             return Results.Ok(orders);
+        });
+
+        app.MapPost("/api/merchant/orders/{id:long}/cancel", (long id, HttpRequest req) =>
+        {
+            long store = ownerStore(req) ?? throw new StoreError(401, "Yetkili oturumu gerekli.");
+            using var db = Open();
+            var rows = db.Rows("SELECT kullanici_id,durum FROM siparisler WHERE id=$p0 AND store_id=$p1", id, store);
+            if (rows.Count != 1) throw new StoreError(404, "Sipariş bulunamadı.");
+            if (!Equals(rows[0]["durum"], "HAZIRLANIYOR")) throw new StoreError(409, "Yalnızca hazırlanan sipariş iptal edilebilir.");
+            long uid = Convert.ToInt64(rows[0]["kullanici_id"]);
+            var result = CommerceTools.Execute(db, uid, "cancel_order",
+                JsonSerializer.SerializeToElement(new { orderId = id }), "merchant-cancel-" + id);
+            string ticket = db.Text("SELECT ticket FROM customer_tickets WHERE uid=$p0 AND store_id=$p1 ORDER BY rowid DESC LIMIT 1", uid, store);
+            if (ticket != "") Message(db, ticket, "Müşteri Temsilcisi", "Mağaza yönetiminden #" + id + " numaralı siparişiniz iptal edildi. Kalan ödeme bakiyenize iade edildi.");
+            return Results.Ok(result);
+        });
+
+        app.MapPost("/api/merchant/orders/{id:long}/address", (long id, JsonElement b, HttpRequest req) =>
+        {
+            long store = ownerStore(req) ?? throw new StoreError(401, "Yetkili oturumu gerekli.");
+            string address = CommerceTools.S(b, "address").Trim();
+            if (address.Length < 10 || address.Length > 1000) throw new StoreError(400, "Adres 10–1000 karakter olmalıdır.");
+            using var db = Open();
+            db.Begin();
+            var rows = db.Rows("SELECT kullanici_id FROM siparisler WHERE id=$p0 AND store_id=$p1", id, store);
+            if (rows.Count != 1) throw new StoreError(404, "Sipariş bulunamadı.");
+            if (db.Execute("UPDATE siparisler SET adres=$p0 WHERE id=$p1 AND store_id=$p2 AND durum='HAZIRLANIYOR'",
+                address, id, store) != 1)
+                throw new StoreError(409, "Adres yalnızca hazırlanan siparişte değiştirilebilir.");
+            long uid = Convert.ToInt64(rows[0]["kullanici_id"]);
+            string ticket = db.Text("SELECT ticket FROM customer_tickets WHERE uid=$p0 AND store_id=$p1 ORDER BY rowid DESC LIMIT 1", uid, store);
+            if (ticket != "") Message(db, ticket, "Müşteri Temsilcisi", "#" + id + " numaralı siparişinizin teslimat adresi mağaza yönetiminden güncellendi.");
+            db.Commit();
+            return Results.Ok(new { ok = true, orderId = id, address });
         });
 
         // Mağaza yöneticisi sipariş ödemesinin bir kısmını veya tamamını müşteri bakiyesine iade eder.

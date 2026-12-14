@@ -16,6 +16,7 @@
     .b.m { align-self: flex-start; background: #fff; border: 1px solid #e2e8f0; }
     .bar { padding: 6px 10px; border-top: 1px solid #e2e8f0; background: #fff; display: flex; justify-content: space-between; gap: 6px; }
     .bar button { border: 1px solid #cbd5e1; background: #f8fafc; padding: 4px 9px; border-radius: 8px; font-size: 0.75rem; cursor: pointer; }
+    .bar select { border: 1px solid #cbd5e1; background: #fff; padding: 4px 6px; border-radius: 8px; font-size: 0.75rem; }
     form { display: flex; gap: 6px; padding: 10px; background: #fff; border-top: 1px solid #e2e8f0; }
     input { flex: 1; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 0.86rem; }
     button.send { background: #4338ca; color: #fff; border: 0; border-radius: 10px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
@@ -30,6 +31,10 @@
   <div id="msgs"></div>
   <div class="bar">
     <button id="res-btn" type="button">✓ Sorunum Çözüldü</button>
+    <select id="rating-select" aria-label="Görüşmeyi puanla" hidden>
+      <option value="">Görüşmeyi puanla</option><option value="1">1 / 5</option><option value="2">2 / 5</option>
+      <option value="3">3 / 5</option><option value="4">4 / 5</option><option value="5">5 / 5</option>
+    </select>
   </div>
   <form id="f"><input id="q" placeholder="Sorunuzu yazın..." required /><button class="send">Gönder</button></form>
   <script>
@@ -46,7 +51,10 @@
         sessionStorage.setItem("hn_embed_" + key, ticketId);
       }
       const d = await post("/api/widget/chat", { key, ticketId, ...extra });
-      document.getElementById("st-sub").textContent = d.state === "TEMSILCI" ? "👨‍💼 Müşteri Temsilcisi Bağlı" : "NestAI çevrimiçi";
+      document.getElementById("st-sub").textContent = d.state === "TEMSILCI" ? "Müşteri temsilcisi bağlı" : d.state === "AI" ? "NestAI çevrimiçi" : "Görüşme tamamlandı";
+      document.getElementById("res-btn").hidden = d.state !== "AI";
+      document.getElementById("rating-select").hidden = d.state === "AI";
+      if (d.rating) document.getElementById("rating-select").value = String(d.rating);
       const m = document.getElementById("msgs");
       m.replaceChildren();
       for (const x of d.messages || []) {
@@ -75,6 +83,7 @@
     })();
     document.getElementById("f").onsubmit = async e => { e.preventDefault(); const v = q.value.trim(); if (!v) return; q.value = ""; await sync({ message: v }); };
     document.getElementById("res-btn").onclick = () => sync({ resolved: true });
+    document.getElementById("rating-select").onchange = e => { if (e.target.value) sync({ rating: Number(e.target.value) }); };
     document.getElementById("new-btn").onclick = () => { sessionStorage.removeItem("hn_embed_" + key); ticketId = ""; sync(); };
   </script>
 </body>

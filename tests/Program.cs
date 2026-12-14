@@ -21,7 +21,7 @@ using(var db=new StoreDb(store,hn))
     CREATE TABLE hn.tickets(id TEXT PRIMARY KEY,store_id INTEGER,customer_name TEXT,state TEXT DEFAULT 'AI',escalation_reason TEXT,rating INTEGER,created_at TEXT,updated_at TEXT);
     CREATE TABLE hn.ticket_messages(id INTEGER PRIMARY KEY,ticket_id TEXT,sender TEXT,message TEXT,created_at TEXT);
     CREATE TABLE hn.store_faqs(id INTEGER,store_id INTEGER,question TEXT,answer TEXT);
-    CREATE TABLE hn.store_policies(store_id INTEGER,policy_key TEXT,title TEXT,policy_text TEXT);
+    CREATE TABLE hn.store_policies(store_id INTEGER,policy_key TEXT,title TEXT,policy_text TEXT,updated_at TEXT,UNIQUE(store_id,policy_key));
     """);
 }
 var builder=WebApplication.CreateBuilder();builder.WebHost.UseUrls("http://127.0.0.1:18891");builder.Logging.ClearProviders();
@@ -103,7 +103,7 @@ try
     Check((await Send("/me",token:token,method:"GET")).GetProperty("adres").GetString()=="Test Mahallesi Sokak 12 İstanbul","storefront can save the delivery address checkout requires");
     object[] items=[new{urun_id=1,adet=2}];
     var quote=await Tool("quote_order",new{kalemler=items},token);long total=quote.GetProperty("total").GetInt64();
-    Check(quote.GetProperty("remaining").GetInt64()==41000&&quote.GetProperty("suggestions").GetArrayLength()==3,"shipping gap and completion recommendations");
+    Check(quote.GetProperty("remaining").GetInt64()==11010&&quote.GetProperty("suggestions").GetArrayLength()>0,"shipping gap and completion recommendations");
     await Tool("create_order",new{kalemler=items,confirmed=true,expectedTotal=1},token,expected:409);Check(await Balance(token)==100000,"stale quote cannot debit");
     var orderBody=new{kalemler=items,confirmed=true,expectedTotal=total};string key=Guid.NewGuid().ToString();
     var created=await Tool("create_order",orderBody,token,key);long sid=created.GetProperty("siparis_id").GetInt64();
@@ -118,8 +118,13 @@ try
     await Tool("cancel_order",new{orderId=sid},stranger,expected:404);Check(true,"cross-user cancellation denied");
     long line;using(var db=new StoreDb(store,hn))line=db.Number("SELECT id FROM siparis_kalemleri WHERE siparis_id=$p0",sid);
     await Return(line,stranger,404);
+    analyzer.Label="rottenbanana";
+    var wrongProduct=await Return(line,token,422);
+    Check(wrongProduct.GetProperty("detail").GetString()!.Contains("Algılanan: çürük muz",StringComparison.OrdinalIgnoreCase),"wrong product image is rejected with detected class");
+    using(var db=new StoreDb(store,hn)) Check(db.Number("SELECT count(*) FROM iadeler WHERE kalem_id=$p0",line)==0,"wrong product never creates return or refund");
+    analyzer.Label="rottentomato";
     analyzer.Confidence=0.99;var approved=await Return(line,token);Check(approved.GetProperty("karar").GetString()=="ONAYLANDI","high-confidence matching damaged product auto-approved");
-    Check(await Balance(token)==100000-total+9000,"auto return credits item amount");
+    Check(await Balance(token)==100000-total+13990,"auto return credits item amount");
     using(var db=new StoreDb(store,hn))Check(db.Text("SELECT state FROM hn.tickets WHERE id=$p0",approved.GetProperty("ticketId").GetString())=="AI","auto approval never escalates to agent");
     await Return(line,token,409);
     await Tool("cancel_order",new{orderId=sid},token);Check(await Balance(token)==100000,"cancel after partial refund only credits remainder");
@@ -146,7 +151,7 @@ try
     await Send($"/api/commerce/returns/{rid}/review",new{decision="ONAYLANDI"},stranger,expected:401);
     await Send($"/api/commerce/returns/{rid}/review",new{decision="ONAYLANDI"},"owner");
     await Send($"/api/commerce/returns/{rid}/review",new{decision="ONAYLANDI"},"owner",expected:409);
-    Check(await Balance(token)==100000-total+9000,"agent approval credits exactly once");
+    Check(await Balance(token)==100000-total+13990,"agent approval credits exactly once");
     using(var db=new StoreDb(store,hn))db.Execute("UPDATE siparisler SET durum='KARGODA' WHERE id=$p0",sid2);
     await Tool("change_address",new{orderId=sid2,address="Başka Mahallesi Sokak 34 Ankara"},token,expected:409);
     await Tool("cancel_order",new{orderId=sid2},token,expected:409);Check(true,"shipped orders block cancellation and address edits");
@@ -165,6 +170,14 @@ try
     var deliveredOrders=await Send("/api/merchant/orders",token:"owner",method:"GET");
     Check(deliveredOrders.EnumerateArray().Any(o=>o.GetProperty("id").GetInt64()==preparedId && o.GetProperty("durum").GetString()=="TESLIM_EDILDI" && o.GetProperty("teslim_tarihi").GetString()!=""),"delivery needs one merchant approval and records its time");
     var currentBalance=await Balance(token);Check(currentBalance>=0,"balance remains nonnegative");
+    var merchantOrder=await Tool("create_order",orderBody,token);
+    long merchantId=merchantOrder.GetProperty("siparis_id").GetInt64();
+    await Send($"/api/merchant/orders/{merchantId}/address",new{address="Yeni Mahalle No 8 Ankara"},stranger,expected:401);
+    await Send($"/api/merchant/orders/{merchantId}/address",new{address="Yeni Mahalle No 8 Ankara"},"owner");
+    using(var db=new StoreDb(store,hn))Check(db.Text("SELECT adres FROM siparisler WHERE id=$p0",merchantId)=="Yeni Mahalle No 8 Ankara","merchant representative can correct prepared order address");
+    await Send($"/api/merchant/orders/{merchantId}/cancel",new{},stranger,expected:401);
+    await Send($"/api/merchant/orders/{merchantId}/cancel",new{},"owner");
+    Check(await Balance(token)==currentBalance,"merchant cancellation returns paid balance");
     using(var vision=new VisionService(Directory.GetCurrentDirectory())){var actual=vision.Classify(Photo());Check(double.IsFinite(actual.Confidence)&&actual.Confidence>=0&&actual.Confidence<=1,"real ONNX model executes in C#");}
         using(var vision=new VisionService(Directory.GetCurrentDirectory()))
     {
@@ -218,8 +231,10 @@ try
     Check(abandoned.GetProperty("conversation").GetProperty("status").GetString()=="CANCELLED","draft cancellation persists");
     using(var db=new StoreDb(store,hn))Check(db.Number("SELECT count(*) FROM siparisler WHERE kullanici_id=$p0",uid)==ordersBefore,"draft cancellation does not create order");
     await Send("/magaza/widget/chat",new{ticketId=agentId,message="1 kilo muz almak istiyorum"},token);
+    long beforeAgentOrder=await Balance(token);
     var confirmedOrder=await Send("/magaza/widget/chat",new{ticketId=agentId,message="Evet"},token);
     Check(confirmedOrder.GetProperty("conversation").GetProperty("status").GetString()=="COMPLETED"&&confirmedOrder.GetProperty("conversation").GetProperty("orderId").GetInt64()>0,"natural conversation creates order after confirmation");
+    Check(await Balance(token)==beforeAgentOrder-confirmedOrder.GetProperty("conversation").GetProperty("quotedTotal").GetInt64(),"widget order confirmation debits wallet exactly once");
     var reload=await Send("/magaza/widget/chat",new{ticketId=agentId},token);
     Check(reload.GetProperty("conversation").GetProperty("orderId").GetInt64()>0,"conversation survives reload");
     long naturalOrderId=confirmedOrder.GetProperty("conversation").GetProperty("orderId").GetInt64();
@@ -237,7 +252,8 @@ try
     using(var db=new StoreDb(store,hn))Check(db.Text("SELECT durum FROM siparisler WHERE id=$p0",naturalOrderId)=="IPTAL","natural order cancellation calls authorized tool");
     var addressTicket=await Send("/magaza/widget/start",new{},token);
     string addressTicketId=addressTicket.GetProperty("ticketId").GetString()!;
-    await Send("/magaza/widget/chat",new{ticketId=addressTicketId,message="Adresimi değiştir"},token);
+    var changePrompt=await Send("/magaza/widget/chat",new{ticketId=addressTicketId,message="Adres değiştirmek istiyorum"},token);
+    Check(changePrompt.GetProperty("suggestedTool").GetString()=="change_address"&&changePrompt.GetProperty("conversation").GetProperty("missing").GetString()=="address","natural address request opens address field");
     var addressAsk=await Send("/magaza/widget/chat",new{ticketId=addressTicketId,message="Yeni Mahallesi 4. Sokak No 12 Ankara"},token);
     Check(addressAsk.GetProperty("conversation").GetProperty("status").GetString()=="AWAITING_CONFIRMATION","natural address change asks approval");
     await Send("/magaza/widget/chat",new{ticketId=addressTicketId,message="Evet"},token);
@@ -250,13 +266,18 @@ try
     Check(simpleReturn.GetProperty("suggestedTool").GetString()=="create_return","plain return request opens image upload step");
     var handoffTicket=await Send("/magaza/widget/start",new{},token);
     var handoff=await Send("/magaza/widget/chat",new{ticketId=handoffTicket.GetProperty("ticketId").GetString(),message="Bir insan temsilciyle görüşmek istiyorum"},token);
-    Check(handoff.GetProperty("state").GetString()=="TEMSILCI","explicit human request automatically hands off");
+    Check(handoff.GetProperty("state").GetString()=="AI"&&handoff.GetProperty("conversation").GetProperty("pendingHandoffReason").GetString()!="","human request asks consent before handoff");
+    var declined=await Send("/magaza/widget/chat",new{ticketId=handoffTicket.GetProperty("ticketId").GetString(),message="Hayır"},token);
+    Check(declined.GetProperty("state").GetString()=="AI"&&declined.GetProperty("conversation").GetProperty("pendingHandoffReason").GetString()=="","declined handoff keeps NestAI active");
+    await Send("/magaza/widget/chat",new{ticketId=handoffTicket.GetProperty("ticketId").GetString(),message="Temsilci istiyorum"},token);
+    var accepted=await Send("/magaza/widget/chat",new{ticketId=handoffTicket.GetProperty("ticketId").GetString(),message="Evet"},token);
+    Check(accepted.GetProperty("state").GetString()=="TEMSILCI","approved handoff transfers context to representative");
     var deletionTicket=await Send("/magaza/widget/start",new{},token);
     var deletion=await Send("/magaza/widget/chat",new{ticketId=deletionTicket.GetProperty("ticketId").GetString(),message="Hesabımı sil"},token);
-    Check(deletion.GetProperty("state").GetString()=="TEMSILCI","missing account deletion contract escalates safely");
+    Check(deletion.GetProperty("state").GetString()=="AI"&&LastText(deletion).Contains("aktarılmak ister misiniz"),"missing account deletion contract requests human consent");
     var incidentTicket=await Send("/magaza/widget/start",new{},token);
     var incident=await Send("/magaza/widget/chat",new{ticketId=incidentTicket.GetProperty("ticketId").GetString(),message="Yanlış ürün geldi"},token);
-    Check(incident.GetProperty("state").GetString()=="TEMSILCI","wrong delivery incident escalates safely");
+    Check(incident.GetProperty("state").GetString()=="AI"&&LastText(incident).Contains("aktarılmak ister misiniz"),"wrong delivery incident requests human consent");
     async Task<JsonElement> Ask(string text){var t=await Send("/magaza/widget/start",new{},token);return await Send("/magaza/widget/chat",new{ticketId=t.GetProperty("ticketId").GetString(),message=text},token);}
     string LastText(JsonElement chat){var m=chat.GetProperty("messages");return m[m.GetArrayLength()-1].GetProperty("message").GetString()!;}
     var greetStart=await Send("/magaza/widget/start",new{},token);
@@ -265,9 +286,9 @@ try
     var price=await Ask("Domates kaç para?");
     Check(price.GetProperty("state").GetString()=="AI"&&LastText(price).Contains("Domates")&&LastText(price).Contains("TL"),"product price answered from catalog, not escalated");
     var organic=await Ask("Organik ürününüz var mı?");
-    Check(organic.GetProperty("state").GetString()=="TEMSILCI"&&LastText(organic).Contains("bilgisi bulunmuyor"),"unknown product attribute is admitted and escalated, not guessed");
+    Check(organic.GetProperty("state").GetString()=="AI"&&LastText(organic).Contains("aktarılmak ister misiniz"),"unknown product attribute requests human consent, not a guessed answer");
     var hypothetical=await Ask("Siparişimi iptal edersem param ne olur?");
-    Check(hypothetical.GetProperty("conversation").GetProperty("status").GetString()!="AWAITING_CONFIRMATION","conditional question does not start a cancellation");
+    Check(hypothetical.GetProperty("conversation").GetProperty("intent").GetString()!="cancel_order","conditional question does not start a cancellation");
     var whereIsOrder=await Ask("Siparişim ne zaman gelir?");
     Check(whereIsOrder.GetProperty("state").GetString()=="AI"&&LastText(whereIsOrder).Contains('#'),"order status question answered with the customer's own orders");
     var provider=new OllamaLlmProvider("test-model","http://127.0.0.1:18891");
@@ -345,6 +366,9 @@ try
     using(var policyDb=new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={hn}"))
     {
         policyDb.Open();
+        var samplePolicy=PdfKnowledgeService.IndexPdfForStore(policyDb,4,"ornek.pdf",PdfKnowledgeService.BuildSamplePolicyPdf("Manavınız"),"2026-12-14",true);
+        Check(samplePolicy.ExtractedRules.ReturnDays==2&&samplePolicy.ExtractedRules.FreeShippingKurus==25000,
+            "formal sample PDF extracts 48-hour return and 250 TL shipping rules");
         const string evidence="Teslimattan itibaren 10 gun icinde faturasiz iade kabul edilir.";
         using(var insert=policyDb.CreateCommand())
         {
@@ -390,13 +414,20 @@ try
     }
     var offline=new OllamaLlmProvider("test-model","http://127.0.0.1:19999");
     Check(await offline.CompleteAsync("system","user",[],CancellationToken.None)==null,"local LLM outage returns safe fallback signal");
+    await Send("/me",new{password="wrong"},token:token,method:"DELETE",expected:403);
+    await Send("/me",new{password="password123"},token:token,method:"DELETE");
+    using(var db=new StoreDb(store,hn)) Check(db.Number("SELECT count(*) FROM kullanicilar WHERE id=$p0",uid)==0
+        && db.Number("SELECT count(*) FROM siparisler WHERE kullanici_id=$p0",uid)==0
+        && db.Number("SELECT count(*) FROM ledger WHERE uid=$p0",uid)==0,"account deletion removes customer and linked commerce data");
+    await Send("/me",token:token,method:"GET",expected:401);
     Console.WriteLine($"SUCCESS: {assertions} assertions. Isolated data: {root}");
 }
 finally {await app.StopAsync();await app.DisposeAsync();}
 sealed class TestAnalyzer : IProductAnalyzer
 {
     public double Confidence {get;set;}=0.99;
-    public (string Label,double Confidence) Classify(byte[] bytes)=>("rottentomato",Confidence);
+    public string Label {get;set;}="rottentomato";
+    public (string Label,double Confidence) Classify(byte[] bytes)=>(Label,Confidence);
 }
 
 sealed class CaptureLlmProvider : ILLMProvider

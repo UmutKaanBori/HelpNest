@@ -39,14 +39,14 @@ Bu tablo mimari farkları anlatır; diğer ürünlerin tüm sürümleri için bi
 ## Temel özellikler
 
 - **Sipariş:** Ürün ve miktar toplanır, stok/fiyat ile kargo tutarı yeniden hesaplanır, ücretsiz kargoya kalan tutar ve isteğe bağlı ürün önerileri gösterilir. Son toplam müşteri tarafından onaylanınca sipariş oluşturulur ve tutar bakiyeden düşülür. Yetersiz bakiye işlem öncesinde bildirilir.
-- **İade:** Müşteri sipariş kalemini seçer, açıklama ve ürün fotoğrafı yükler. Sipariş sahipliği, tarih, ödeme, mağaza politikası ve görüntü analizi birlikte değerlendirilir. Uygun durum otomatik onay ve bakiye iadesiyle sonuçlanabilir; belirsiz durum temsilciye gider.
+- **İade:** Müşteri her ürün kalemi için ayrı fotoğraf ve açıklama yükler. Sipariş sahipliği, tarih, ödeme, mağaza politikası ve görüntü analizi birlikte değerlendirilir. Yüksek güvenle farklı ürün tanınırsa talep reddedilir; belirsiz durum temsilciye gider. Demo mağazada kalite bildirimi 48 saat, ücretsiz kargo eşiği 250 TL'dir.
 - **İptal ve adres:** Bekleyen iade veya uygun sipariş iptal edilebilir. Siparişin ve bakiyenin durumu birlikte güncellenir. Adres değişikliği için ilgili siparişin durumu kontrol edilir.
 - **Yönetim paneli:** Görüşme yanıtlama, sipariş tarih/saat ve kalemlerini görme, teslimatı onaylama, iadeleri inceleme ve yetkili para iadesi işlemleri bulunur. Yerel demoda sipariş beş saniye sonra hazırlanmış görünür; teslimat panelden onaylanır.
 - **Konuşma hafızası:** Sepet, eksik bilgi, bekleyen onay ve işlem sonucu görüşme bazında saklanır. Müşteri fikrini değiştirdiğinde eski onay geçersiz olur.
 
 ## Politika PDF'i ve RAG
 
-Mağaza sahibi **HelpNest yönetimi → Şirket Politikaları** bölümünden metin içeren PDF yükler:
+Mağaza sahibi HelpNest hesabını oluşturduktan hemen sonra, entegrasyon anahtarı açılmadan önce metin içeren politika PDF'ini yükler. Sonraki sürümleri **HelpNest yönetimi → Politikalar** bölümünden yükleyebilir:
 
 1. .NET servisi PDF metnini çıkarır ve mağazaya özel bilgi parçaları olarak indeksler.
 2. İade süresi ve kargo tutarları gibi açık kurallar ile iptal, adres ve görsel koşullarına ait kaynak cümleleri öneri ekranında görünür. Yerel model kısa sürede yanıt vermezse bu adım yine tamamlanır.
@@ -91,9 +91,17 @@ WooCommerce kurulumu için [ayrı bağlantı kılavuzunu](adapters/woocommerce-p
 
 Windows x64 ve .NET 10 SDK gereklidir. İlk kurulumda paketler hazır değilse internet bağlantısıyla `dotnet restore HelpNest/HelpNest.csproj` çalıştırın. Ardından:
 
+İki PowerShell penceresinde sırasıyla çalıştırın:
+
 ```powershell
-.\baslat.bat
+.\pencere-1-helpnest-magaza.bat
 ```
+
+```powershell
+.\pencere-2-yerel-model.bat
+```
+
+İkinci betik, depoda tutulmayan GGUF dosyalarını ve yerel `llama-server.exe` dosyasını kontrol eder. Model hazır değilse ilk betik tek başına çalışır; sohbet mevcut kural ve politika yanıtlarına düşer.
 
 | Arayüz | Adres |
 | --- | --- |
@@ -101,9 +109,13 @@ Windows x64 ve .NET 10 SDK gereklidir. İlk kurulumda paketler hazır değilse i
 | Yerel mağaza yönetimi | [http://localhost:8000/magaza-yonetim](http://localhost:8000/magaza-yonetim) |
 | HelpNest yönetimi | [http://localhost:5090](http://localhost:5090) |
 
-Bu üç adres yerel demoda aynı .NET uygulamasının farklı arayüzleridir. Mağaza yönetimi giriş ekranı olmadan açılır; geçici oturum yalnızca aynı bilgisayardaki yerel mağaza portundan alınır. Bu kolaylık gerçek bir internet mağazasının yönetici kimlik doğrulaması yerine geçmez.
+Bu üç adres yerel demoda aynı .NET uygulamasının farklı arayüzleridir. Müşteri görüşmeleri, sipariş iptali, adres düzeltmesi, para iadesi, teslimat onayı ve iade incelemesi mağaza yönetim panelindedir. HelpNest arayüzü widget, politika, model ve yetkili ayarlarını yönetir. Mağaza yönetimindeki **Widget entegrasyonu** sayfasına HelpNest adresini (`http://127.0.0.1:5090`) ve HelpNest mağaza ayarlarından aldığınız widget anahtarını girip gösterimi açın. Panel anahtarı HelpNest sunucusunda doğrular; bağlantı artık mağaza açılışında kendiliğinden kurulmaz. Mağaza yönetimi giriş ekranı olmadan açılır; geçici oturum yalnızca aynı bilgisayardaki yerel mağaza portundan alınır. Bu kolaylık gerçek bir internet mağazasının yönetici kimlik doğrulaması yerine geçmez.
 
-Yerel NestLM kullanmak için `llama-server` sürecini ayrı başlatıp `HELPNEST_LLM_BACKEND=llamacpp` ve `HELPNEST_LLM_URL` değişkenlerini ayarlayın. Model dosyaları Git'e eklenmez; komutlar ve Drive dışa aktarma adımları [eğitim kılavuzundadır](llm_training/README.md). LLM olmadan da yerel demo başlatılabilir.
+HelpNest genel bakışındaki görüşme sayıları mağaza bazlı kayıtlı sohbetlerden hesaplanır. “NestAI ile çözüldü” yalnızca müşteri tarafından çözüldü olarak işaretlenen ve temsilci müdahalesi bulunmayan görüşmeleri sayar. Temsilciye aktarılan görüşmeler kapatılsa bile aktarım toplamında kalır. Olumlu değerlendirme yüzdesi, puan veren müşteriler arasındaki 4–5 puan oranıdır; puan yoksa sonuç gösterilmez. Bu metrikler gerçek kullanım olaylarını ölçer, yanıtların nesnel doğruluğunu tek başına kanıtlamaz.
+
+PDF yükleme metni mağazaya özel bilgi parçalarına ayırıp indeksler; çıkarılan parasal kurallar mağaza sahibinin onayını bekler. Politika ve SSS metinlerinden eğitilen küçük sınıflandırıcı, yerel NestLM dil modeli değildir. NestLM açıkken yerel mağazanın kimliği doğrulanmış widget'ında belirsiz işlem niyetlerini yönlendirmeye yardımcı olur. WooCommerce'e gömülen anonim widget bugün katalog ve PDF bilgi tabanını kullanır; bu akışta NestLM ile işlem planlaması yapılmaz.
+
+İkinci betik varsayılan olarak `.test-runs/llama-cpu/llama-server.exe`, kökteki `nestlm-base-Q4_K_M.gguf` ve masaüstündeki `NestLM/nestlm-adapter-f16.gguf` dosyalarını kullanır. Farklı dosya konumları için betikteki yolları düzenleyin. Model dosyaları Git'e eklenmez; Drive dışa aktarma adımları [eğitim kılavuzundadır](llm_training/README.md).
 
 ## Test ve sınırlar
 

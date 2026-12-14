@@ -85,7 +85,7 @@ public sealed class FaceService(string root, string database) : IDisposable
 
         foreach (var f in faces)
         {
-            if (f.Length != center.Length || Cosine(f, faces[0]) < MatchThreshold)
+            if (f.Length != center.Length || faces.Any(other => Cosine(f, other) < MatchThreshold))
                 throw new StoreError(400, "Kareler aynı yüzle eşleşmiyor.");
             for (int i = 0; i < f.Length; i++)
                 center[i] += f[i] / faces.Length;
@@ -152,6 +152,8 @@ public sealed class FaceService(string root, string database) : IDisposable
             throw new StoreError(400, "Yüz doğrulaması için kullanıcı adı veya mağaza bilgisi girin.");
 
         var inputFaces = Frames(body).Select(vision.Face).ToArray();
+        if (inputFaces.Any(face => inputFaces.Any(other => Cosine(face, other) < MatchThreshold)))
+            throw new StoreError(400, "Doğrulama karelerinde aynı yüz net biçimde görünmelidir.");
 
         using var db = Open();
         var candidates = db.Rows(
@@ -168,6 +170,7 @@ public sealed class FaceService(string root, string database) : IDisposable
         string bestName = "";
         long bestOwnerId = 0;
         double bestScore = -1;
+        double secondScore = -1;
 
         foreach (var row in candidates)
         {
@@ -181,14 +184,19 @@ public sealed class FaceService(string root, string database) : IDisposable
             double minScore = scores.Min();
             if (minScore >= MatchThreshold && avgScore > bestScore)
             {
+                secondScore = bestScore;
                 bestScore = avgScore;
                 bestName = (string)(row["authorized_name"] ?? "Yetkili");
                 bestOwnerId = Convert.ToInt64(row["owner_id"]);
             }
+            else if (minScore >= MatchThreshold && avgScore > secondScore)
+                secondScore = avgScore;
         }
 
-        if (bestOwnerId > 0)
+        if (bestOwnerId > 0 && bestScore - secondScore >= 0.04)
             return (bestOwnerId, bestName, Math.Clamp(bestScore, 0, 1));
+        if (bestOwnerId > 0)
+            throw new StoreError(401, "Birden fazla yetkili yüzü benzer görünüyor. Şifreyle giriş yapın veya yüz kayıtlarını yeniden düzenleyin.");
 
         var legacyRows = db.Rows(
             "SELECT f.uid, f.embedding, u.full_name FROM face_embeddings f JOIN users u ON u.id=f.uid WHERE lower(u.username)=$p0 AND u.face_trained=1",

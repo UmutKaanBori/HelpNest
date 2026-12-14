@@ -141,6 +141,14 @@ async function enterPlatform() {
   $("#hn-auth-screen").classList.add("hidden");
   $("#hn-app-shell").classList.remove("hidden");
   updateTopbar();
+  try {
+    const docs = await hnApi("/api/policies/documents");
+    hnState.policyReady = docs.chunkCount > 0;
+  } catch { hnState.policyReady = false; }
+  if (!hnState.policyReady) {
+    switchView("onboarding");
+    return;
+  }
   await loadDashboard(true);
   switchView(hnState.view || "overview");
   if (hnState.pollTimer) clearInterval(hnState.pollTimer);
@@ -151,6 +159,12 @@ async function enterPlatform() {
 }
 
 function switchView(viewName) {
+  if (!hnState.policyReady) viewName = "onboarding";
+  // Müşteri görüşmeleri ve iade kararları mağazanın kendi yönetim panelinde yürütülür.
+  if (viewName === "tickets" || viewName === "returns") {
+    window.location.href = "http://localhost:8000/magaza-yonetim";
+    return;
+  }
   if (viewName !== "face") stopCamera();
   hnState.view = viewName;
   $$(".hn-view").forEach((v) => v.classList.add("hidden"));
@@ -191,9 +205,8 @@ async function loadDashboard(renderPoliciesToo = false) {
 
   const q = data.stats.activeQueue || 0;
   const badge = $("#hn-queue-badge");
-  badge.textContent = String(q);
-  badge.classList.toggle("hot", q > 0);
-  $("#active-queue-count-label").textContent = `${q} bekleyen`;
+  if (badge) { badge.textContent = String(q); badge.classList.toggle("hot", q > 0); }
+  if ($("#active-queue-count-label")) $("#active-queue-count-label").textContent = `${q} bekleyen`;
 
   renderKpis(data.stats);
   renderTickets(data.tickets);
@@ -208,7 +221,7 @@ async function loadDashboard(renderPoliciesToo = false) {
 function renderKpis(stats) {
   const total = stats.totalTickets || 0;
   const aiRate = total ? stats.aiResolved / total : 0;
-  const sat = stats.avgRating ? `${stats.avgRating}` : "–";
+  const sat = stats.satisfactionPercent == null ? "–" : `%${stats.satisfactionPercent}`;
   const card = (ic, label, value, foot) => `
     <div class="card kpi">
       <div class="kpi-top"><span class="stat-label">${label}</span></div>
@@ -217,9 +230,9 @@ function renderKpis(stats) {
     </div>`;
   $("#hn-kpi-grid").innerHTML =
     card("", "Toplam görüşme", total, "Müşterinin yazdığı konuşmalar") +
-    card("", "NestAI çözdü", stats.aiResolved, `Otomatik çözüm oranı ${UI.pct(aiRate)}`) +
-    card("", "Temsilciye aktarıldı", stats.escalated, `${stats.activeQueue || 0} tanesi şu an bekliyor`) +
-    card("", "Memnuniyet", sat === "–" ? "–" : `${sat}<small class="muted" style="font-size:.9rem"> / 5</small>`, stats.ratingCount ? `${stats.ratingCount} değerlendirme` : "Henüz puan yok");
+    card("", "NestAI ile çözüldü", stats.aiResolved, `Müşteri onaylı · tüm görüşmelerin ${UI.pct(aiRate)}`) +
+    card("", "Temsilciye aktarıldı", stats.escalated, `${stats.activeQueue || 0} görüşme temsilcide`) +
+    card("", "Olumlu değerlendirme", sat, stats.ratingCount ? `${stats.ratingCount} puanın 4 veya 5 olanları` : "Henüz puan yok");
 }
 
 function messagesHtml(messages) {
@@ -231,6 +244,7 @@ function messagesHtml(messages) {
 }
 
 function renderTickets(tickets) {
+  if (!$("#hn-active-tickets")) return;
   const active = tickets.filter((t) => t.state === "TEMSILCI");
   const history = tickets.filter((t) => t.state !== "TEMSILCI");
 
@@ -326,7 +340,7 @@ function renderPoliciesForm(policies) {
 function renderModelSummary(store, extra = null) {
   const chunks = store.pdfChunkCount ?? 0;
   const acc = extra?.trainAccuracy ?? store.modelAccuracy ?? 0;
-  $("#model-badge-summary").textContent = `Eğitim doğruluğu %${acc} · ${chunks} parça`;
+  $("#model-badge-summary").textContent = `Politika sınıflandırıcısı · ${chunks} bilgi parçası`;
   const metric = (label, value) => `<div class="metric"><span>${label}</span><strong>${value}</strong></div>`;
   $("#hn-train-metrics").innerHTML = `
     <div class="metric-grid">
@@ -338,7 +352,7 @@ function renderModelSummary(store, extra = null) {
       ${extra ? metric("Süre", `${extra.durationMs} ms`) : ""}
     </div>
     <p class="tiny muted mt-2">Son eğitim: ${esc(shortDate(extra?.trainedAt || store.modelTrainedAt) || "–")} · Mimari: karakter n-gram + kelime TF-IDF → L2 düzenlemeli softmax, açık küme için sınıf merkezine kosinüs kontrolü.</p>
-    <p class="tiny muted">Not: Eğitim doğruluğu eğitim verisi üzerinde ölçülür; gerçek başarıyı ML laboratuvarındaki denemeler ve temsilci aktarım oranı gösterir.</p>`;
+    <p class="tiny muted">Bu sınıflandırıcı NestLM değildir. Eğitim doğruluğu yalnızca eğitim örneklerindeki uyumu gösterir; canlı sohbet başarısı genel bakıştaki müşteri onayları ve puanlarla izlenir.</p>`;
 }
 
 /* ================= Authorized faces ================= */
@@ -441,42 +455,49 @@ function bindEvents() {
     renderPendingRegAuthorizedFaces();
   };
 
-  $("#hn-reg-policy-pdf").onchange = (e) => {
-    const file = e.target.files?.[0];
-    const info = $("#hn-reg-pdf-info");
-    if (!file) return info.classList.add("hidden");
-    info.className = "status-note ok";
-    info.textContent = `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB) seçildi.`;
-  };
-
   $("#hn-form-register").onsubmit = async (e) => {
     e.preventDefault();
-    const pdfFile = $("#hn-reg-policy-pdf")?.files?.[0];
-    if (!pdfFile) return toast("Politika PDF'ini seçin.", true);
-    if (pdfFile.size > 10 * 1024 * 1024) return toast("PDF en fazla 10 MB olabilir.", true);
     const authorizedFaces = $("#hn-reg-enable-face")?.checked ? hnState.pendingAuthorizedFaces : [];
     const submitBtn = $("#hn-form-register button[type='submit']");
     const prev = submitBtn.textContent;
     submitBtn.disabled = true;
-    submitBtn.textContent = "PDF taranıyor, bilgi indeksi hazırlanıyor…";
+    submitBtn.textContent = "Mağaza oluşturuluyor…";
     try {
       const fd = new FormData();
       fd.append("fullName", $("#hn-reg-name").value.trim());
       fd.append("storeName", $("#hn-reg-store").value.trim());
       fd.append("username", $("#hn-reg-user").value.trim());
       fd.append("password", $("#hn-reg-pass").value);
-      fd.append("policyPdf", pdfFile);
       fd.append("authorizedFaces", JSON.stringify(authorizedFaces));
       const payload = await hnApi("/api/auth/register", { method: "POST", body: fd });
       hnState.pendingAuthorizedFaces = [];
       renderPendingRegAuthorizedFaces();
       e.target.reset();
-      $("#hn-reg-pdf-info")?.classList.add("hidden");
-      toast("Mağazanız hazır. Politikalarınız bilgi tabanına eklendi.");
-      hnState.view = "overview";
+      toast("Mağazanız oluşturuldu. Şimdi politika PDF'inizi yükleyin.");
+      hnState.view = "onboarding";
       saveHnSession(payload, "");
     } catch (err) { toast(err.message, true); }
     finally { submitBtn.disabled = false; submitBtn.textContent = prev; }
+  };
+
+  $("#hn-onboarding-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const file = $("#hn-onboarding-pdf").files?.[0];
+    if (!file || file.size > 10 * 1024 * 1024) return toast("En fazla 10 MB boyutunda bir PDF seçin.", true);
+    const button = e.target.querySelector("button[type=submit]");
+    button.disabled = true;
+    const status = $("#hn-onboarding-status");
+    status.className = "status-note";
+    status.textContent = "Politika PDF'i taranıyor…";
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      await hnApi("/api/policies/pdf", { method: "POST", body: form });
+      hnState.view = "overview";
+      saveHnSession(await hnApi("/api/auth/me"), "");
+      toast("Politikalar indekslendi. Widget bağlantısı hazır.");
+    } catch (err) { status.className = "status-note error"; status.textContent = err.message; }
+    finally { button.disabled = false; }
   };
 
   $("#btn-login-start-cam").onclick = () => startCamera($("#login-video"), $("#login-cam-placeholder"), $("#login-face-guide"), $("#btn-login-scan-face"));
@@ -493,7 +514,7 @@ function bindEvents() {
 
   $("#hn-logout-btn").onclick = async () => { try { await hnApi("/api/auth/logout", { method: "POST" }); } catch {} clearHnSession(); };
 
-  $("#hn-active-tickets").onclick = async (e) => {
+  if ($("#hn-active-tickets")) $("#hn-active-tickets").onclick = async (e) => {
     const closeBtn = e.target.closest("[data-close-ticket]");
     if (closeBtn) {
       try {
@@ -518,7 +539,7 @@ function bindEvents() {
       } catch (err) { toast(err.message, true); }
     }
   };
-  $("#hn-active-tickets").onkeydown = (e) => {
+  if ($("#hn-active-tickets")) $("#hn-active-tickets").onkeydown = (e) => {
     if (e.key === "Enter" && e.target.matches("[data-reply-input]")) { e.preventDefault(); $(`[data-reply-btn="${e.target.dataset.replyInput}"]`)?.click(); }
   };
 
@@ -557,22 +578,22 @@ function bindEvents() {
     e.preventDefault();
     const btn = $("#btn-save-train-policies");
     btn.disabled = true;
-    btn.textContent = "Model eğitiliyor…";
+    btn.textContent = "Sınıflandırıcı güncelleniyor…";
     try {
       const policies = $$("[data-policy-key]").map((el) => ({ key: el.dataset.policyKey, title: el.dataset.policyTitle, policyText: el.value.trim() }));
       const res = await hnApi("/api/policies/save", { method: "POST", json: { policies } });
       await loadDashboard(true);
       renderModelSummary(hnState.store, res);
-      toast(`Model ${res.durationMs} ms'de eğitildi.`);
+      toast(`Politika sınıflandırıcısı ${res.durationMs} ms'de güncellendi.`);
     } catch (err) { toast(err.message, true); }
-    finally { btn.disabled = false; btn.textContent = "Kaydet ve modeli eğit"; }
+    finally { btn.disabled = false; btn.textContent = "Kaydet ve sınıflandırıcıyı güncelle"; }
   };
   $("#btn-retrain-only").onclick = async () => {
     try {
       const res = await hnApi("/api/model/train", { method: "POST" });
       await loadDashboard(false);
       renderModelSummary(hnState.store, res);
-      toast(`Model yeniden eğitildi (${res.durationMs} ms).`);
+      toast(`Politika sınıflandırıcısı güncellendi (${res.durationMs} ms).`);
     } catch (err) { toast(err.message, true); }
   };
 

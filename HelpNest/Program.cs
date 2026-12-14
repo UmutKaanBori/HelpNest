@@ -185,6 +185,12 @@ void InitDatabase()
             confidence REAL,
             created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS widget_handoff_pending (
+            ticket_id TEXT PRIMARY KEY,
+            store_id INTEGER NOT NULL,
+            reason TEXT NOT NULL,
+            confidence REAL NOT NULL DEFAULT 0
+        );
         """;
     cmd.ExecuteNonQuery();
 
@@ -211,6 +217,13 @@ void InitDatabase()
 
     PdfKnowledgeService.EnsureSchema(db);
     PolicyRuleProposalService.EnsureSchema(db);
+}
+
+void SelectLocalDemoStoreIfUnset(long storeId)
+{
+    using var commerceDb = new StoreDb(ManavDbPath(), dbPath);
+    commerceDb.Initialize();
+    commerceDb.Execute("INSERT OR IGNORE INTO magaza_ayarlari(anahtar,deger) VALUES('demo_store_id',$p0)", storeId.ToString());
 }
 
 string ManavDbPath() => Environment.GetEnvironmentVariable("MANAV_DB") ?? Path.Combine(projectRoot, "manav_v2.db");
@@ -242,19 +255,6 @@ void ApplyExtractedRulesToCommercePolicy(long storeId, ExtractedCommerceRules ru
         """,
         storeId, returnDays, threshold, freeShipping, shipping, returnsEnabled ? 1 : 0
     );
-}
-
-void TryAutoBindCommerceStoreIfUnbound(string widgetKey)
-{
-    using var commerceDb = new StoreDb(ManavDbPath(), dbPath);
-    commerceDb.Initialize();
-    if (CommerceTools.Store(commerceDb) == 0)
-    {
-        commerceDb.Execute(
-            "INSERT INTO magaza_ayarlari VALUES('widget_api_key',$p0) ON CONFLICT(anahtar) DO UPDATE SET deger=excluded.deger",
-            widgetKey
-        );
-    }
 }
 
 InitDatabase();
@@ -363,7 +363,7 @@ object? BuildUserSessionPayload(SqliteConnection db, long userId, string authMet
         {
             id = r.GetInt64(6),
             storeName = r.GetString(7),
-            widgetKey = r.GetString(8),
+            widgetKey = r.GetString(8).StartsWith("PENDING-", StringComparison.Ordinal) ? "" : r.GetString(8),
             modelTrainedAt = r.GetString(9),
             modelAccuracy = r.GetDouble(10),
             modelSamples = r.GetInt32(11)
@@ -460,12 +460,10 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
         password = form["password"].ToString();
 
         var pdfFile = form.Files.GetFile("policyPdf") ?? form.Files.GetFile("file");
-        if (pdfFile == null || pdfFile.Length == 0)
-            return Results.BadRequest(new { detail = "Mağaza kaydı sırasında mağaza politikalarını içeren PDF dosyasını yükleyin." });
-
-        pdfFileName = Path.GetFileName(pdfFile.FileName);
-        using (var ms = new MemoryStream())
+        if (pdfFile != null && pdfFile.Length > 0)
         {
+            pdfFileName = Path.GetFileName(pdfFile.FileName);
+            using var ms = new MemoryStream();
             await pdfFile.CopyToAsync(ms);
             pdfBytes = ms.ToArray();
         }
@@ -534,7 +532,7 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
 
     long userId = 0;
     long storeId = 0;
-    string widgetKey = GenerateWidgetKey();
+    string widgetKey = pdfBytes == null ? "PENDING-" + Guid.NewGuid().ToString("N") : GenerateWidgetKey();
 
     try
     {
@@ -600,7 +598,7 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
         }
 
         TrainAndPersistStoreModel(db, storeId, storeName);
-        TryAutoBindCommerceStoreIfUnbound(widgetKey);
+        SelectLocalDemoStoreIfUnset(storeId);
     }
     catch
     {
@@ -743,18 +741,21 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
 
     var authorizedFaces = faceService.ListAuthorizedFaces(storeId);
 
-    long totalTickets = 0, aiResolved = 0, escalated = 0, activeQueue = 0, ratingCount = 0;
+    long totalTickets = 0, aiResolved = 0, escalated = 0, activeQueue = 0, ratingCount = 0, positiveRatings = 0;
     double? avgRating = null;
     using (var scmd = db.CreateCommand())
     {
         scmd.CommandText = """
             SELECT
                 COUNT(*),
-                COUNT(CASE WHEN state='COZULDU' THEN 1 END),
-                COUNT(CASE WHEN state IN ('TEMSILCI','KAPATILDI') THEN 1 END),
+                COUNT(CASE WHEN state='COZULDU' AND escalation_reason='' AND NOT EXISTS
+                    (SELECT 1 FROM ticket_messages rep WHERE rep.ticket_id=tickets.id AND rep.sender='Müşteri Temsilcisi') THEN 1 END),
+                COUNT(CASE WHEN escalation_reason<>'' OR state IN ('TEMSILCI','KAPATILDI') OR EXISTS
+                    (SELECT 1 FROM ticket_messages rep WHERE rep.ticket_id=tickets.id AND rep.sender='Müşteri Temsilcisi') THEN 1 END),
                 COUNT(CASE WHEN state='TEMSILCI' THEN 1 END),
                 AVG(rating),
-                COUNT(rating)
+                COUNT(rating),
+                COUNT(CASE WHEN rating>=4 THEN 1 END)
             FROM tickets
             WHERE store_id=$s AND (state='TEMSILCI' OR EXISTS(SELECT 1 FROM ticket_messages m WHERE m.ticket_id=tickets.id AND m.sender='Müşteri'))
             """;
@@ -768,6 +769,7 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
             activeQueue = r.GetInt64(3);
             avgRating = r.IsDBNull(4) ? null : Math.Round(r.GetDouble(4), 2);
             ratingCount = r.GetInt64(5);
+            positiveRatings = r.GetInt64(6);
         }
     }
 
@@ -879,7 +881,8 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
             escalated,
             activeQueue,
             avgRating,
-            ratingCount
+            ratingCount,
+            satisfactionPercent = ratingCount > 0 ? Math.Round(100.0 * positiveRatings / ratingCount, 1) : (double?)null
         },
         tickets
     });
@@ -895,6 +898,8 @@ app.MapPost("/api/store/regenerate-key", (HttpRequest req) =>
     if (st == null) return Results.NotFound();
 
     string newKey = GenerateWidgetKey();
+    if (PdfKnowledgeService.CountStoreChunks(db, st.Value.StoreId) == 0)
+        return Results.Conflict(new { detail = "Entegrasyon anahtarı için önce mağaza politikası PDF'ini yükleyin." });
     using var cmd = db.CreateCommand();
     cmd.CommandText = "UPDATE stores SET widget_key=$k WHERE id=$id";
     cmd.Parameters.AddWithValue("$k", newKey);
@@ -1231,6 +1236,9 @@ app.MapGet("/api/widget/config", (HttpRequest req) =>
         });
     }
 
+    if (PdfKnowledgeService.CountStoreChunks(db, st.Value.StoreId) == 0)
+        return Results.Conflict(new { detail = "Mağaza politikası PDF'i yüklenmeden widget bağlantısı açılamaz." });
+
     var faqs = LoadStoreFaqs(db, st.Value.StoreId)
         .Select(f => new { id = f.Id, question = f.Question, answer = f.Answer })
         .ToList();
@@ -1391,7 +1399,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
             up.ExecuteNonQuery();
         }
     }
-    // 2. Free-text chat message (NO manual requestAgent button/option permitted; automatic handoff only!)
+    // 2. Serbest metin: temsilci aktarımı için müşterinin açık onayı gerekir.
     else if (!string.IsNullOrEmpty(message))
     {
         if (state is "COZULDU" or "KAPATILDI")
@@ -1403,17 +1411,55 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
         if (state == "AI")
         {
             string folded = PolicyMlEngine.FoldTurkishAscii(PolicyMlEngine.NormalizeTurkish(cleanMsg));
+            string pendingReason = "";
+            double pendingConfidence = 0;
+            using (var pending = db.CreateCommand())
+            {
+                pending.CommandText = "SELECT reason,confidence FROM widget_handoff_pending WHERE ticket_id=$id AND store_id=$s";
+                pending.Parameters.AddWithValue("$id", ticketId);
+                pending.Parameters.AddWithValue("$s", st.Value.StoreId);
+                using var pendingRow = pending.ExecuteReader();
+                if (pendingRow.Read()) { pendingReason = pendingRow.GetString(0); pendingConfidence = pendingRow.GetDouble(1); }
+            }
+            bool acceptedHandoff = pendingReason != "" && folded is ("evet" or "onayliyorum" or "onayla" or "tamam");
+            bool declinedHandoff = pendingReason != "" && folded is ("hayir" or "istemiyorum" or "vazgectim" or "gerek yok");
+            if (acceptedHandoff || declinedHandoff)
+            {
+                using var clearPending = db.CreateCommand();
+                clearPending.CommandText = "DELETE FROM widget_handoff_pending WHERE ticket_id=$id AND store_id=$s";
+                clearPending.Parameters.AddWithValue("$id", ticketId);
+                clearPending.Parameters.AddWithValue("$s", st.Value.StoreId);
+                clearPending.ExecuteNonQuery();
+            }
             bool humanRequested = folded.Contains("temsilci") || folded.Contains("canli destek") || folded.Contains("insanla gorus");
             // Anonim widget yalnızca mağazanın canlı, salt okuma kataloğunu sorgular.
-            string? catalogAnswer = humanRequested ? null : await AnonymousCatalogService.TryAnswerAsync(
+            string? catalogAnswer = humanRequested || pendingReason != "" ? null : await AnonymousCatalogService.TryAnswerAsync(
                 st.Value.StoreId, cleanMsg,
                 new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath), ct);
-            var pred = humanRequested
+            var pred = acceptedHandoff
+                ? new PolicyPrediction(true, pendingReason, "Temsilci", "", pendingConfidence)
+                : declinedHandoff
+                    ? new PolicyPrediction(false, "", "Temsilci", "Aktarımı iptal ettim. Buradan yardımcı olmaya devam edebilirim.", 1.0)
+                : pendingReason != ""
+                    ? new PolicyPrediction(false, "", "Temsilci", "Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", 1.0)
+                : humanRequested
                 ? new PolicyPrediction(true, "Müşteri açıkça insan desteği istedi", "Temsilci", "", 1.0)
                 : catalogAnswer != null
                     ? new PolicyPrediction(false, "", "Canlı Ürün Kataloğu", catalogAnswer, 1.0)
                 : PdfKnowledgeService.AnswerFromStoreKnowledge(db, st.Value.StoreId, st.Value.StoreName,
                     GetOrLoadStoreModel(db, st.Value.StoreId, st.Value.StoreName), cleanMsg);
+
+            if (pred.Escalate && !acceptedHandoff)
+            {
+                using var queue = db.CreateCommand();
+                queue.CommandText = "INSERT INTO widget_handoff_pending(ticket_id,store_id,reason,confidence) VALUES($id,$s,$r,$c) ON CONFLICT(ticket_id) DO UPDATE SET reason=excluded.reason,confidence=excluded.confidence";
+                queue.Parameters.AddWithValue("$id", ticketId);
+                queue.Parameters.AddWithValue("$s", st.Value.StoreId);
+                queue.Parameters.AddWithValue("$r", pred.Reason);
+                queue.Parameters.AddWithValue("$c", pred.Confidence);
+                queue.ExecuteNonQuery();
+                pred = new PolicyPrediction(false, "", "Temsilci", "Bu soruyu güvenle yanıtlayamadım. Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", 1.0);
+            }
 
             if (!pred.Escalate)
             {
@@ -1450,7 +1496,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
 
                 AddMsg(
                     "Sistem",
-                    $"Sorunuz mağaza bilgi tabanı ve otomatik kurallar kapsamında çözülemedi ({pred.Reason}). Konuşmanız tüm geçmiş bağlamıyla otomatik olarak canlı müşteri temsilcimize aktarıldı.",
+                    $"Onayınızla görüşmeniz müşteri temsilcisine aktarıldı ({pred.Reason}).",
                     "Otomatik Temsilci Aktarımı",
                     pred.Confidence
                 );
@@ -1610,6 +1656,15 @@ app.MapPost("/api/policies/pdf", async (HttpRequest req) =>
         replaceExistingStoreKnowledge: replaceExisting
     );
 
+    // İlk PDF işlendiğinde entegrasyon anahtarını etkinleştir; kayıt aşamasında bağlantı kurulamaz.
+    using (var activate = db.CreateCommand())
+    {
+        activate.CommandText = "UPDATE stores SET widget_key=$key WHERE id=$id AND widget_key LIKE 'PENDING-%'";
+        activate.Parameters.AddWithValue("$key", GenerateWidgetKey());
+        activate.Parameters.AddWithValue("$id", st.Value.StoreId);
+        activate.ExecuteNonQuery();
+    }
+
     long proposalId = await PolicyRuleProposalService.CreateAsync(db, st.Value.StoreId, indexed, llmProvider, req.HttpContext.RequestAborted);
     var trained = TrainAndPersistStoreModel(db, st.Value.StoreId, st.Value.StoreName);
 
@@ -1693,13 +1748,10 @@ app.MapPost("/api/merchant/demo-session", (HttpRequest req) =>
 
     string storeFile = Environment.GetEnvironmentVariable("MANAV_DB") ?? Path.Combine(projectRoot, "manav_v2.db");
     using var storeDb = new StoreDb(storeFile, dbPath);
-    long storeId = CommerceTools.Store(storeDb);
+    long storeId = storeDb.Number("SELECT CAST(deger AS INTEGER) FROM magaza_ayarlari WHERE anahtar='demo_store_id'");
+    if (storeId == 0) storeId = CommerceTools.Store(storeDb);
     if (storeId == 0 && storeDb.Number("SELECT COUNT(*) FROM hn.stores") == 1)
-    {
-        // Tek mağazalı yerel demoda ilk açılış bağlantısını otomatik tamamla.
         storeId = storeDb.Number("SELECT id FROM hn.stores LIMIT 1");
-        storeDb.Execute("INSERT INTO magaza_ayarlari(anahtar,deger) SELECT 'widget_api_key',widget_key FROM hn.stores WHERE id=$p0 ON CONFLICT(anahtar) DO UPDATE SET deger=excluded.deger", storeId);
-    }
     if (storeId <= 0)
         return Results.Json(new { detail = "Yerel yönetim için tek bir HelpNest mağazası bağlı olmalı." }, statusCode: 409);
     long ownerId = storeDb.Number("SELECT owner_id FROM hn.stores WHERE id=$p0", storeId);

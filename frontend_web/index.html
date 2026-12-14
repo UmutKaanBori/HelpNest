@@ -64,6 +64,7 @@
           <button class="nav-pill active" data-nav="store" type="button">Ürünler</button>
           <button class="nav-pill" data-nav="orders" type="button">Siparişlerim</button>
           <button class="nav-pill" data-nav="returns" type="button">İade</button>
+          <button class="nav-pill" data-nav="account" type="button">Hesabım</button>
         </nav>
 
         <div class="topbar-right">
@@ -148,26 +149,10 @@
             </div>
 
             <form id="form-return" class="stack mt-2">
-              <div class="field">
-                <label for="return-item-select">1. Ürün</label>
-                <select id="return-item-select" required></select>
-              </div>
+              <div class="field"><strong>1. Ürünleri ve her ürün için ayrı fotoğrafı seçin</strong><div id="return-items" class="stack mt-1"></div></div>
 
               <div class="field">
-                <label for="return-photo-input">2. Fotoğraf</label>
-                <label class="dropzone" id="return-dropzone" for="return-photo-input">
-                  <input id="return-photo-input" type="file" accept="image/jpeg,image/png" hidden />
-                  <div id="return-preview-wrap">
-                    <strong>Fotoğraf seçin</strong> veya buraya sürükleyin
-                    <div class="hint mt-1">Ürün kadrajı doldursun, iyi ışıkta ve net çekin.</div>
-                  </div>
-                  <img id="return-preview-img" class="hidden" alt="Yüklenen ürün önizlemesi" />
-                </label>
-                <div id="return-precheck" class="hidden"></div>
-              </div>
-
-              <div class="field">
-                <label for="return-description">3. Ne oldu?</label>
+                <label for="return-description">2. Ne oldu?</label>
                 <textarea id="return-description" minlength="5" maxlength="2000" placeholder="Örn: Domateslerin ikisi ezik ve küflü geldi." required></textarea>
               </div>
 
@@ -180,6 +165,27 @@
           <div class="card">
             <h3>Geçmiş talepler</h3>
             <div id="my-returns-list" class="mt-2"></div>
+          </div>
+        </div>
+      </section>
+      <section id="view-account" class="view hidden">
+        <div class="page-head"><h2>Hesabım</h2></div>
+        <div class="returns-grid">
+          <form id="form-account-address" class="card stack">
+            <h3>Teslimat adresi</h3>
+            <p class="muted small">Yeni siparişlerde bu adres kullanılır.</p>
+            <label for="account-address">Kayıtlı adres</label>
+            <textarea id="account-address" minlength="10" maxlength="1000" placeholder="Mahalle, sokak, kapı no, ilçe / il" required></textarea>
+            <button class="btn btn-primary" type="submit">Adresi kaydet</button>
+          </form>
+          <div class="card stack">
+            <h3>Hesabı sil</h3>
+            <p class="muted small">Hesabınızla birlikte sipariş, iade ve görüşme kayıtlarınız silinir. Bu işlem geri alınamaz.</p>
+            <form id="form-account-delete" class="stack">
+              <label for="account-delete-password">Şifreniz</label>
+              <input id="account-delete-password" type="password" autocomplete="current-password" required />
+              <button class="btn btn-danger" type="submit">Hesabımı sil</button>
+            </form>
           </div>
         </div>
       </section>

@@ -51,8 +51,7 @@ async function loadReturnReviews() {
   const returns = await hnApi("/api/commerce/returns");
   const pending = returns.filter((r) => r.karar === "INCELEMEDE").length;
   const badge = $("#hn-returns-badge");
-  badge.textContent = String(pending);
-  badge.classList.toggle("hot", pending > 0);
+  if (badge) { badge.textContent = String(pending); badge.classList.toggle("hot", pending > 0); }
 
   const shown = returnsState.filter === "ALL" ? returns : returns.filter((r) => r.karar === "INCELEMEDE");
   if (!shown.length) {
@@ -183,14 +182,14 @@ $("#commerce-policy-form").onsubmit = async (e) => {
   } catch (err) { toast(err.message, true); }
 };
 
-$("#returns-filter").onclick = (e) => {
+if ($("#returns-filter")) $("#returns-filter").onclick = (e) => {
   const b = e.target.closest("[data-filter]");
   if (!b) return;
   returnsState.filter = b.dataset.filter;
   $$("#returns-filter button").forEach((x) => x.classList.toggle("active", x === b));
   loadReturnReviews().catch((err) => toast(err.message, true));
 };
-$("#commerce-return-list").onclick = async (e) => {
+if ($("#commerce-return-list")) $("#commerce-return-list").onclick = async (e) => {
   const b = e.target.closest("[data-review]");
   if (!b) return;
   const approve = b.dataset.decision === "ONAYLANDI";
