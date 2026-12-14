@@ -1,80 +1,136 @@
-# HelpNest ve Manavınız
+# HelpNest
 
-HelpNest ve yerel Manavınız demosunun çalışma zamanı **C# / ASP.NET Core .NET 10** kullanır. Mağaza API'si, cüzdan/sipariş/iade işlemleri, PDF ayrıştırma ve indeksleme, destek görüşmeleri, ürün görsel analizi ve yüz doğrulaması tek .NET uygulamasındadır. Tarayıcı arayüzleri HTML/CSS/JavaScript'tir. Gerçek WooCommerce mağazasına bağlanmak için ayrı WordPress sitesine kurulan küçük bir PHP eklentisi `adapters/woocommerce-plugin/` altındadır. Python yalnızca `augment_train.py` ve `export_model.py` model geliştirme betiklerinde kullanılır; uygulamayı çalıştırmak için gerekli değildir.
+**HelpNest**, e-ticaret mağazaları için geliştirilen, mağaza politikalarını ve müşteri işlemlerini aynı destek görüşmesinde birleştiren bir müşteri destek sistemidir. Müşteri NestAI widget'ında doğal Türkçe ile isteğini anlatır; sistem mağazanın kayıtlarını ve politikalarını kontrol eder, yetkili işlemleri yürütür veya gerekli durumda görüşmeyi temsilciye aktarır.
 
-## Başlatma
+Projenin amacı, müşteriyi ayrı sipariş, iade ve destek ekranları arasında dolaştırmadan sorunu çözmek; mağaza sahibine de hangi kuralın, kaydın ve işlemin kullanıldığını gösterebilmektir.
 
-Windows x64 ve .NET 10 SDK ile:
+## Nasıl çalışır?
+
+```mermaid
+flowchart LR
+    M[Müşteri] --> W[Mağaza widget'ı]
+    W --> A[NestAI · konuşma durumu]
+    A --> P[Mağazaya özel politika indeksi]
+    A --> T[C# işlem araçları]
+    T --> S[Mağaza bağlayıcısı]
+    A --> H[Temsilciye aktarım]
+    H --> Y[Mağaza yönetim paneli]
+    Y --> W
+```
+
+- **Müşteri:** “İki kilo mus istiyom” gibi yazım hatalı sipariş isteği, miktar düzeltmesi, görselli iade, sipariş iptali veya adres değişikliği için sohbeti kullanır. Açık ürün ve miktar istekleri yerel modeli beklemeden katalogla eşleştirilir. Sipariş ve adres değişikliği müşteri onayı olmadan tamamlanmaz.
+- **NestAI:** Kısa konuşma durumunu, ilgili mağaza verisini ve gerektiğinde yerel dil modelini kullanır. Model yalnızca niyet ve araç parametresi önerir; fiyat, stok, sahiplik, politika uygunluğu ve para hareketi C# servislerinde doğrulanır.
+- **Temsilci:** Belirsiz görsel, çözülemeyen sorun veya açık insan desteği talebinde görüşmenin geçmişini ve işlem bağlamını devralır. Panelden yanıt verdiğinde müşteri aynı widget'ta mesajı görür ve NestAI o görüşmede durur.
+- **Mağaza sahibi:** Politika PDF'ini yükler, kaynak cümleleriyle çıkarılan kuralları inceler, sayısal işlem kurallarını onaylar, siparişleri ve iadeleri yönetir.
+
+## Yalnızca sohbet eden bir widget'tan farkı
+
+| Alan | HelpNest yaklaşımı |
+| --- | --- |
+| Sohbetten işlem | Sipariş taslağı, fiyat teklifi, adres, iptal ve görselli iade aynı konuşma durumunda ilerler. İşlem seçimi menüsü zorunlu değildir. |
+| Mağaza politikası | Yüklenen PDF mağazaya özel parçalara ayrılır. Yanıtlar ilgili parçalardan oluşturulur; çıkarılan sayısal kurallar mağaza sahibi onayını bekler. |
+| Parasal güvenlik | Dil modeli bakiye değiştiremez. Yetkili araçlar güncel kayıtları yeniden kontrol eder; para hareketleri kuruş cinsinden işlem defterine yazılır. |
+| İnsan desteği | Aktarım nedeni, müşteri mesajları ve sipariş bağlamı temsilciye geçer. Yanıt müşterinin mevcut görüşmesine döner. |
+| Çevrimdışı sunum | Yerel mağaza, HelpNest API'si, PDF indeksi ve görsel çıkarımı aynı bilgisayarda çalışabilir. Yerel dil modeli erişilemezse güvenli akış sürer. |
+| Platform sınırı | Yerel demo tam işlem akışını gösterir. WooCommerce bağlantısının bugün desteklediği işlemler ayrıca ve açıkça belirtilir. |
+
+Bu tablo mimari farkları anlatır; diğer ürünlerin tüm sürümleri için bir özellik karşılaştırması değildir.
+
+## Temel özellikler
+
+- **Sipariş:** Ürün ve miktar toplanır, stok/fiyat ile kargo tutarı yeniden hesaplanır, ücretsiz kargoya kalan tutar ve isteğe bağlı ürün önerileri gösterilir. Son toplam müşteri tarafından onaylanınca sipariş oluşturulur ve tutar bakiyeden düşülür. Yetersiz bakiye işlem öncesinde bildirilir.
+- **İade:** Müşteri sipariş kalemini seçer, açıklama ve ürün fotoğrafı yükler. Sipariş sahipliği, tarih, ödeme, mağaza politikası ve görüntü analizi birlikte değerlendirilir. Uygun durum otomatik onay ve bakiye iadesiyle sonuçlanabilir; belirsiz durum temsilciye gider.
+- **İptal ve adres:** Bekleyen iade veya uygun sipariş iptal edilebilir. Siparişin ve bakiyenin durumu birlikte güncellenir. Adres değişikliği için ilgili siparişin durumu kontrol edilir.
+- **Yönetim paneli:** Görüşme yanıtlama, sipariş tarih/saat ve kalemlerini görme, teslimatı onaylama, iadeleri inceleme ve yetkili para iadesi işlemleri bulunur. Yerel demoda sipariş beş saniye sonra hazırlanmış görünür; teslimat panelden onaylanır.
+- **Konuşma hafızası:** Sepet, eksik bilgi, bekleyen onay ve işlem sonucu görüşme bazında saklanır. Müşteri fikrini değiştirdiğinde eski onay geçersiz olur.
+
+## Politika PDF'i ve RAG
+
+Mağaza sahibi **HelpNest yönetimi → Şirket Politikaları** bölümünden metin içeren PDF yükler:
+
+1. .NET servisi PDF metnini çıkarır ve mağazaya özel bilgi parçaları olarak indeksler.
+2. İade süresi ve kargo tutarları gibi açık kurallar ile iptal, adres ve görsel koşullarına ait kaynak cümleleri öneri ekranında görünür. Yerel model kısa sürede yanıt vermezse bu adım yine tamamlanır.
+3. Mağaza sahibi öneriyi inceler. **Yalnızca onaylanan sayısal kurallar** işlem politikasına aktarılır. Metinsel koşullar destek yanıtları için bilgi tabanında kalır.
+4. Belgede yazan görsel güven eşiği tek başına kalibre edilmiş bir model eşiği sayılmaz ve otomatik etkinleştirilmez.
+
+Belgeler sürümlenir; yeni PDF eski bekleyen önerinin onaylanmasını engeller. Modelden gelen alıntı PDF metninde doğrulanmadan parasal kural olarak kullanılmaz. Taranmış, seçilebilir metni olmayan PDF'ler için OCR henüz yoktur.
+
+## Teknoloji ve yöntemler
+
+| Katman | Kullanılan teknoloji ve rolü |
+| --- | --- |
+| Backend | **C# / ASP.NET Core (.NET 10):** API, konuşma orkestrasyonu, işlem araçları, PDF ve widget servisleri. |
+| Veri | **SQLite:** mağaza, görüşme, sipariş, iade, politika ve bakiye kayıtları. Para hareketleri kuruş cinsinden `ledger` tablosundadır. |
+| Arayüz | **HTML, CSS, JavaScript:** müşteri vitrini, yönetim paneli ve gömülebilir widget. |
+| Politika arama | **PdfPig + mağaza bazlı metin parçaları/TF-IDF vektörleri:** ilgili PDF bölümünü bulma ve kaynaklı yanıt. |
+| Yerel dil modeli | `ILLMProvider` üzerinden **Ollama** veya **llama.cpp**. Model yapılandırılabilir; model kapalıysa katalog, politika ve temsilci akışı devam eder. |
+| Görüntü ve yüz çıkarımı | **ONNX Runtime (C#):** ürün görseli sınıflandırması; YuNet yüz algılama ve SFace embedding çıkarımı. |
+| Model geliştirme | **Qwen3-4B-Instruct-2507 + QLoRA:** Colab'daki Python betikleri yalnızca eğitim/dışa aktarma içindir. Uygulamanın işlem backend'i Python servisine bağlı değildir. |
+| WooCommerce eklentisi | WordPress'e kurulan küçük **PHP/JavaScript** adaptörü; HelpNest'in .NET servisinden ayrıdır. |
+
+NestLM, Qwen temel modelinin HelpNest konuşma örnekleriyle özelleştirilmiş yerel kullanım biçimidir. Her mağaza için ayrı model eğitilmez; mağazalar kendi politika indeksleriyle ayrılır. Eğitim verisi ve Colab adımları [NestLM eğitim kılavuzunda](llm_training/README.md) bulunur. Eğitimdeki pilot test sonucu gerçek müşteri performansı veya yanıt süresi garantisi değildir.
+
+### Veri kaynakları
+
+- Demo ürünleri ve işlemleri yerel mağaza veritabanından gelir; WooCommerce bağlandığında ürün, fiyat ve stok bilgisi onun REST API'sinden okunur.
+- Politika yanıtlarının kaynağı mağaza sahibinin yüklediği PDF ve mağaza için kaydedilen politika metinleridir. Bir mağazanın belgeleri başka mağazanın sohbetine aktarılmaz.
+- NestLM'in pilot yönlendirme örnekleri [`build_dataset.py`](llm_training/build_dataset.py) ile üretilen, kişisel müşteri verisi içermeyen Türkçe senaryolardır.
+- Ürün görseli ve yüz çıkarımında depodaki ONNX dosyaları kullanılır. Ürün modelinin eğitim veri kaynağı bu depoda ayrıntılı belgelenmediği için canlı kullanımdan önce veri kökeni ve doğruluk ayrıca incelenmelidir.
+
+## Mağaza entegrasyonunun mevcut kapsamı
+
+| Bağlantı | Bugünkü durum |
+| --- | --- |
+| **Manavınız yerel demo** | Kimliği doğrulanmış müşteri widget'ı ile sipariş, iade, adres, bakiye ve temsilci akışları çalışır. Demo cüzdanı gerçek ödeme sistemi değildir. |
+| **WooCommerce** | WordPress eklentisi anonim destek widget'ını mağaza vitrinine ekler. C# bağlayıcı REST API üzerinden ürün arama, fiyat ve stok okur. WooCommerce müşterisinin oturumu HelpNest hesabına bağlanmadığı için bu bağlantıda sipariş, iade, adres ve ödeme araçları açık değildir. |
+| **Özel REST adaptörü** | `IStoreConnector` sözleşmesi ve `custom_rest` backend adaptörü vardır. Gerçek mağazanın API sözleşmesi, müşteri kimliği ve işlem yetkileri doğrulanmadan tam ticaret desteği varsayılmaz. |
+
+WooCommerce kurulumu için [ayrı bağlantı kılavuzunu](adapters/woocommerce-plugin/README.md) izleyin. WordPress çekirdeği, WooCommerce kurulumu ve mağaza veritabanı bu depoya eklenmez. HelpNest, mağaza vitrini ve WordPress yönetimi ayrı uygulamalar olarak çalışır.
+
+## Yerel başlatma
+
+Windows x64 ve .NET 10 SDK gereklidir. İlk kurulumda paketler hazır değilse internet bağlantısıyla `dotnet restore HelpNest/HelpNest.csproj` çalıştırın. Ardından:
 
 ```powershell
 .\baslat.bat
 ```
 
-İnternetsiz sunumdan önce aynı makinede bir kez `dotnet restore HelpNest/HelpNest.csproj` çalıştırın. `baslat.bat` hazır paketlerle `--no-restore` kullanır; ilk kurulumda paketler hazır değilse geri yüklemeyi dener. `NU1900`, NuGet güvenlik verisine erişilemediğini belirtir; bir pakette açık bulunduğu anlamına gelmez.
+| Arayüz | Adres |
+| --- | --- |
+| Manavınız vitrini | [http://localhost:8000](http://localhost:8000) |
+| Yerel mağaza yönetimi | [http://localhost:8000/magaza-yonetim](http://localhost:8000/magaza-yonetim) |
+| HelpNest yönetimi | [http://localhost:5090](http://localhost:5090) |
 
-- Yerel Manavınız demosu: http://localhost:8000
-- Yerel mağaza yönetimi: http://localhost:8000/magaza-yonetim
-- HelpNest yönetimi: http://localhost:5090
+Bu üç adres yerel demoda aynı .NET uygulamasının farklı arayüzleridir. Mağaza yönetimi giriş ekranı olmadan açılır; geçici oturum yalnızca aynı bilgisayardaki yerel mağaza portundan alınır. Bu kolaylık gerçek bir internet mağazasının yönetici kimlik doğrulaması yerine geçmez.
 
-Bu adresler aynı .NET demo uygulamasına aittir; mağaza vitrini ve mağaza yönetimi ayrı arayüzlerdir. Yerel mağaza yönetimi giriş ekranı olmadan açılır: yalnızca aynı bilgisayardan, mağaza portunda ve aynı kaynaktan gelen istekler mevcut bağlı mağaza için geçici yönetim oturumu alabilir. Panelde müşteri görüşmeleri, temsilci yanıtı, sipariş tarih/saat ve ürün kalemleri, görselli iade kararı ve yerel widget bağlantısı bulunur. Bu kolaylık yalnızca yerel sunum içindir; gerçek bir mağazada yönetici kimlik doğrulaması gerekir. WordPress Studio'daki WooCommerce sitesini ayrıca çalıştırabilirsiniz; onun yönetimi `wp-admin` içindedir. HelpNest Connector eklentisinin kurulumu [WooCommerce bağlantı kılavuzunda](adapters/woocommerce-plugin/README.md) anlatılır. `http://localhost:8000` yalnızca mevcut sipariş/iade akışlarının yerel test demosudur. Bu demoda yeni müşteri hesabına bir kere 1.000 TL bakiye verilir; gerçek ödeme veya WooCommerce bakiyesi değildir.
+Yerel NestLM kullanmak için `llama-server` sürecini ayrı başlatıp `HELPNEST_LLM_BACKEND=llamacpp` ve `HELPNEST_LLM_URL` değişkenlerini ayarlayın. Model dosyaları Git'e eklenmez; komutlar ve Drive dışa aktarma adımları [eğitim kılavuzundadır](llm_training/README.md). LLM olmadan da yerel demo başlatılabilir.
 
-Mevcut `manav_v2.db` ve `helpnest_v1.db` dosyaları korunur; yeni alanlar eklenerek şema güncellenir. Eski bağlı mağazanın `store_id=0` siparişleri ilk açılışta mevcut bağlantıya atanır. Python yüz profilleri ONNX embedding profilleriyle uyumlu değildir; kullanıcıların şifreyle giriş yapıp yüz profilini yeniden kaydetmesi gerekir.
-
-## Widget işlemleri
-
-Sohbette “sipariş vermek istiyorum”, “iade yapmak istiyorum”, “iadeden vazgeç”, “sipariş iptal”, “adres değiştir” ve “bakiyem” gibi ifadeler ilgili işlem menüsünü açar. Çevrimdışı Türkçe niyet yönlendiricisi ve açık araç çağrıları kullanılır; dış LLM servisi veya ücretli API anahtarı gerekmez.
-
-- Sipariş: sepet fiyatlarını sunucudan hesaplar, kargo ücretini ve ücretsiz kargoya kalan tutarı gösterir; tamamlayıcı ürün/adet önerileri sunar. Kullanıcı toplamı onayladıktan sonra sipariş ve bakiye düşümü aynı işlemde kaydedilir. Yerel demoda sipariş 5 saniye sonra hazırlanmış görünür; teslim edildi durumu mağaza yönetiminden onaylanır.
-- İade: sipariş kalemi, açıklama ve görsel alınır. Sipariş sahipliği, mağaza, ödeme kaydı, iade süresi, politika izni, ürün eşleşmesi ve model güveni kontrol edilir. Uygun hasarlı ürün eşiği sağlarsa temsilciye aktarılmadan ürün tutarı bakiyeye yatırılır. Diğer durumlar görsel, açıklama, güven ve politika kontrolüyle temsilci kuyruğuna girer.
-- İadeden vazgeçme: yalnızca incelemedeki talepler iptal edilebilir. Tamamlanmış bakiye iadeleri geri alınmaz.
-- Sipariş iptali: yalnızca hazırlanan siparişler iptal edilir. Önceden iade edilmiş kalem tutarları düşülerek kalan ödenmiş tutar geri yatırılır.
-- Adres: hesap teslimat adresi ve seçilirse hazırlanan siparişin adresi güncellenir. Kargodaki sipariş değiştirilemez.
-- Hesap, sipariş ve iade listeleri oturum sahibine göre filtrelenir.
-
-Tüm para hareketleri tam sayı kuruş olarak `ledger` tablosundadır. Yazma kilidi, işlem anahtarları ve benzersiz defter referansları çift tahsilatı/çift iadeyi engeller. İstemciden gelen kullanıcı kimliği, fiyat, tahmin etiketi veya güven oranı parasal karara kaynak olamaz.
-
-## Politika ve temsilci yönetimi
-
-**Şirket Politikaları** bölümünde işlem politikasını yükleyin; iade günü, güven eşiği, ücretsiz kargo limiti ve kargo ücretini kaydedin. PDF belgeleri PdfPig ile .NET içinde ayrıştırılarak mevcut politika indeksine eklenir. Metin içermeyen taranmış PDF'ler için OCR henüz yoktur.
-
-Metin/PDF politikaları destek cevapları içindir. Parasal kararlar bu bölümdeki açık, sayısal kurallara dayanır; serbest metin otomatik olarak parasal yetkiye çevrilmez. Mağaza sahibi bu iki alanı tutarlı tutmalıdır.
-
-İade incelemelerinde görsel, müşteri açıklaması, model sonucu ve değerlendirme anındaki politika görüntülenir. Onay, aynı işlem içinde bakiyeye tek seferlik iade yapar. Müşteri aynı destek görüşmesinden sonucu görür. Mağaza bağlantısı ve temsilci işlemleri HelpNest sahibi oturumunu gerektirir; public widget anahtarı işlem yetkisi sağlamaz.
-
-Genel `/widget.js` gömülebilir anonim destek bileşeni soru-cevap sunar; müşteri hesabı gerektiren araçlar şu anda yalnızca kimliği doğrulanmış yerel demo widget'ındadır. WordPress/WooCommerce vitrini ve `wp-admin` kendi uygulaması ve veritabanında çalışır; HelpNest ayrı uygulamadır.
-
-## Mağaza platformu bağlantıları
-
-HelpNest'in mağaza işlemleri `IStoreConnector` üzerinden platformdan ayrılmıştır. Yerel örnek mağaza (`manav_local`) tam işlem akışını kullanır. WooCommerce (`woocommerce`) bağlayıcısı gerçek WooCommerce REST API'sinden ürün arama ve stok/fiyat okumayı destekler. WordPress eklentisi anonim destek widget'ını vitrine ekler; WooCommerce müşteri oturumunu HelpNest müşterisine güvenli biçimde bağlamaz. Bu nedenle WooCommerce sipariş, adres, iade ve bakiye araçları kapalıdır.
-
-Mağaza sahibi **Şirket Politikaları → Mağaza platformu bağlantısı** bölümünden WooCommerce adresini ve sunucu ortam değişkeninin adını kaydeder. Sunucudaki değişkenin değeri `ck_...:cs_...` biçiminde bir WooCommerce REST API anahtar çiftidir. Anahtarlar arayüze veya widget JavaScript'ine yazılmaz. Yerel gösterimde `http://127.0.0.1:...` kullanılabilir; uzak mağazada HTTPS zorunludur. **Bağlantıyı test et** ürün API'sine gerçek bir istek gönderir. Bu ayarlar yalnızca oturum açmış mağaza sahibine açıktır.
-
-## Modeller
-
-- `model/best.onnx`: mevcut `best.pt` dosyasından dışa aktarılan 224×224 RGB sınıflandırıcı; sınıf isimleri `best_classes.json` içindedir. Eğitim sonrası güncellemek için `python export_model.py` kullanılabilir.
-- `face_detection_yunet_2023mar.onnx`: C# YuNet çıktı çözümleme ve NMS.
-- `face_recognition_sface_2021dec.onnx`: beş nokta hizalama ve SFace embedding çıkarımı.
-
-YuNet/SFace giriş ve çıktı düzenleri [OpenCV algılama uygulaması](https://github.com/opencv/opencv/blob/4.x/modules/objdetect/src/face_detect.cpp) ve [yüz doğrulama uygulaması](https://github.com/opencv/opencv/blob/4.x/modules/objdetect/src/face_recognize.cpp) ile uyumludur; çıkarım ONNX Runtime'da çalışır. Eşleştirme skoru kosinüs benzerliğidir, kalibre edilmiş kimlik olasılığı değildir. Birden fazla farklı kare istenir; bu kontrol biyometrik canlılık tespiti değildir. Gerçek kişilerin kabul/red performansı ayrıca doğrulanmalıdır.
-
-Eksik/bozuk ürün modeli otomatik iadeye yol açmaz; uygun görseller incelemeye gider. Yüz modeli eksikse şifreyle giriş kullanılabilir. Native ONNX Runtime DLL'leri bu dağıtımda Windows x64 içindir.
-
-## Geliştirme ve test
+## Test ve sınırlar
 
 ```powershell
-$env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 dotnet build HelpNest/HelpNest.csproj --disable-build-servers
 dotnet run --project tests/IntegrationTests.csproj --disable-build-servers
 ```
 
-Testler `.test-runs` altında izole veritabanları oluşturur ve `127.0.0.1:18891` üzerinde geçici sunucu açar. Parasal karar dalları test sınıflandırıcısıyla deterministik doğrulanır; gerçek ONNX modelleri ayrıca çalıştırılır. Test sınıflandırıcısı üretim HTTP uç noktalarından seçilemez.
+Testler `.test-runs` altında ayrı veritabanları kullanır. [Yerel kabul kontrolü](YEREL_TEST.md), müşteri ve temsilci akışının elle denenmesini anlatır. Ürün görseli ve yüz modellerinin gerçek kullanım başarısı ayrıca ölçülmelidir; yüz eşleştirmesi canlılık tespiti değildir.
 
-Güncel ImageSharp güvenlik düzeltmeleri `3.2.1` sürümündedir. Bu sürüm Debug derlemesini lisans anahtarı olmadan çalıştırır; Release derlemesi için Six Labors lisans anahtarı gerekir. Anahtarı depoya eklemeyin; uygun lisansı edinip derleme ortamında `SixLaborsLicenseKey` olarak sağlayın.
+Canlı ortam için özellikle müşteri kimliği eşleme, yönetici oturumu, ödeme altyapısı, görsel güven eşiğinin kalibrasyonu ve platforma özel işlem izinleri tamamlanmalıdır. ImageSharp'ın mevcut sürümü Debug derlemesini lisans anahtarı olmadan çalıştırır; Release derlemesinin lisans koşulları ayrıca karşılanmalıdır.
 
-`MANAV_DB`, `HELPNEST_DB` ve `HELPNEST_MODELS_DIR` değişkenleri izolasyon veya farklı veri konumu için kullanılabilir. `local_nuget` yerel paket kaynağıdır; ilk restore için mevcut kullanıcı paket önbelleği de kullanılır. Eski FastAPI, Streamlit ve ayrı Commerce sunucusu kaldırılmıştır.
+## Kod haritası
 
-## Yerel konuşma modeli ve kural onayı
+- [`HelpNest/`](HelpNest/) — .NET API, agent, politika, bağlayıcılar ve ONNX çıkarımı.
+- [`frontend_web/`](frontend_web/) — yerel mağaza vitrini ile mağaza yönetim paneli.
+- [`adapters/woocommerce-plugin/`](adapters/woocommerce-plugin/) — WordPress/WooCommerce widget adaptörü.
+- [`llm_training/`](llm_training/) — Colab eğitimi, değerlendirme ve GGUF dışa aktarma.
+- [`tests/`](tests/) — işlem ve tam uygulama senaryoları.
 
-`baslat.bat` sunum akışında harici model çağrısını kapatır. Mevcut politika cevaplama, konuşma taslağı ve otomatik temsilci aktarımı çevrimdışı çalışır. Önceki Ollama sağlayıcısı kodda kalır; yeni model yaklaşımı ayrı değerlendirilecektir. Testte ayrı port kullanmak için `HELPNEST_SHOP_PORT` ayarlanabilir.
+## Teknik kaynaklar
 
-PDF yükleme sırasında çıkarılan parasal kurallar bekleyen öneri olarak saklanır. Mağaza sahibi `GET /api/policies/proposals` ile sürüm ve kaynakları inceler; `POST /api/policies/proposals/{id}/approve` ile onaylar veya `/reject` ile reddeder. Çelişkili öneride onay gövdesinde `{"acceptConflicts":true}` gerekir. Görsel analiz güven eşiği bu onayla etkinleştirilmez; ayrıca kalibre edilmelidir.
+Bu bağlantılar kullanılan teknoloji ve yöntemlerin resmi belgeleridir; HelpNest'e özgü iş kuralları bu depodaki C# kodunda tanımlıdır.
+
+- [ASP.NET Core belgeleri](https://learn.microsoft.com/aspnet/core) ve [ONNX Runtime C# API](https://onnxruntime.ai/docs/get-started/with-csharp.html)
+- [PdfPig projesi](https://github.com/UglyToad/PdfPig) ve [SQLite işlemleri](https://www.sqlite.org/lang_transaction.html)
+- [Qwen3-4B-Instruct-2507 model kartı](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507), [Hugging Face QLoRA açıklaması](https://huggingface.co/docs/transformers/main/quantization/finetune) ve [llama.cpp sunucu belgeleri](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
+- [WooCommerce REST API](https://developer.woocommerce.com/docs/apis/rest-api/) ve [kimlik doğrulama belgeleri](https://developer.woocommerce.com/docs/apis/rest-api/authentication/)
+- [OpenCV YuNet uygulaması](https://github.com/opencv/opencv/blob/4.x/modules/objdetect/src/face_detect.cpp) ve [SFace uygulaması](https://github.com/opencv/opencv/blob/4.x/modules/objdetect/src/face_recognize.cpp)

@@ -1,8 +1,8 @@
 # Yerel kabul kontrolü
 
 1. `baslat.bat` ile başlatın. Yönetim panelinde kayıt/giriş yapın; Şirket Politikaları bölümünden mağazayı bağlayın ve işlem kurallarını yükleyin.
-2. Mağazada müşteri hesabı açın. Widget işlem menüsünden adres kaydedin, bakiyeyi görüntüleyin.
-3. Sepete ürün ekleyin. Widget'ta sipariş oluşturmayı seçin; kargo önerisini kullanın ve güncel toplamı onaylayın. Bakiye düşümünü kontrol edin.
+2. Mağazada müşteri hesabı açın. Widget'a “Bakiyem ne kadar?” ve “Muz almak istiyorum” yazın. Kayıtlı adres yoksa istenen adresi girip kaydedilmesini onaylayın.
+3. Widget'a “İki kilo muz istiyorum” yazın; kargo önerisini ve güncel toplamı inceleyip siparişi onaylayın. Bakiye düşümünü kontrol edin.
 4. Sipariş kalemine açıklama ve ürün fotoğrafıyla iade açın. Model ve politika uygunluğuna göre otomatik onay/bakiye iadesini veya temsilci kuyruğunu kontrol edin.
 5. Bekleyen iadeden vazgeçin; temsilci artık bu kaydı onaylayamamalı. Yeni taleple tekrar deneyin; yönetim panelinden görseli inceleyip onaylayın.
 6. Hazırlanan siparişi iptal edin. Daha önce iade edilmiş tutar ikinci kez eklenmemeli.

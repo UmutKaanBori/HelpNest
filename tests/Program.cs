@@ -332,9 +332,15 @@ try
         var ragAgent=new ConversationAgent(()=>new StoreDb(store,hn),capture,hn);
         await ragAgent.HandleAsync(agentDb,"rag-ticket",uid,1,"Çürük elma için iade talebi açmak istiyorum",CancellationToken.None);
         using var prompt=JsonDocument.Parse(capture.LastUser);
-        var context=prompt.RootElement.GetProperty("policyContext");
-        Check(context.GetArrayLength()==1 && context[0].GetProperty("text").GetString()!.Contains("görseli gereklidir")
-            && !capture.LastUser.Contains("GİZLİ_DİĞER_MAĞAZA"),"agent retrieves only current store's relevant PDF chunk");
+        Check(!prompt.RootElement.TryGetProperty("policyContext",out _)
+            && !capture.LastUser.Contains("GİZLİ_DİĞER_MAĞAZA"),
+            "agent routing prompt omits PDF text and other-store data");
+        using var knowledgeDb=new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={hn}");
+        knowledgeDb.Open();
+        var matches=PdfKnowledgeService.SearchChunks(knowledgeDb,1,"Çürük elma için iade görseli",2);
+        Check(matches.Any(chunk=>chunk.ChunkText.Contains("görseli gereklidir"))
+            &&matches.All(chunk=>!chunk.ChunkText.Contains("GİZLİ_DİĞER_MAĞAZA")),
+            "policy retrieval remains scoped to the current store");
     }
     using(var policyDb=new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={hn}"))
     {
