@@ -8,9 +8,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from huggingface_hub import snapshot_download
-
-
 BASE_MODEL = "Qwen/Qwen3-4B-Instruct-2507"
 DEFAULT_DRIVE_DIR = "/content/drive/MyDrive/HelpNest-model/nestlm-qwen3-4b"
 
@@ -62,6 +59,7 @@ def main() -> None:
         raise SystemExit("Adaptörün değerlendirildiği temel model beklenenden farklı.")
 
     # Model ağırlıkları eğitim sırasında indirildi; ikinci büyük indirmeyi önle.
+    from huggingface_hub import snapshot_download
     try:
         base = Path(snapshot_download(repo_id=BASE_MODEL, local_files_only=True))
     except Exception as exc:
