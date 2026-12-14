@@ -105,7 +105,11 @@ public sealed class CommerceTools
         var r=db.Rows("SELECT * FROM commerce_policy WHERE store_id=$p0",store)[0];
         return new(Convert.ToInt32(r["return_days"]),Convert.ToDouble(r["threshold"]),Convert.ToInt64(r["free_shipping"]),Convert.ToInt64(r["shipping"]),Convert.ToInt64(r["returns_enabled"])==1);
     }
-    public static long Balance(StoreDb db,long uid) => db.Number("SELECT coalesce(sum(kurus),0) FROM ledger WHERE uid=$p0",uid);
+    // Siparişe yapılan tüm iadeler: kalem iadesi, yönetim panelinden para iadesi ve iptal iadesi.
+public static long Refunded(StoreDb db,long uid,long sid) =>
+    db.Number("SELECT coalesce(sum(l.kurus),0) FROM ledger l JOIN siparis_kalemleri k ON l.ref='iade:'||k.id WHERE l.uid=$p0 AND k.siparis_id=$p1",uid,sid)
+    + db.Number("SELECT coalesce(sum(kurus),0) FROM ledger WHERE uid=$p0 AND (ref LIKE $p1 OR ref=$p2)",uid,"yonetim-iade:"+sid+":%","iptal:"+sid);
+public static long Balance(StoreDb db,long uid) => db.Number("SELECT coalesce(sum(kurus),0) FROM ledger WHERE uid=$p0",uid);
     public static void RefreshOrderStatuses(StoreDb db) => db.Execute(
         "UPDATE siparisler SET durum='HAZIR',hazir_tarihi=datetime(tarih,'+5 seconds') WHERE durum='HAZIRLANIYOR' AND tarih<=datetime('now','-5 seconds')");
     public static object Orders(StoreDb db,long uid)
@@ -170,7 +174,7 @@ public sealed class CommerceTools
             if(!Equals(rows[0]["durum"],"HAZIRLANIYOR")) throw new StoreError(409,"Yalnızca hazırlanan sipariş iptal edilebilir.");
             long paid=-db.Number("SELECT kurus FROM ledger WHERE uid=$p0 AND ref=$p1",uid,"siparis:"+sid);
             if(paid<=0) throw new StoreError(409,"Ödeme kaydı bulunamadı; temsilciyle görüşün.");
-            long refunded=db.Number("SELECT coalesce(sum(l.kurus),0) FROM ledger l JOIN siparis_kalemleri k ON l.ref='iade:'||k.id WHERE l.uid=$p0 AND k.siparis_id=$p1",uid,sid);
+            long refunded=Refunded(db,uid,sid);
             db.Execute("UPDATE siparisler SET durum='IPTAL' WHERE id=$p0",sid);
             db.Execute("UPDATE iadeler SET karar='VAZGECILDI' WHERE karar='INCELEMEDE' AND kalem_id IN (SELECT id FROM siparis_kalemleri WHERE siparis_id=$p0)",sid);
             db.Execute("INSERT INTO ledger VALUES($p0,$p1,$p2)",uid,"iptal:"+sid,Math.Max(0,paid-refunded));

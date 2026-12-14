@@ -26,7 +26,8 @@ public sealed class LlamaCppLlmProvider : ILLMProvider
     public async Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(45));
+        // Yönlendirme isteği kısa olmalı; gecikirse kural tabanlı akışa düşülür.
+        timeout.CancelAfter(TimeSpan.FromSeconds(tools.Length > 0 ? 8 : 30));
         try
         {
             JsonElement function = default;
@@ -48,7 +49,8 @@ public sealed class LlamaCppLlmProvider : ILLMProvider
                                    new { role = "user", content = user } },
                 stream = false,
                 temperature = 0,
-                max_tokens = 512,
+                max_tokens = tools.Length > 0 ? 96 : 384,
+                cache_prompt = true,
                 chat_template_kwargs = new { enable_thinking = false },
                 response_format = responseFormat
             }, timeout.Token);

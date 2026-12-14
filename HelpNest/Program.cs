@@ -1174,6 +1174,49 @@ app.MapPost("/api/tickets/{ticketId}/close", (string ticketId, HttpRequest req) 
     return Results.Ok(new { ok = true });
 });
 
+// Yalnızca tamamlanmış (çözülmüş/kapatılmış) görüşmeler mesajları ve ajan durumuyla birlikte silinebilir.
+app.MapDelete("/api/tickets/{ticketId}", (string ticketId, HttpRequest req) =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return Results.Unauthorized();
+
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, auth.Value.UserId);
+    if (st == null) return Results.NotFound();
+
+    using (var chk = db.CreateCommand())
+    {
+        chk.CommandText = "SELECT state FROM tickets WHERE id=$id AND store_id=$s";
+        chk.Parameters.AddWithValue("$id", ticketId);
+        chk.Parameters.AddWithValue("$s", st.Value.StoreId);
+        var cur = chk.ExecuteScalar() as string;
+        if (cur == null) return Results.NotFound(new { detail = "Görüşme bulunamadı." });
+        if (cur is not ("COZULDU" or "KAPATILDI"))
+            return Results.Conflict(new { detail = "Yalnızca tamamlanmış görüşmeler silinebilir." });
+    }
+
+    using (var commerceDb = new StoreDb(ManavDbPath(), dbPath))
+    {
+        commerceDb.Initialize();
+        if (commerceDb.Number("SELECT count(*) FROM iadeler WHERE ticket_id=$p0 AND karar='INCELEMEDE'", ticketId) > 0)
+            return Results.Conflict(new { detail = "Bu görüşmeye bağlı incelemedeki iade var; önce iadeyi sonuçlandırın." });
+        commerceDb.Execute("DELETE FROM agent_conversations WHERE ticket=$p0", ticketId);
+        commerceDb.Execute("DELETE FROM customer_tickets WHERE ticket=$p0", ticketId);
+    }
+
+    using var tx = db.BeginTransaction();
+    using (var del = db.CreateCommand())
+    {
+        del.Transaction = tx;
+        del.CommandText = "DELETE FROM ticket_messages WHERE ticket_id=$id; DELETE FROM tickets WHERE id=$id AND store_id=$s;";
+        del.Parameters.AddWithValue("$id", ticketId);
+        del.Parameters.AddWithValue("$s", st.Value.StoreId);
+        del.ExecuteNonQuery();
+    }
+    tx.Commit();
+    return Results.Ok(new { ok = true });
+});
+
 // ================= PUBLIC STORE WIDGET API (KEY-AUTHENTICATED PER STORE, AUTOMATIC HANDOFF ONLY) =================
 app.MapGet("/api/widget/config", (HttpRequest req) =>
 {

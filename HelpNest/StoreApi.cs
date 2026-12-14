@@ -946,6 +946,8 @@ public static class StoreApi
                 WHERE s.store_id=$p0 ORDER BY s.tarih DESC, s.id DESC LIMIT 100
                 """, store);
             foreach (var order in orders)
+            {
+                order["iade_kurus"] = CommerceTools.Refunded(db, Convert.ToInt64(order["kullanici_id"]), Convert.ToInt64(order["id"]));
                 order["kalemler"] = db.Rows("""
                     SELECT k.id, k.urun_id, u.ad urun_ad, k.adet, k.birim_fiyat,
                            (SELECT karar FROM iadeler WHERE kalem_id=k.id ORDER BY id DESC LIMIT 1) iade_durumu
@@ -953,7 +955,45 @@ public static class StoreApi
                     JOIN siparisler s ON s.id=k.siparis_id
                     WHERE s.id=$p0 AND s.store_id=$p1 ORDER BY k.id
                     """, order["id"], store);
+            }
             return Results.Ok(orders);
+        });
+
+        // Mağaza yöneticisi sipariş ödemesinin bir kısmını veya tamamını müşteri bakiyesine iade eder.
+        // Toplam iade, ödenen tutarı aşamaz; Idempotency-Key aynı isteğin iki kez işlenmesini engeller.
+        app.MapPost("/api/merchant/orders/{id:long}/refund", (long id, JsonElement b, HttpRequest req) =>
+        {
+            long store = ownerStore(req) ?? throw new StoreError(401, "Yetkili oturumu gerekli.");
+            long amount = CommerceTools.N(b, "amountKurus");
+            string reason = CommerceTools.S(b, "reason");
+            if (amount <= 0) throw new StoreError(400, "İade tutarı sıfırdan büyük olmalıdır.");
+            if (reason.Length > 300) throw new StoreError(400, "Açıklama en fazla 300 karakter olabilir.");
+            string key = req.Headers["Idempotency-Key"].ToString().Trim();
+            if (!Regex.IsMatch(key, "^[A-Za-z0-9-]{8,64}$")) key = Guid.NewGuid().ToString("N");
+
+            using var db = Open();
+            db.Begin();
+            var rows = db.Rows("SELECT kullanici_id FROM siparisler WHERE id=$p0 AND store_id=$p1", id, store);
+            if (rows.Count != 1) throw new StoreError(404, "Sipariş bulunamadı.");
+            long uid = Convert.ToInt64(rows[0]["kullanici_id"]);
+            string reference = $"yonetim-iade:{id}:{key}";
+            if (db.Number("SELECT count(*) FROM ledger WHERE uid=$p0 AND ref=$p1", uid, reference) > 0)
+            {
+                db.Commit();
+                return Results.Ok(new { ok = true, orderId = id, refundedKurus = CommerceTools.Refunded(db, uid, id), duplicate = true });
+            }
+            long paid = -db.Number("SELECT coalesce(sum(kurus),0) FROM ledger WHERE uid=$p0 AND ref=$p1", uid, "siparis:" + id);
+            if (paid <= 0) throw new StoreError(409, "Bu sipariş için ödeme kaydı bulunamadı.");
+            long remaining = paid - CommerceTools.Refunded(db, uid, id);
+            if (amount > remaining)
+                throw new StoreError(409, $"İade edilebilecek en fazla tutar {CommerceTools.Tl(Math.Max(0, remaining))} TL.");
+            db.Execute("INSERT INTO ledger VALUES($p0,$p1,$p2)", uid, reference, amount);
+            string ticket = db.Text("SELECT ticket FROM customer_tickets WHERE uid=$p0 AND store_id=$p1 ORDER BY rowid DESC LIMIT 1", uid, store);
+            if (ticket != "")
+                Message(db, ticket, "Müşteri Temsilcisi",
+                    $"#{id} numaralı siparişiniz için {CommerceTools.Tl(amount)} TL bakiyenize iade edildi." + (reason != "" ? $" Açıklama: {reason}" : ""));
+            db.Commit();
+            return Results.Ok(new { ok = true, orderId = id, amountKurus = amount, refundedKurus = paid - remaining + amount });
         });
 
         app.MapPost("/api/merchant/orders/{id:long}/deliver", (long id, HttpRequest req) =>
@@ -994,6 +1034,10 @@ public static class StoreApi
             {
                 if (db.Number("SELECT count(*) FROM ledger WHERE uid=$p0 AND ref=$p1 AND kurus<0", row["kullanici_id"], "siparis:" + row["sid"]) != 1)
                     throw new StoreError(409, "Ödeme kaydı bulunamadı.");
+                long uidR = Convert.ToInt64(row["kullanici_id"]), sidR = Convert.ToInt64(row["sid"]);
+                long paidR = -db.Number("SELECT kurus FROM ledger WHERE uid=$p0 AND ref=$p1", uidR, "siparis:" + sidR);
+                if (Convert.ToInt64(row["amount"]) > paidR - CommerceTools.Refunded(db, uidR, sidR))
+                    throw new StoreError(409, "Bu siparişe daha önce yapılan iadeler nedeniyle kalem tutarı iade edilemez.");
                 db.Execute("INSERT INTO ledger VALUES($p0,$p1,$p2)", row["kullanici_id"], "iade:" + row["kalem_id"], row["amount"]);
             }
 

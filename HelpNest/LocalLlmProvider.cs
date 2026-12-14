@@ -33,7 +33,7 @@ public sealed class OllamaLlmProvider : ILLMProvider
     {
         if (!IsConfigured) return null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(45));
+        timeout.CancelAfter(TimeSpan.FromSeconds(tools.Length > 0 ? 8 : 30));
         try
         {
             using var response = await Client.PostAsJsonAsync(endpoint, new
@@ -42,8 +42,8 @@ public sealed class OllamaLlmProvider : ILLMProvider
                 messages = new[] { new { role = "system", content = system }, new { role = "user", content = user } },
                 tools,
                 stream = false,
-                keep_alive = "10m",
-                options = new { temperature = 0.1 }
+                keep_alive = "60m",
+                options = new { temperature = 0.1, num_predict = tools.Length > 0 ? 96 : 384 }
             }, timeout.Token);
             if (!response.IsSuccessStatusCode) return null;
             using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(timeout.Token), cancellationToken: timeout.Token);
@@ -84,7 +84,7 @@ public sealed class OllamaLlmProvider : ILLMProvider
                 model,
                 messages = new[] { new { role = "system", content = system }, new { role = "user", content = user } },
                 stream = true,
-                keep_alive = "10m"
+                keep_alive = "60m"
             })
         };
         HttpResponseMessage response;

@@ -434,8 +434,15 @@ public static class PolicyMlEngine
     {
         string path = Path.Combine(modelsDir, $"store_{storeId}_model.json");
         if (!File.Exists(path)) return null;
-        return JsonSerializer.Deserialize<TrainedStoreModel>(File.ReadAllText(path));
+        // Dosya değişmedikçe her widget mesajında yeniden okunup çözülmez.
+        var stamp = File.GetLastWriteTimeUtc(path);
+        if (ModelCache.TryGetValue(path, out var cached) && cached.Stamp == stamp) return cached.Model;
+        var model = JsonSerializer.Deserialize<TrainedStoreModel>(File.ReadAllText(path));
+        ModelCache[path] = (stamp, model);
+        return model;
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Stamp, TrainedStoreModel? Model)> ModelCache = new();
 
     public static PolicyPrediction Predict(TrainedStoreModel? model, string userMessage)
     {
