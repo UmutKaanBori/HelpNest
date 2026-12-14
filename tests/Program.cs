@@ -294,6 +294,22 @@ try
         var modelAgent=new ConversationAgent(()=>new StoreDb(store,hn),provider);
         var modelTurn=await modelAgent.HandleAsync(agentDb,"model-ticket",uid,1,"Sarı olanı sepete ekle",CancellationToken.None);
         Check(modelTurn.Handled&&modelAgent.Load(agentDb,"model-ticket",uid,1).Items.Single().urun_id==7,"model function call is validated against product catalog");
+
+        var fastAgent=new ConversationAgent(()=>new StoreDb(store,hn),new ThrowingLlmProvider());
+        var typoTurn=await fastAgent.HandleAsync(agentDb,"typo-ticket",uid,1,"iki kilo mus istiyom",CancellationToken.None);
+        var typoState=fastAgent.Load(agentDb,"typo-ticket",uid,1);
+        int muzId=(int)agentDb.Number("SELECT id FROM urunler WHERE ad='Muz'");
+        Check(typoTurn.Handled&&typoState.Items.Single().urun_id==muzId&&typoState.Items.Single().adet==2
+            &&typoTurn.Answer.Contains("Muz"),"spoken quantity and one-letter product typo are resolved without model latency");
+        await fastAgent.HandleAsync(agentDb,"typo-ticket",uid,1,"iki kilo değil bir kilo olsun",CancellationToken.None);
+        Check(fastAgent.Load(agentDb,"typo-ticket",uid,1).Items.Single().adet==1,
+            "spoken correction updates the existing order draft without model latency");
+        agentDb.Execute("INSERT INTO urunler(ad,emoji,kategori,fiyat) VALUES('Mut','🍐','Meyve',20)");
+        var uncertain=await fastAgent.HandleAsync(agentDb,"ambiguous-ticket",uid,1,"iki kilo mus istiyom",CancellationToken.None);
+        Check(uncertain.Handled&&uncertain.Answer.Contains("Muz")&&uncertain.Answer.Contains("Mut")
+            &&fastAgent.Load(agentDb,"ambiguous-ticket",uid,1).Items.Count==0,
+            "ambiguous typo asks which catalog product was intended");
+        agentDb.Execute("DELETE FROM urunler WHERE ad='Mut'");
     }
     using(var knowledgeDb=new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={hn}"))
     {
@@ -403,6 +419,15 @@ sealed class DelayedLlmProvider : ILLMProvider
 {
     public async Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken cancellationToken)
     { await Task.Delay(Timeout.InfiniteTimeSpan,cancellationToken); return null; }
+    public async IAsyncEnumerable<string> StreamAsync(string system, string user,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    { await Task.CompletedTask; yield break; }
+}
+
+sealed class ThrowingLlmProvider : ILLMProvider
+{
+    public Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken cancellationToken) =>
+        throw new Exception("Fast catalog route unexpectedly called the local model.");
     public async IAsyncEnumerable<string> StreamAsync(string system, string user,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     { await Task.CompletedTask; yield break; }
