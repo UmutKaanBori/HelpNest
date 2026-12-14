@@ -39,6 +39,17 @@ def publish(source: Path, target: Path) -> None:
     print(f"Drive'a kaydedildi: {target}", flush=True)
 
 
+def complete_base_snapshot(folder: Path) -> bool:
+    """Dönüştürücü için gereken yapılandırma, tokenizer ve bütün ağırlıkları doğrula."""
+    if not (folder / "config.json").is_file() or not (folder / "tokenizer.json").is_file():
+        return False
+    index = folder / "model.safetensors.index.json"
+    if index.is_file():
+        shards = set(json.loads(index.read_text(encoding="utf-8"))["weight_map"].values())
+        return bool(shards) and all((folder / shard).is_file() for shard in shards)
+    return (folder / "model.safetensors").is_file()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--drive-dir", default=DEFAULT_DRIVE_DIR)
@@ -58,12 +69,18 @@ def main() -> None:
     if evaluation.get("model") != BASE_MODEL:
         raise SystemExit("Adaptörün değerlendirildiği temel model beklenenden farklı.")
 
-    # Model ağırlıkları eğitim sırasında indirildi; ikinci büyük indirmeyi önle.
+    # Önce eğitim önbelleğini kullan; eksik shard varsa yalnızca eksiği Hub'dan al.
     from huggingface_hub import snapshot_download
+    patterns = ["*.json", "*.safetensors", "*.model", "*.txt"]
     try:
-        base = Path(snapshot_download(repo_id=BASE_MODEL, local_files_only=True))
-    except Exception as exc:
-        raise SystemExit("Temel model Colab önbelleğinde yok. Eğitim oturumundaki aynı çalışma zamanını kullanın.") from exc
+        base = Path(snapshot_download(repo_id=BASE_MODEL, allow_patterns=patterns, local_files_only=True))
+    except Exception:
+        base = None
+    if base is None or not complete_base_snapshot(base):
+        print("Temel model önbelleği eksik; Hugging Face eksik dosyaları indiriyor.", flush=True)
+        base = Path(snapshot_download(repo_id=BASE_MODEL, allow_patterns=patterns))
+    if not complete_base_snapshot(base):
+        raise SystemExit("Temel model dosyaları eksik; GGUF dönüşümü başlatılmadı.")
 
     work = Path(args.work_dir)
     work.mkdir(parents=True, exist_ok=True)
