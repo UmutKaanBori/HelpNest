@@ -1111,6 +1111,8 @@ app.MapPost("/api/tickets/{ticketId}/reply", (string ticketId, JsonElement body,
         chk.Parameters.AddWithValue("$s", st.Value.StoreId);
         var cur = chk.ExecuteScalar() as string;
         if (cur == null) return Results.NotFound(new { detail = "Talep bulunamadı." });
+        if (cur is not ("AI" or "TEMSILCI"))
+            return Results.Conflict(new { detail = "Kapanmış görüşmeye yanıt gönderilemez." });
     }
 
     string now = NowStr();
@@ -1128,9 +1130,10 @@ app.MapPost("/api/tickets/{ticketId}/reply", (string ticketId, JsonElement body,
 
     using (var up = db.CreateCommand())
     {
-        up.CommandText = "UPDATE tickets SET state='TEMSILCI', updated_at=$u WHERE id=$id";
+        up.CommandText = "UPDATE tickets SET state='TEMSILCI', updated_at=$u WHERE id=$id AND store_id=$s";
         up.Parameters.AddWithValue("$u", now);
         up.Parameters.AddWithValue("$id", ticketId);
+        up.Parameters.AddWithValue("$s", st.Value.StoreId);
         up.ExecuteNonQuery();
     }
 

@@ -101,7 +101,7 @@ function renderTickets() {
   <p class="small muted">Aktarım: ${esc(active.escalationReason || "Yok")}</p>
   ${active.contextSummary ? `<details><summary>İşlem bağlamı</summary><p class="small">${esc(active.contextSummary)}</p></details>` : ""}
   <div class="messages">${active.messages.map((m) => `<div class="bubble ${m.sender === "Müşteri Temsilcisi" ? "agent" : ""}"><strong>${esc(["HelpNest AI", "Politika Modeli"].includes(m.sender) ? "NestAI" : m.sender)}</strong><div>${esc(m.message)}</div><div class="small muted">${when(m.createdAt)}</div></div>`).join("")}</div>
-  ${active.state === "TEMSILCI" ? `<form id="reply-form" class="reply-form"><textarea id="reply-text" data-reply-ticket="${esc(active.id)}" placeholder="Müşteriye yanıt yazın" required>${esc(state.replyDrafts[active.id] || "")}</textarea><div class="actions"><button class="primary" type="submit">Yanıt gönder</button><button id="close-ticket" type="button">Görüşmeyi kapat</button></div></form>` : `<p class="muted">Bu görüşme temsilci kuyruğunda değil.</p>`}` : "Bir görüşme seçin."}</div></div>`;
+  ${["AI", "TEMSILCI"].includes(active.state) ? `<form id="reply-form" class="reply-form"><textarea id="reply-text" data-reply-ticket="${esc(active.id)}" placeholder="Müşteriye yanıt yazın" required>${esc(state.replyDrafts[active.id] || "")}</textarea>${active.state === "AI" ? `<p class="small muted">Yanıt gönderdiğinizde görüşmeyi devralırsınız; NestAI bu görüşmede durur.</p>` : ""}<div class="actions"><button class="primary" type="submit">Yanıt gönder</button><button id="close-ticket" type="button">Görüşmeyi kapat</button></div></form>` : `<p class="muted">Bu görüşme kapalı.</p>`}` : "Bir görüşme seçin."}</div></div>`;
 }
 function renderReturns() {
   state.photoUrls.forEach(URL.revokeObjectURL); state.photoUrls = [];
@@ -174,4 +174,8 @@ $("#panel").addEventListener("submit", async (event) => {
   catch (error) { note(error.message, true); }
 });
 enter().catch((error) => note(error.message, true));
-setInterval(() => { if (state.token && state.tab !== "integration") load().catch(() => {}); }, 2500);
+// Temsilci yazarken formu yeniden oluşturmak odağı ve gönderme olayını kaybettirir.
+setInterval(() => {
+  if (state.token && state.tab !== "integration" && !document.activeElement?.closest("#reply-form"))
+    load().catch(() => {});
+}, 2500);

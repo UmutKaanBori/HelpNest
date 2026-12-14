@@ -84,6 +84,14 @@ static class SmokeTests
         Check(humanJson.GetProperty("state").GetString()=="TEMSILCI","anonymous widget explicit human request hands off");
         var humanDashboard=await http.GetFromJsonAsync<JsonElement>("/api/dashboard");
         Check(humanDashboard.GetProperty("tickets").EnumerateArray().Any(t=>t.GetProperty("id").GetString()==anonTicket),"representative dashboard receives handoff");
+        using var representative=new HttpClient {BaseAddress=new Uri(shopUrl)};
+        representative.DefaultRequestHeaders.Authorization=new("Bearer",demoToken);
+        using var agentReply=await representative.PostAsJsonAsync($"/api/tickets/{anonTicket}/reply",new{message="Merhaba, talebinizi inceliyorum."});
+        Check(agentReply.IsSuccessStatusCode,"merchant panel can send a reply to an escalated conversation");
+        using var customerPoll=await http.PostAsJsonAsync("/api/widget/chat",new{key=widgetKey,ticketId=anonTicket});
+        var customerView=await customerPoll.Content.ReadFromJsonAsync<JsonElement>();
+        Check(customerView.GetProperty("messages").EnumerateArray().Any(m=>m.GetProperty("sender").GetString()=="Müşteri Temsilcisi"
+            &&m.GetProperty("message").GetString()=="Merhaba, talebinizi inceliyorum."),"representative reply reaches customer widget");
 
         // Requirement 2: Verify NO manual agent button exists in storefront widget or embed widget, and manual requestAgent is ignored
         Check(!html.Contains("support-agent-btn")&&!html.Contains("Temsilciye Bağlan"),"storefront widget has no manual connect-to-agent button");
@@ -92,6 +100,14 @@ static class SmokeTests
         using var manualEscalationAttempt=await shop.PostAsJsonAsync("/magaza/widget/chat",new{ticketId=ticket.GetProperty("ticketId").GetString(),requestAgent=true});
         var manualState=(await manualEscalationAttempt.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("state").GetString();
         Check(manualState=="AI","manual requestAgent flag cannot force agent escalation");
+        string customerTicket=ticket.GetProperty("ticketId").GetString()!;
+        using var takeover=await representative.PostAsJsonAsync($"/api/tickets/{customerTicket}/reply",new{message="Bu görüşmeyi devraldım."});
+        Check(takeover.IsSuccessStatusCode,"merchant reply can take over an open AI conversation");
+        using var takeoverPoll=await shop.PostAsJsonAsync("/magaza/widget/chat",new{ticketId=customerTicket});
+        var takeoverView=await takeoverPoll.Content.ReadFromJsonAsync<JsonElement>();
+        Check(takeoverView.GetProperty("state").GetString()=="TEMSILCI"
+            &&takeoverView.GetProperty("messages").EnumerateArray().Any(m=>m.GetProperty("message").GetString()=="Bu görüşmeyi devraldım."),
+            "customer sees takeover reply and AI stops");
 
         // Requirement 3: Store registration WITH multipart PDF upload, chunking, vector store indexing & strict PDF grounding
         string pdfStoreUser="pdfowner-"+Guid.NewGuid().ToString("N");
