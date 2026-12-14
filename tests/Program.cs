@@ -337,6 +337,34 @@ try
         var proposal=PolicyRuleProposalService.Get(policyDb,3,proposalId)!.Value;
         Check(proposal.Rules.FreeShippingKurus==75000&&proposal.Rules.ShippingKurus==5990&&
             !proposal.Uncertainty.Contains("çelişen"),"unrelated PDF quote cannot change shipping money rules");
+
+        const string demoPolicy="Teslimattan itibaren 14 gün içinde iade talebi oluşturulabilir. " +
+            "Çürük ürünlerin fotoğrafını yükleyin; %80 güven eşiğinde cüzdan bakiyenize iade edilir. " +
+            "Standart kargo ücreti 49,90 TL'dir. 500 TL ve üzeri siparişlerde ücretsiz kargo uygulanır. " +
+            "Sipariş hazırlanırken kargoya verilmeden önce iptal edilebilir. " +
+            "Kargoya verilmeden önce teslimat adresinizi güncelleyebilirsiniz.";
+        using(var insertDemo=policyDb.CreateCommand())
+        {
+            insertDemo.CommandText="INSERT INTO store_policy_chunks(store_id,document_id,chunk_index,page_number,section_key,section_title,chunk_text,vector_json,created_at) VALUES(3,124,0,1,'genel','Demo Politikası',$t,'{}',datetime('now'))";
+            insertDemo.Parameters.AddWithValue("$t",demoPolicy);
+            insertDemo.ExecuteNonQuery();
+        }
+        var demoIndexed=new PdfIndexResult(124,"demo.pdf",1,demoPolicy.Length,1,
+            new ExtractedCommerceRules(14,50000,4990,0.8,null));
+        long demoProposalId=await PolicyRuleProposalService.CreateAsync(policyDb,3,demoIndexed,
+            new FixedLlmProvider(new LlmReply("",null)),CancellationToken.None);
+        var demoProposal=PolicyRuleProposalService.Get(policyDb,3,demoProposalId)!.Value;
+        Check(demoProposal.Status=="PENDING"&&demoProposal.Rules.CancellationConditions?.Contains("iptal") == true
+            && demoProposal.Rules.AddressChangeConditions?.Contains("adresinizi") == true
+            && demoProposal.Rules.Evidence.TryGetValue("shippingKurus",out var shipSource)
+            && shipSource.Page==1&&shipSource.Quote.Contains("49,90"),
+            "PDF rules remain reviewable with page evidence when local model is unavailable");
+        var modelWait=System.Diagnostics.Stopwatch.StartNew();
+        long slowProposalId=await PolicyRuleProposalService.CreateAsync(policyDb,3,demoIndexed,
+            new DelayedLlmProvider(),CancellationToken.None);
+        Check(modelWait.Elapsed<TimeSpan.FromSeconds(6)
+            && PolicyRuleProposalService.Get(policyDb,3,slowProposalId)!.Value.Status=="PENDING",
+            "PDF proposal does not wait for a slow local model during the demo");
     }
     var offline=new OllamaLlmProvider("test-model","http://127.0.0.1:19999");
     Check(await offline.CompleteAsync("system","user",[],CancellationToken.None)==null,"local LLM outage returns safe fallback signal");
@@ -368,6 +396,15 @@ sealed class FixedLlmProvider(LlmReply reply) : ILLMProvider
 {
     public Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken cancellationToken) => Task.FromResult<LlmReply?>(reply);
     public async IAsyncEnumerable<string> StreamAsync(string system, string user, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    { await Task.CompletedTask; yield break; }
+}
+
+sealed class DelayedLlmProvider : ILLMProvider
+{
+    public async Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken cancellationToken)
+    { await Task.Delay(Timeout.InfiniteTimeSpan,cancellationToken); return null; }
+    public async IAsyncEnumerable<string> StreamAsync(string system, string user,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     { await Task.CompletedTask; yield break; }
 }
 

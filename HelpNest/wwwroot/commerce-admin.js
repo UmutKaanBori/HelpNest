@@ -115,26 +115,31 @@ async function loadProposals() {
   }
   const fmt = (rules) => {
     const parts = [];
-    if (rules.returnDays != null) parts.push(`İade süresi: <strong>${esc(rules.returnDays)} gün</strong>`);
-    if (rules.freeShippingKurus != null) parts.push(`Ücretsiz kargo: <strong>${UI.tl(rules.freeShippingKurus / 100)}</strong>`);
-    if (rules.shippingKurus != null) parts.push(`Kargo bedeli: <strong>${UI.tl(rules.shippingKurus / 100)}</strong>`);
-    if (rules.returnsEnabled != null) parts.push(`Otomatik iade: <strong>${rules.returnsEnabled ? "açık" : "kapalı"}</strong>`);
-    if (rules.visualRequired != null) parts.push(`Görsel: <strong>${rules.visualRequired ? "gerekli" : "gerekli değil"}</strong>`);
-    if (rules.confidenceThreshold != null) parts.push(`Görsel güven eşiği: <strong>%${esc(Math.round(rules.confidenceThreshold * 100))}</strong> (otomatik uygulanmaz)`);
+    const add = (key, label, value) => {
+      if (value == null) return;
+      const source = rules.evidence?.[key];
+      parts.push(`<li>${label}: <strong>${esc(value)}</strong>${source ? `<div class="tiny muted">Sayfa ${esc(source.page)}: “${esc(source.quote)}”</div>` : `<div class="tiny muted">Kaynak cümlesini PDF'de doğrulayın.</div>`}</li>`);
+    };
+    add('returnDays', 'İade süresi', rules.returnDays == null ? null : `${rules.returnDays} gün`);
+    add('freeShippingKurus', 'Ücretsiz kargo', rules.freeShippingKurus == null ? null : UI.tl(rules.freeShippingKurus / 100));
+    add('shippingKurus', 'Kargo bedeli', rules.shippingKurus == null ? null : UI.tl(rules.shippingKurus / 100));
+    add('returnsEnabled', 'İade', rules.returnsEnabled == null ? null : rules.returnsEnabled ? 'açık' : 'kapalı');
+    add('visualRequired', 'Görsel', rules.visualRequired == null ? null : rules.visualRequired ? 'gerekli' : 'gerekli değil');
+    add('confidenceThreshold', 'Görsel güven eşiği', rules.confidenceThreshold == null ? null : `%${Math.round(rules.confidenceThreshold * 100)} (otomatik uygulanmaz)`);
     for (const [key, label] of [
       ['cancellationConditions', 'İptal koşulları'], ['addressChangeConditions', 'Adres değişikliği'],
       ['refundMethod', 'İade yöntemi'], ['campaignRules', 'Kampanya'], ['accountDeletionConditions', 'Hesap silme']
-    ]) if (rules[key]) parts.push(`${label}: <strong>${esc(rules[key])}</strong>`);
-    return parts.length ? `<ul class="items">${parts.map((part) => `<li>${part}</li>`).join('')}</ul>` : "Çıkarılabilir kural bulunamadı";
+    ]) add(key, label, rules[key]);
+    return parts.length ? `<ul class="items">${parts.join('')}</ul>` : "Çıkarılabilir kural bulunamadı";
   };
-  const status = { PENDING: ["badge-amber", "Onay bekliyor"], APPROVED: ["badge-green", "Uygulandı"], REJECTED: ["", "Reddedildi"] };
+  const status = { PENDING: ["badge-amber", "Onay bekliyor"], APPROVED: ["badge-green", "Sayısal kurallar uygulandı"], REJECTED: ["", "Reddedildi"] };
   box.innerHTML = items.map((p) => `
     <div class="proposal">
       <div class="row-between"><strong class="small">v${p.version} · ${esc(p.fileName)}</strong><span class="badge ${status[p.status]?.[0] || ""}">${status[p.status]?.[1] || esc(p.status)}</span></div>
       <div class="small text-2">${fmt(p.rules || {})}</div>
-      ${p.rules?.sourceQuote ? `<div class="note small">Kaynak: ${esc(p.fileName)}, sayfa ${esc(p.rules.sourcePage)} · “${esc(p.rules.sourceQuote)}”</div>` : `<div class="tiny muted">Kaynak belge: ${esc(p.fileName)} · Sayfa alıntısını ayrıca doğrulayın.</div>`}
+      <div class="tiny muted">Kaynak belge: ${esc(p.fileName)}</div>
       ${p.uncertainty ? `<div class="note warn small">${esc(p.uncertainty)}</div>` : ""}
-      ${p.status === "PENDING" ? `<div class="row"><button class="btn btn-primary btn-sm" data-proposal="${p.id}" data-act="approve" data-conflict="${/çelişen/i.test(p.uncertainty || "")}" type="button">Onayla ve uygula</button><button class="btn btn-ghost btn-sm" data-proposal="${p.id}" data-act="reject" type="button">Reddet</button></div>` : ""}
+      ${p.status === "PENDING" ? `<div class="row"><button class="btn btn-primary btn-sm" data-proposal="${p.id}" data-act="approve" data-conflict="${/çelişen/i.test(p.uncertainty || "")}" type="button">Sayısal kuralları onayla ve uygula</button><button class="btn btn-ghost btn-sm" data-proposal="${p.id}" data-act="reject" type="button">Reddet</button></div>` : ""}
     </div>`).join("");
 }
 
@@ -212,7 +217,7 @@ $("#hn-proposals").onclick = async (e) => {
       const conflict = b.dataset.conflict === "true";
       if (conflict && !(await UI.confirm({ title: "Çelişen kurallar var", bodyHtml: "Bu öneri mevcut kurallarla çelişiyor. Yine de uygulansın mı?", confirmText: "Uygula" }))) return;
       await hnApi(`/api/policies/proposals/${b.dataset.proposal}/approve`, { method: "POST", json: { acceptConflicts: conflict } });
-      toast("Kural önerisi uygulandı.");
+      toast("Sayısal kurallar uygulandı; diğer koşullar bilgi tabanında kullanılacak.");
     } else {
       await hnApi(`/api/policies/proposals/${b.dataset.proposal}/reject`, { method: "POST" });
       toast("Öneri reddedildi.");
