@@ -30,9 +30,13 @@ app.Use(async (ctx,next)=> {try{await next(ctx);}catch(StoreError e){ctx.Respons
 app.MapPost("/api/chat", (JsonElement body) => body.GetProperty("stream").GetBoolean()
     ? Results.Text("{\"message\":{\"content\":\"Mer\"},\"done\":false}\n{\"message\":{\"content\":\"haba\"},\"done\":true}\n", "application/x-ndjson")
     : Results.Json(new { message = new { content = "", tool_calls = new[] { new { function = new { name = "route_message", arguments = new { action = "order", product = "Muz", quantity = 1 } } } } } }));
-app.MapPost("/v1/chat/completions", (JsonElement body) => body.GetProperty("stream").GetBoolean()
-    ? Results.Text("data: {\"choices\":[{\"delta\":{\"content\":\"Mer\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"haba\"}}]}\n\ndata: [DONE]\n\n", "text/event-stream")
-    : Results.Json(new { choices = new[] { new { message = new { content = "{\"action\":\"order\",\"product\":\"Muz\",\"quantity\":1}" } } } }));
+app.MapPost("/v1/chat/completions", (JsonElement body) =>
+{
+    if (body.GetProperty("model").GetString() is not ("helpnest" or "helpnest-test")) return Results.BadRequest();
+    return body.GetProperty("stream").GetBoolean()
+        ? Results.Text("data: {\"choices\":[{\"delta\":{\"content\":\"Mer\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"haba\"}}]}\n\ndata: [DONE]\n\n", "text/event-stream")
+        : Results.Json(new { choices = new[] { new { message = new { content = "{\"action\":\"order\",\"product\":\"Muz\",\"quantity\":1}" } } } });
+});
 var analyzer=new TestAnalyzer();
 StoreApi.Map(app,Directory.GetCurrentDirectory(),hn,req=>req.Headers.Authorization=="Bearer owner"?1L:null,analyzer);
 using(var db=new StoreDb(store,hn)) db.Execute("INSERT INTO magaza_ayarlari VALUES('widget_api_key','test-key')");
@@ -257,6 +261,9 @@ try
     var localStream = new List<string>();
     await foreach (var chunk in localModel.StreamAsync("system", "user", CancellationToken.None)) localStream.Add(chunk);
     Check(string.Concat(localStream) == "Merhaba", "local model SSE streaming parsed");
+    var defaultLocalModel = new LlamaCppLlmProvider("http://127.0.0.1:18891");
+    Check((await defaultLocalModel.CompleteAsync("system", "user", localTools, CancellationToken.None))?.ToolCall?.Name == "route_message",
+        "empty model setting uses local helpnest alias");
     var offlineLocal = new LlamaCppLlmProvider("http://127.0.0.1:19999", "helpnest-test");
     Check(await offlineLocal.CompleteAsync("system", "user", localTools, CancellationToken.None) == null,
         "trained local model outage returns safe fallback signal");

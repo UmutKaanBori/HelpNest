@@ -18,7 +18,9 @@ public sealed class LlamaCppLlmProvider : ILLMProvider
         if (root.Scheme != Uri.UriSchemeHttp || !root.IsLoopback)
             throw new ArgumentException("Yerel model sunucusu yalnızca HTTP loopback adresinde çalışabilir.", nameof(baseUrl));
         endpoint = new Uri(root, "v1/chat/completions");
-        this.model = model ?? Environment.GetEnvironmentVariable("HELPNEST_LLM_MODEL") ?? "helpnest";
+        // Başlatma betiği boş model adı bıraksa da sunucudaki yerel takma adı kullan.
+        string? configuredModel = model ?? Environment.GetEnvironmentVariable("HELPNEST_LLM_MODEL");
+        this.model = string.IsNullOrWhiteSpace(configuredModel) ? "helpnest" : configuredModel;
     }
 
     public async Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken cancellationToken)
