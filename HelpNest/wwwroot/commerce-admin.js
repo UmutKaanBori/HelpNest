@@ -110,22 +110,29 @@ async function loadProposals() {
   let items = [];
   try { items = await hnApi("/api/policies/proposals"); } catch { items = []; }
   if (!items.length) {
-    box.innerHTML = `<div class="empty">Bekleyen kural önerisi yok. Yerel dil modeli açıkken yüklenen PDF'lerden sayısal kurallar çıkarılıp buraya gelir.</div>`;
+    box.innerHTML = `<div class="empty">Henüz kural önerisi yok. Politika PDF'i yüklediğinizde çıkarılan kurallar burada incelemenizi bekler.</div>`;
     return;
   }
   const fmt = (rules) => {
     const parts = [];
-    if (rules.returnDays != null) parts.push(`İade süresi: <strong>${rules.returnDays} gün</strong>`);
+    if (rules.returnDays != null) parts.push(`İade süresi: <strong>${esc(rules.returnDays)} gün</strong>`);
     if (rules.freeShippingKurus != null) parts.push(`Ücretsiz kargo: <strong>${UI.tl(rules.freeShippingKurus / 100)}</strong>`);
-    if (rules.shippingKurus != null) parts.push(`Kargo: <strong>${UI.tl(rules.shippingKurus / 100)}</strong>`);
+    if (rules.shippingKurus != null) parts.push(`Kargo bedeli: <strong>${UI.tl(rules.shippingKurus / 100)}</strong>`);
     if (rules.returnsEnabled != null) parts.push(`Otomatik iade: <strong>${rules.returnsEnabled ? "açık" : "kapalı"}</strong>`);
-    return parts.join(" · ") || "Sayısal kural bulunamadı";
+    if (rules.visualRequired != null) parts.push(`Görsel: <strong>${rules.visualRequired ? "gerekli" : "gerekli değil"}</strong>`);
+    if (rules.confidenceThreshold != null) parts.push(`Görsel güven eşiği: <strong>%${esc(Math.round(rules.confidenceThreshold * 100))}</strong> (otomatik uygulanmaz)`);
+    for (const [key, label] of [
+      ['cancellationConditions', 'İptal koşulları'], ['addressChangeConditions', 'Adres değişikliği'],
+      ['refundMethod', 'İade yöntemi'], ['campaignRules', 'Kampanya'], ['accountDeletionConditions', 'Hesap silme']
+    ]) if (rules[key]) parts.push(`${label}: <strong>${esc(rules[key])}</strong>`);
+    return parts.length ? `<ul class="items">${parts.map((part) => `<li>${part}</li>`).join('')}</ul>` : "Çıkarılabilir kural bulunamadı";
   };
   const status = { PENDING: ["badge-amber", "Onay bekliyor"], APPROVED: ["badge-green", "Uygulandı"], REJECTED: ["", "Reddedildi"] };
   box.innerHTML = items.map((p) => `
     <div class="proposal">
       <div class="row-between"><strong class="small">v${p.version} · ${esc(p.fileName)}</strong><span class="badge ${status[p.status]?.[0] || ""}">${status[p.status]?.[1] || esc(p.status)}</span></div>
       <div class="small text-2">${fmt(p.rules || {})}</div>
+      ${p.rules?.sourceQuote ? `<div class="note small">Kaynak: ${esc(p.fileName)}, sayfa ${esc(p.rules.sourcePage)} · “${esc(p.rules.sourceQuote)}”</div>` : `<div class="tiny muted">Kaynak belge: ${esc(p.fileName)} · Sayfa alıntısını ayrıca doğrulayın.</div>`}
       ${p.uncertainty ? `<div class="note warn small">${esc(p.uncertainty)}</div>` : ""}
       ${p.status === "PENDING" ? `<div class="row"><button class="btn btn-primary btn-sm" data-proposal="${p.id}" data-act="approve" data-conflict="${/çelişen/i.test(p.uncertainty || "")}" type="button">Onayla ve uygula</button><button class="btn btn-ghost btn-sm" data-proposal="${p.id}" data-act="reject" type="button">Reddet</button></div>` : ""}
     </div>`).join("");

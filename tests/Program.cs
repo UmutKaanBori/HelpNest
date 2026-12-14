@@ -179,9 +179,28 @@ try
     }
     var chatTicket=await Send("/magaza/widget/start",new{},token);
     var chat=await Send("/magaza/widget/chat",new{ticketId=chatTicket.GetProperty("ticketId").GetString(),message="Sipariş vermek istiyorum"},token);
-    Check(chat.GetProperty("suggestedTool").GetString()=="create_order","Turkish order intent selects commerce tool");
+    Check(chat.GetProperty("conversation").GetProperty("missing").GetString()=="product"&&
+        chat.GetProperty("messages").EnumerateArray().Last().GetProperty("message").GetString()!.Contains("Hangi ürünü"),
+        "generic order request asks for product without an action menu");
     await Send("/magaza/widget/chat",new{ticketId=chatTicket.GetProperty("ticketId").GetString()},stranger,expected:404);
     Check(true,"cross-customer conversation access denied");
+    using(var db=new StoreDb(store,hn)) db.Execute("UPDATE kullanicilar SET adres='' WHERE id=$p0",uid);
+    var addressOrderTicket=await Send("/magaza/widget/start",new{},token);
+    string addressOrderId=addressOrderTicket.GetProperty("ticketId").GetString()!;
+    await Send("/magaza/widget/chat",new{ticketId=addressOrderId,message="Muz almak istiyorum"},token);
+    var missingAddress=await Send("/magaza/widget/chat",new{ticketId=addressOrderId,message="1 kilo"},token);
+    Check(missingAddress.GetProperty("suggestedTool").GetString()=="order_address"&&
+        missingAddress.GetProperty("conversation").GetProperty("missing").GetString()=="address",
+        "order without saved address opens address step");
+    var proposedAddress=await Send("/magaza/widget/chat",new{ticketId=addressOrderId,message="Çamlık 12 No 8 İzmir"},token);
+    Check(proposedAddress.GetProperty("conversation").GetProperty("pendingAddress").GetString()=="Çamlık 12 No 8 İzmir"&&
+        proposedAddress.GetProperty("conversation").GetProperty("status").GetString()=="AWAITING_CONFIRMATION",
+        "plain address text is collected for customer confirmation");
+    var savedAddress=await Send("/magaza/widget/chat",new{ticketId=addressOrderId,message="Evet"},token);
+    Check(savedAddress.GetProperty("conversation").GetProperty("missing").GetString()==""&&
+        savedAddress.GetProperty("conversation").GetProperty("status").GetString()=="AWAITING_CONFIRMATION",
+        "confirmed address is saved and order is quoted again");
+    using(var db=new StoreDb(store,hn)) db.Execute("UPDATE kullanicilar SET adres='Test Mahallesi Sokak 12 İstanbul' WHERE id=$p0",uid);
     var agentTicket=await Send("/magaza/widget/start",new{},token);
     string agentId=agentTicket.GetProperty("ticketId").GetString()!;
     var askQty=await Send("/magaza/widget/chat",new{ticketId=agentId,message="Muz almak istiyorum"},token);
@@ -226,6 +245,9 @@ try
     var returnTicket=await Send("/magaza/widget/start",new{},token);
     var returnPrompt=await Send("/magaza/widget/chat",new{ticketId=returnTicket.GetProperty("ticketId").GetString(),message="Elmalar çürük geldi"},token);
     Check(returnPrompt.GetProperty("suggestedTool").GetString()=="create_return","damaged product routes to existing image return flow");
+    var simpleReturnTicket=await Send("/magaza/widget/start",new{},token);
+    var simpleReturn=await Send("/magaza/widget/chat",new{ticketId=simpleReturnTicket.GetProperty("ticketId").GetString(),message="İade etmek istiyorum"},token);
+    Check(simpleReturn.GetProperty("suggestedTool").GetString()=="create_return","plain return request opens image upload step");
     var handoffTicket=await Send("/magaza/widget/start",new{},token);
     var handoff=await Send("/magaza/widget/chat",new{ticketId=handoffTicket.GetProperty("ticketId").GetString(),message="Bir insan temsilciyle görüşmek istiyorum"},token);
     Check(handoff.GetProperty("state").GetString()=="TEMSILCI","explicit human request automatically hands off");
@@ -298,6 +320,24 @@ try
         Check(context.GetArrayLength()==1 && context[0].GetProperty("text").GetString()!.Contains("görseli gereklidir")
             && !capture.LastUser.Contains("GİZLİ_DİĞER_MAĞAZA"),"agent retrieves only current store's relevant PDF chunk");
     }
+    using(var policyDb=new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={hn}"))
+    {
+        policyDb.Open();
+        const string evidence="Teslimattan itibaren 10 gun icinde faturasiz iade kabul edilir.";
+        using(var insert=policyDb.CreateCommand())
+        {
+            insert.CommandText="INSERT INTO store_policy_chunks(store_id,document_id,chunk_index,page_number,section_key,section_title,chunk_text,vector_json,created_at) VALUES(3,123,0,2,'iade','İade Politikası',$t,'{}',datetime('now'))";
+            insert.Parameters.AddWithValue("$t",evidence);
+            insert.ExecuteNonQuery();
+        }
+        var indexed=new PdfIndexResult(123,"policy.pdf",1,evidence.Length,1,new ExtractedCommerceRules(10,75000,5990,null,null));
+        var suggested=JsonSerializer.SerializeToElement(new {returnDays=10,freeShippingKurus=10000,shippingKurus=1000,sourceQuote=evidence,sourcePage=2});
+        var providerReply=new LlmReply("",new LlmToolCall("extract_policy_rules",suggested));
+        long proposalId=await PolicyRuleProposalService.CreateAsync(policyDb,3,indexed,new FixedLlmProvider(providerReply),CancellationToken.None);
+        var proposal=PolicyRuleProposalService.Get(policyDb,3,proposalId)!.Value;
+        Check(proposal.Rules.FreeShippingKurus==75000&&proposal.Rules.ShippingKurus==5990&&
+            !proposal.Uncertainty.Contains("çelişen"),"unrelated PDF quote cannot change shipping money rules");
+    }
     var offline=new OllamaLlmProvider("test-model","http://127.0.0.1:19999");
     Check(await offline.CompleteAsync("system","user",[],CancellationToken.None)==null,"local LLM outage returns safe fallback signal");
     Console.WriteLine($"SUCCESS: {assertions} assertions. Isolated data: {root}");
@@ -322,6 +362,13 @@ sealed class CaptureLlmProvider : ILLMProvider
         await Task.CompletedTask;
         yield break;
     }
+}
+
+sealed class FixedLlmProvider(LlmReply reply) : ILLMProvider
+{
+    public Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken cancellationToken) => Task.FromResult<LlmReply?>(reply);
+    public async IAsyncEnumerable<string> StreamAsync(string system, string user, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    { await Task.CompletedTask; yield break; }
 }
 
 sealed class WooHandler : HttpMessageHandler

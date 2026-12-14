@@ -40,6 +40,10 @@ static class SmokeTests
         using var staleApproval=await http.PostAsJsonAsync($"/api/policies/proposals/{firstProposal}/approve",new{acceptConflicts=false});
         Check((int)staleApproval.StatusCode==409,"superseded policy cannot be activated");
         using var shop=new HttpClient {BaseAddress=new Uri(shopUrl)};
+        var storefrontPage=await shop.GetStringAsync("/");
+        Check(!storefrontPage.Contains("id=\"widget-tool\"",StringComparison.Ordinal)
+            && storefrontPage.Contains("id=\"tool-title\"",StringComparison.Ordinal),
+            "customer widget shows contextual steps without an action selector");
         var merchantPage=await shop.GetStringAsync("/magaza-yonetim");
         Check(merchantPage.Contains("Mağaza vitrini")&&!merchantPage.Contains("Admin girişi")&&!merchantPage.Contains("login-form"),"merchant panel opens without login form");
         using var demoSession=await shop.PostAsJsonAsync("/api/merchant/demo-session",new{});

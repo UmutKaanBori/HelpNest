@@ -529,10 +529,16 @@ async function syncHelpNestWidget(extra = {}) {
     data = await api("/magaza/widget/chat", { method: "POST", json: body() });
   }
 
-  if (extra.message && data.suggestedTool && typeof showTool === "function") {
-    $("#widget-tool").value = data.suggestedTool;
-    document.querySelector(".widget-tools").open = true;
-    await showTool();
+  // Sohbet yalnızca gereken alanı açar; işlem listesi müşteriye gösterilmez.
+  const conversation = data.conversation || {};
+  const needsAddress = (conversation.intent || conversation.Intent) === 'create_order'
+    && (conversation.status || conversation.Status) === 'DRAFT'
+    && (conversation.missing || conversation.Missing) === 'address';
+  const step = data.suggestedTool === 'create_return' ? 'create_return'
+    : data.suggestedTool === 'order_address' || needsAddress ? 'order_address' : '';
+  if (typeof showTool === 'function') {
+    if (step) await showTool(step, extra.message || '');
+    else if (extra.message) hideTool();
   }
 
   const msgEl = $("#support-messages");
@@ -732,6 +738,7 @@ function bindEvents() {
     sessionStorage.removeItem("helpnestStoreTicket");
     state.supportTicket = "";
     state.lastMessageCount = 0;
+    if (typeof hideTool === 'function') hideTool();
     await syncHelpNestWidget();
   };
   $("#support-messages").onclick = (e) => {

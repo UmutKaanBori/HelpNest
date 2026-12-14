@@ -458,7 +458,7 @@ function bindEvents() {
     const submitBtn = $("#hn-form-register button[type='submit']");
     const prev = submitBtn.textContent;
     submitBtn.disabled = true;
-    submitBtn.textContent = "PDF işleniyor, model eğitiliyor…";
+    submitBtn.textContent = "PDF taranıyor, bilgi indeksi hazırlanıyor…";
     try {
       const fd = new FormData();
       fd.append("fullName", $("#hn-reg-name").value.trim());

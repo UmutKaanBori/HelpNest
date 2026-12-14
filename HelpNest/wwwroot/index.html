@@ -58,7 +58,7 @@
 
           <div class="card-sub stack-sm">
             <div class="row-between"><strong class="small">Politika PDF'i</strong><a href="/api/policies/sample-pdf" download="ornek_magaza_politikalari.pdf" class="btn btn-ghost btn-xs">Örnek PDF indir</a></div>
-            <p class="tiny muted">İade, kargo, iptal ve kampanya kurallarınız. PDF parçalara ayrılır, bilgi tabanına eklenir ve destek modeli bu metinle eğitilir.</p>
+            <p class="tiny muted">İade, kargo, iptal ve kampanya kurallarınız. PDF taranır, bilgi tabanına eklenir; çıkarılan işlem kuralları onayınızı bekler.</p>
             <input id="hn-reg-policy-pdf" type="file" accept="application/pdf,.pdf" required />
             <div id="hn-reg-pdf-info" class="status-note hidden"></div>
           </div>
@@ -226,14 +226,14 @@
           </div>
 
           <div class="card">
-            <div class="card-head"><div><h3>PDF'ten çıkarılan kural önerileri</h3><p>Belgedeki sayısal kurallar (iade günü, kargo limiti…) onayınız olmadan uygulanmaz.</p></div></div>
+            <div class="card-head"><div><h3>PDF'ten çıkarılan kural önerileri</h3><p>İade, kargo, iptal, adres ve diğer kuralları kaynağıyla inceleyin. Onayınız olmadan işlem kurallarına uygulanmaz.</p></div></div>
             <div id="hn-proposals" class="stack"></div>
           </div>
         </div>
 
         <div class="grid-2 mt-3">
           <div class="card">
-            <div class="card-head"><div><h3>Politika metinleri</h3><p>Asistanın yanıtları bu metinlerden üretilir. Kaydedince model yeniden eğitilir.</p></div></div>
+            <div class="card-head"><div><h3>Politika metinleri</h3><p>Asistanın yanıtları bu metinlerden üretilir. Kaydedince mağaza bilgi indeksi güncellenir.</p></div></div>
             <form id="hn-form-policies" class="stack">
               <div id="hn-policies-inputs" class="stack"></div>
               <button id="btn-save-train-policies" class="btn btn-primary btn-block" type="submit">Kaydet ve modeli eğit</button>

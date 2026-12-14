@@ -114,10 +114,8 @@
 .chat-extra select { width: auto; padding: 4px 8px; font-size: 0.85rem; }
 .widget-tools { border-top: 1px solid var(--border); padding: 6px 14px; font-size: 0.9rem; max-height: 42%; overflow-y: auto; }
 .widget-tools.return-active { max-height: 60%; }
-.widget-tools summary { cursor: pointer; color: var(--text-2); padding: 4px 0; }
+.widget-tools > .row-between { margin-bottom: 4px; }
 .widget-tools label { font-size: 0.87rem; color: var(--text-2); display: flex; flex-direction: column; gap: 4px; }
-.widget-tools #tool-suggestions { display: flex; flex-direction: column; gap: 6px; }
-.widget-tools #tool-suggestions button { text-align: left; }
 .tool-step-intro { margin: 0; font-size: 0.85rem; color: var(--text-2); }
 .tool-photo-preview { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 0.8rem; color: var(--text-2); }
 .tool-photo-preview.hidden { display: none; }

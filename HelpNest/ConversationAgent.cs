@@ -269,7 +269,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             return Finish($"#{id} numaralı bekleyen iadeyi iptal etmemi onaylıyor musunuz?");
         }
 
-        if (action == "return" || Has(folded, "curuk geldi", "bozuk geldi", "iade etmek"))
+        if (action == "return" || Has(folded, "curuk geldi", "bozuk geldi", "iade etmek", "iade istiyorum", "iade yapmak", "iade edecegim"))
         {
             state.Intent = "create_return"; state.Status = "DRAFT"; state.Missing = "order/product/photo";
             return Finish("İade için siparişinizi ve ürünü belirleyip açıklama ile görsel yüklemem gerekiyor. Aşağıdaki görselli iade alanını kullanabilirsiniz; ürün analizi ve politika kontrolü mevcut backend tarafından yapılır.", "create_return");
@@ -282,7 +282,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
 
         if (state.Intent == "create_order" && state.Status == "DRAFT" && state.Missing == "address"
-            && message.Trim().Length >= 10 && (action == "address" || Has(folded, "mahalle", "sokak", "cadde", "apartman", "bulvar")))
+            && message.Trim().Length >= 10 && action is not ("cancel_draft" or "cancel_order" or "return" or "human"))
         {
             state.PendingAddress = message.Trim();
             state.Status = "AWAITING_CONFIRMATION"; state.ApprovalKey = Guid.NewGuid().ToString("N");
@@ -301,7 +301,15 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             return Finish("Teslimat adresini güncellememi onaylıyor musunuz?");
         }
 
-        if (product != null && (action is "order" or "cart_change" || Has(folded, "almak", "alacagim", "olsun", "ekle", "kilo", "adet"))
+        if ((action == "order" || Has(folded, "siparis vermek", "siparis olusturmak", "urun almak"))
+            && product == null && state.Items.Count == 0)
+        {
+            state.Intent = "create_order"; state.Status = "DRAFT"; state.Missing = "product"; state.ApprovalKey = "";
+            return Finish("Hangi ürünü almak istiyorsunuz?");
+        }
+
+        if (product != null && (action is "order" or "cart_change" || Has(folded, "almak", "alacagim", "olsun", "ekle", "kilo", "adet")
+            || state.Intent == "create_order" && state.Missing == "product")
             || state.Intent == "create_order" && state.Status is "DRAFT" or "AWAITING_CONFIRMATION" && (action == "cart_change" || Has(folded, "kilo", "adet", "olsun")))
         {
             state.Intent = "create_order"; state.Status = "DRAFT"; state.ApprovalKey = "";
@@ -347,7 +355,8 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
                 $"{item.GetProperty("ad").GetString()} × {item.GetProperty("adet").GetInt64()}").ToArray();
             if (suggestions.Length > 0) shipping += " İsteğe bağlı tamamlama: " + string.Join(" veya ", suggestions) + ". Onayınız olmadan eklemem.";
             if (address.Length < 10)
-            { state.Status = "DRAFT"; state.Missing = "address"; return finish($"Sepet: {basket}. Toplam: {CommerceTools.Tl(state.QuotedTotal)} TL. {shipping} Sipariş için önce teslimat adresinizi yazın.", "", null); }
+            { state.Status = "DRAFT"; state.Missing = "address"; return finish($"Sepet: {basket}. Toplam: {CommerceTools.Tl(state.QuotedTotal)} TL. {shipping} Sipariş için önce teslimat adresinizi yazın.", "order_address", null); }
+            state.Missing = "";
             state.Status = "AWAITING_CONFIRMATION"; state.ApprovalKey = Guid.NewGuid().ToString("N");
             return finish($"Sepet: {basket}. {shipping} Toplam: {CommerceTools.Tl(state.QuotedTotal)} TL. Teslimat adresi: {address}. Siparişi onaylıyor musunuz?", "", null);
         }
