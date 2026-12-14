@@ -3,7 +3,7 @@ chcp 65001 >nul
 cd /d "%~dp0"
 set DOTNET_CLI_TELEMETRY_OPTOUT=1
 set DOTNET_NOLOGO=1
-set "HELPNEST_LLM_MODEL="
+rem Birinci pencerenin ayarladigi yerel model adini koru.
 rem Yerel WooCommerce anahtari Git'e girmez; varsa yalnizca bu sunucu surecine yuklenir.
 if exist ".test-runs\woocommerce-local-secret.txt" set /p HELPNEST_WOO_CREDENTIALS=<".test-runs\woocommerce-local-secret.txt"
 if exist ".test-runs\models" set "HELPNEST_MODELS_DIR=%CD%\.test-runs\models"
