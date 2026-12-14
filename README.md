@@ -94,14 +94,14 @@ Windows x64 ve .NET 10 SDK gereklidir. İlk kurulumda paketler hazır değilse i
 İki PowerShell penceresinde sırasıyla çalıştırın:
 
 ```powershell
-.\pencere-1-helpnest-magaza.bat
+.\baslat.bat
 ```
 
 ```powershell
 .\pencere-2-yerel-model.bat
 ```
 
-İkinci betik, depoda tutulmayan GGUF dosyalarını ve yerel `llama-server.exe` dosyasını kontrol eder. Model hazır değilse ilk betik tek başına çalışır; sohbet mevcut kural ve politika yanıtlarına düşer.
+İkinci betik `llama-server.exe` dosyasını yerel klasörde bulamazsa GitHub'daki resmi `llama.cpp` Windows x64 CPU sürümünden `.test-runs/llama-cpu/` altına otomatik indirir. Depoda tutulmayan GGUF dosyaları hazır değilse ilk betik tek başına çalışır; sohbet mevcut kural ve politika yanıtlarına düşer.
 
 | Arayüz | Adres |
 | --- | --- |
@@ -115,7 +115,7 @@ HelpNest genel bakışındaki görüşme sayıları mağaza bazlı kayıtlı soh
 
 PDF yükleme metni mağazaya özel bilgi parçalarına ayırıp indeksler; çıkarılan parasal kurallar mağaza sahibinin onayını bekler. Politika ve SSS metinlerinden eğitilen küçük sınıflandırıcı, yerel NestLM dil modeli değildir. NestLM açıkken yerel mağazanın kimliği doğrulanmış widget'ında belirsiz işlem niyetlerini yönlendirmeye yardımcı olur. WooCommerce'e gömülen anonim widget bugün katalog ve PDF bilgi tabanını kullanır; bu akışta NestLM ile işlem planlaması yapılmaz.
 
-İkinci betik varsayılan olarak `.test-runs/llama-cpu/llama-server.exe`, kökteki `nestlm-base-Q4_K_M.gguf` ve masaüstündeki `NestLM/nestlm-adapter-f16.gguf` dosyalarını kullanır. Farklı dosya konumları için betikteki yolları düzenleyin. Model dosyaları Git'e eklenmez; Drive dışa aktarma adımları [eğitim kılavuzundadır](llm_training/README.md).
+İkinci betik `nestlm-base-Q4_K_M.gguf` ve `nestlm-adapter-f16.gguf` dosyalarını proje kökünde, `model\` klasöründe veya masaüstündeki `NestLM\` klasöründe otomatik arar. Model dosyaları boyutları nedeniyle Git'e eklenmez; Drive dışa aktarma adımları [eğitim kılavuzundadır](llm_training/README.md).
 
 ## Test ve sınırlar
 

@@ -1,31 +1,87 @@
 @echo off
 chcp 65001 >nul
+setlocal
 cd /d "%~dp0"
-if not defined LLAMA_SERVER set "LLAMA_SERVER=%~dp0.test-runs\llama-cpu\llama-server.exe"
-if not defined NESTLM_BASE set "NESTLM_BASE=%~dp0nestlm-base-Q4_K_M.gguf"
-if not defined NESTLM_ADAPTER set "NESTLM_ADAPTER=%USERPROFILE%\Desktop\NestLM\nestlm-adapter-f16.gguf"
-if not exist "%LLAMA_SERVER%" (
-  echo HATA: llama-server.exe bulunamadi: %LLAMA_SERVER%
+
+rem 1. llama-server.exe konumunu bul (yerel klasorler -> PATH -> otomatik indir)
+if defined LLAMA_SERVER if not exist "%LLAMA_SERVER%" set "LLAMA_SERVER="
+if not defined LLAMA_SERVER if exist "%~dp0.test-runs\llama-cpu\llama-server.exe" set "LLAMA_SERVER=%~dp0.test-runs\llama-cpu\llama-server.exe"
+if not defined LLAMA_SERVER if exist "%~dp0llama-cpu\llama-server.exe" set "LLAMA_SERVER=%~dp0llama-cpu\llama-server.exe"
+if not defined LLAMA_SERVER for /f "delims=" %%I in ('where llama-server.exe 2^>nul') do if not defined LLAMA_SERVER set "LLAMA_SERVER=%%I"
+
+if not defined LLAMA_SERVER (
+  echo llama-server.exe bulunamadi; resmi llama.cpp Windows CPU surumu indiriliyor...
+  powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+    "$ErrorActionPreference='Stop';" ^
+    "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12;" ^
+    "$dir = Join-Path (Get-Location) '.test-runs\llama-cpu';" ^
+    "New-Item -ItemType Directory -Force -Path $dir | Out-Null;" ^
+    "$rels = Invoke-RestMethod -Uri 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10' -Headers @{'User-Agent'='HelpNest'};" ^
+    "$asset = $rels | ForEach-Object { $_.assets } | Where-Object { $_.name -match 'bin-win-cpu-x64\.zip$' } | Select-Object -First 1;" ^
+    "if (-not $asset) { throw 'Windows x64 CPU paketi bulunamadi.' }" ^
+    "$zip = Join-Path (Get-Location) '.test-runs\llama-cpu.zip';" ^
+    "Write-Host ('Indiriliyor: ' + $asset.name);" ^
+    "Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing;" ^
+    "Expand-Archive -Path $zip -DestinationPath $dir -Force;" ^
+    "Remove-Item $zip -Force -ErrorAction SilentlyContinue"
+  if exist "%~dp0.test-runs\llama-cpu\llama-server.exe" set "LLAMA_SERVER=%~dp0.test-runs\llama-cpu\llama-server.exe"
+)
+
+if not defined LLAMA_SERVER (
+  echo.
+  echo HATA: llama-server.exe bulunamadi ve otomatik indirilemedi.
+  echo Internet baglantinizi kontrol edin veya llama.cpp Windows x64 CPU surumunu
+  echo su klasore acin: %~dp0.test-runs\llama-cpu\
   goto failed
 )
-if not exist "%NESTLM_BASE%" (
-  echo HATA: Temel model bulunamadi: %NESTLM_BASE%
+
+rem 2. Temel GGUF modelini bul (proje koku -> model\ -> Masaustu\NestLM)
+if defined NESTLM_BASE if not exist "%NESTLM_BASE%" set "NESTLM_BASE="
+if not defined NESTLM_BASE if exist "%~dp0nestlm-base-Q4_K_M.gguf" set "NESTLM_BASE=%~dp0nestlm-base-Q4_K_M.gguf"
+if not defined NESTLM_BASE if exist "%~dp0model\nestlm-base-Q4_K_M.gguf" set "NESTLM_BASE=%~dp0model\nestlm-base-Q4_K_M.gguf"
+if not defined NESTLM_BASE if exist "%USERPROFILE%\Desktop\NestLM\nestlm-base-Q4_K_M.gguf" set "NESTLM_BASE=%USERPROFILE%\Desktop\NestLM\nestlm-base-Q4_K_M.gguf"
+if not defined NESTLM_BASE if exist "%USERPROFILE%\OneDrive\Desktop\NestLM\nestlm-base-Q4_K_M.gguf" set "NESTLM_BASE=%USERPROFILE%\OneDrive\Desktop\NestLM\nestlm-base-Q4_K_M.gguf"
+
+if not defined NESTLM_BASE (
+  echo.
+  echo HATA: Temel model dosyasi ^(nestlm-base-Q4_K_M.gguf^) bulunamadi.
+  echo Buyuk GGUF model dosyalari Git reposunda tutulmaz.
+  echo Dosyayi proje klasorune ^(%~dp0^) veya Masaustu\NestLM klasorune kopyalayin.
   goto failed
 )
-if not exist "%NESTLM_ADAPTER%" (
-  echo HATA: LoRA adaptoru bulunamadi: %NESTLM_ADAPTER%
-  goto failed
+
+rem 3. LoRA adaptorunu bul (istege bagli; varsa eklenir)
+if defined NESTLM_ADAPTER if not exist "%NESTLM_ADAPTER%" set "NESTLM_ADAPTER="
+if not defined NESTLM_ADAPTER if exist "%~dp0nestlm-adapter-f16.gguf" set "NESTLM_ADAPTER=%~dp0nestlm-adapter-f16.gguf"
+if not defined NESTLM_ADAPTER if exist "%~dp0model\nestlm-adapter-f16.gguf" set "NESTLM_ADAPTER=%~dp0model\nestlm-adapter-f16.gguf"
+if not defined NESTLM_ADAPTER if exist "%USERPROFILE%\Desktop\NestLM\nestlm-adapter-f16.gguf" set "NESTLM_ADAPTER=%USERPROFILE%\Desktop\NestLM\nestlm-adapter-f16.gguf"
+if not defined NESTLM_ADAPTER if exist "%USERPROFILE%\OneDrive\Desktop\NestLM\nestlm-adapter-f16.gguf" set "NESTLM_ADAPTER=%USERPROFILE%\OneDrive\Desktop\NestLM\nestlm-adapter-f16.gguf"
+
+echo Sunucu : %LLAMA_SERVER%
+echo Model  : %NESTLM_BASE%
+if defined NESTLM_ADAPTER (
+  echo Adaptor: %NESTLM_ADAPTER%
+) else (
+  echo UYARI  : nestlm-adapter-f16.gguf bulunamadi; temel model LoRA olmadan baslatiliyor.
 )
 echo NestLM yukleniyor. Ilk acilis birkac saniye surebilir...
 echo Hazir oldugunda adres: http://127.0.0.1:8080/health
-"%LLAMA_SERVER%" -m "%NESTLM_BASE%" --lora "%NESTLM_ADAPTER%" --alias helpnest --host 127.0.0.1 --port 8080 --ctx-size 2048 -ngl 0 -lv 1
+
+if defined NESTLM_ADAPTER (
+  "%LLAMA_SERVER%" -m "%NESTLM_BASE%" --lora "%NESTLM_ADAPTER%" --alias helpnest --host 127.0.0.1 --port 8080 --ctx-size 2048 -ngl 0 -lv 1
+) else (
+  "%LLAMA_SERVER%" -m "%NESTLM_BASE%" --alias helpnest --host 127.0.0.1 --port 8080 --ctx-size 2048 -ngl 0 -lv 1
+)
+
 if errorlevel 1 (
   echo.
   echo HATA: Yerel model sunucusu baslatilamadi. Yukaridaki mesaji kontrol edin.
   goto failed
 )
 exit /b 0
+
 :failed
+echo.
 echo Pencereyi kapatmak icin bir tusa basin.
 pause >nul
 exit /b 1
