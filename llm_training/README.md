@@ -13,7 +13,7 @@ Temel model [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instru
 
 ## Yerel çalıştırma için dışa aktarma
 
-Eğitimin bittiği **aynı Colab çalışma zamanında**, güncel kodu çekip dışa aktarma hücresini çalıştırın. Dışa aktarma yeniden eğitim yapmaz; önbellekteki temel modelden Q4_K_M GGUF ve Drive'daki adaptörden LoRA GGUF üretir. `llama.cpp` dönüştürücüsünü ve nicemleyicisini kullanır. Drive'a kopyalama tamamlandığında `gguf_manifest.json` dosyası SHA-256 özetlerini içerir.
+Mümkünse eğitimin bittiği **aynı Colab çalışma zamanında** güncel kodu çekip dışa aktarma hücresini çalıştırın. Dışa aktarma yeniden eğitim yapmaz; temel modelden Q4_K_M GGUF ve Drive'daki adaptörden LoRA GGUF üretir. Önbellekte eksik temel model dosyaları varsa Hugging Face'den tamamlar. `llama.cpp` dönüştürücüsünü ve nicemleyicisini kullanır. Drive'a kopyalama tamamlandığında `gguf_manifest.json` dosyası SHA-256 özetlerini içerir.
 
 ```python
 !git -C /content/HelpNest pull origin developed
