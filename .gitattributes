@@ -1,4 +1,6 @@
 *.bat text eol=crlf
+# Model dosyaları SHA-256 ile doğrulanır: her işletim sisteminde bayt bayt aynı kalmalı (satır sonu dönüşümü yok).
+model/** -text
 # Keep GitHub Linguist classification explicit for the runtime implementation.
 *.cs linguist-language=C#
 *.csproj linguist-language=MSBuild

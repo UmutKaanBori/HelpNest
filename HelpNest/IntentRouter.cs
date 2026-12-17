@@ -33,7 +33,9 @@ public static class IntentRouter
 
     static readonly Regex Conditional = new(
         @"\b\w+(ersem|irsam|irsem|arsam|ursam|ursem|ersek|arsak|ursa|irse|erse|arsa|ilirse|ulursa)\b|\bne olur\b|\b\w+(ebilir|abilir)\s?(miyim|miyiz|mi|misiniz|im)\b|" +
-        @"\bmumkun mu\b|\bnasil\b|\b(edilir|edilebilir|olur|yapilir|yapilabilir|iptal edilebiliyor|degistirilebilir) m[iu]\b|\bkac (gun|saat)\b|\bhakki\w* var mi\b|\bkosul\w*|\bsart\w*",
+        @"\bmumkun mu\b|\bnasil\b|\b(edilir|edilebilir|olur|yapilir|yapilabilir|iptal edilebiliyor|degistirilebilir) m[iu]\b|\bkac (gun|saat)\b|\bhakki\w* var mi\b|\bkosul\w*|\bsart\w*|" +
+        // "Hangi siparişler iptal edilebilir?": hangi + edilgen yeterlilik bir kural sorusudur, işlem isteği değil.
+        @"\bhangi\b.*\b\w+(ilebilir|ulabilir|nabilir|ebilir|abilir)\b",
         RegexOptions.Compiled);
     static readonly Regex ExplicitActionCue = new(
         @"\b(siparis\w* iptal|iptal et\w* siparis\w*|iade (etmek|yapmak|istiyorum|talebi olustur|baslat)|curuk geldi|bozuk geldi|ezik geldi|" +

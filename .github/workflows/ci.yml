@@ -15,6 +15,7 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
       DOTNET_NOLOGO: 1
+      PYTHONUTF8: 1
     steps:
       - uses: actions/checkout@v4
 
@@ -75,7 +76,7 @@ jobs:
         run: python eval/check_leakage.py
 
       - name: Değerlendirme (test bölümü, LLM kapalı) + kalite kapısı
-        run: dotnet run --project tests/Eval/Eval.csproj --no-build -- --split test --gate eval/results/baseline.json --label ci
+        run: dotnet run --project tests/Eval/Eval.csproj --no-build -- --split test --engine lr --gate eval/results/baseline.json --label ci
 
       - name: Değerlendirme raporu
         if: always()

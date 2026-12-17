@@ -66,8 +66,8 @@
       "data_card": "ml/retrieval/MODEL_CARD.md",
       "model_card": "ml/retrieval/MODEL_CARD.md",
       "created_at": "2026-12-17T16:45:24+00:00",
-      "sha256": "351ced89315f86012abc7a68b6d5fb8e057d1cc39027d7b7fe3af52e03e08686",
-      "size_bytes": 2366
+      "sha256": "f0e38d2d4fa4c3870960067b3da4bf336281f75e070803b1b0b0956293dd806f",
+      "size_bytes": 2248
     },
     {
       "version": "1.0.0",

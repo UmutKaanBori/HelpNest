@@ -91,6 +91,10 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
     private static bool No(string text) => text is "hayir" or "istemiyorum" or "vazgectim" or "gerek yok" or "hayir gerek yok"
         or "hayir istemiyorum" or "hayir tesekkurler" or "yok gerek yok" or "hayir vazgectim";
 
+    // "X almak istiyorum" kalıbında ürün adı yerine geçebilen genel sözcükler: bunlarda ürün sorulur.
+    private static readonly HashSet<string> GenericPurchaseWords =
+        ["urun", "urunu", "urunler", "urunleri", "bir", "bunu", "sunu", "onu", "bunlari", "seyler", "sey", "birsey", "biraz", "siparis", "meyve", "sebze", "bisey", "bisi", "baska", "daha", "de", "da", "ben", "bende", "sizden"];
+
     public void QueueHandoff(StoreDb db, string ticket, long uid, long store, string reason)
     {
         var state = Load(db, ticket, uid, store);
@@ -480,6 +484,13 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         if ((action == "order" || Has(folded, "siparis vermek", "siparis olusturmak", "urun almak"))
             && product == null && state.Items.Count == 0)
         {
+            // "Mağazayı satın almak istiyorum": alınmak istenen şey açıkça yazılmış ama katalogda yok. Ürünsüz sipariş taslağı açılmaz.
+            var named = Regex.Match(folded, @"\b(\w{3,})\s+(?:satin\s+)?almak\s+ist");
+            if (named.Success && !GenericPurchaseWords.Contains(named.Groups[1].Value))
+            {
+                turnIntent = "out_of_scope";
+                return Finish("Yazdığınızı ürün kataloğumuzda bulamadım. Satıştaki ürünleri görmek için \"Ürünleriniz neler?\" yazabilir ya da ürünün adını yeniden yazabilirsiniz; başka bir konu için \"temsilci\" yazarak bir çalışanımızla görüşebilirsiniz.");
+            }
             state.Intent = "create_order"; state.Status = "DRAFT"; state.Missing = "product"; state.ApprovalKey = "";
             return Finish("Hangi ürünü almak istiyorsunuz?");
         }

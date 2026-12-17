@@ -305,6 +305,10 @@ try
     // Bu test mağazasında politika belgesi yok; belgeli cevap değerlendirme setinde ölçülür. Burada yönlendirme kuralı denetlenir.
     Check(IntentRouter.IsConditionalQuestion("Paketim ezik geldi, param iade olur mu?")&&!IntentRouter.IsExplicitAction("Paketim ezik geldi, param iade olur mu?")
         &&IntentRouter.IsExplicitAction("Ürün ezik geldi ne yapmalıyım"),"'ezik geldi, iade olur mu?' is a policy question; 'ezik geldi ne yapmalıyım' is a return report");
+    Check(IntentRouter.IsConditionalQuestion("Hangi siparişler iptal edilebilir?"),"'hangi … edilebilir' is a rule question, not a cancellation");
+    var notProduct=await Ask("Mağazayı satın almak istiyorum");
+    Check(notProduct.GetProperty("conversation").GetProperty("intent").GetString()!="create_order"&&LastText(notProduct).Contains("kataloğumuzda bulamadım"),
+        "buying something that is not in the catalog does not open an empty order draft");
     var damagedReport=await Ask("Ürün ezik geldi ne yapmalıyım");
     Check(damagedReport.GetProperty("suggestedTool").GetString()=="create_return","damaged-product report opens the photo return tool");
     var provider=new OllamaLlmProvider("test-model","http://127.0.0.1:18891");
