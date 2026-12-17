@@ -1,0 +1,153 @@
+{
+  "date": "2026-12-17T19:45:28",
+  "commit": "8286b98",
+  "embedding": "hazır (1.0.0)",
+  "answerability": "hazır (1.0.0)",
+  "questions": 243,
+  "chosen_fusion": "hibrit doğrusal (w=0.9)",
+  "fusion": {
+    "method": "linear",
+    "weight": 0.9
+  },
+  "retrieval": {
+    "tfidf (bugünkü)": {
+      "dev_recall3": 0.7752808988764045,
+      "dev_mrr": 0.7280898876404494,
+      "test_recall3": 0.7849462365591398,
+      "test_mrr": 0.6345408772828129
+    },
+    "bm25": {
+      "dev_recall3": 0.8651685393258427,
+      "dev_mrr": 0.7795255930087391,
+      "test_recall3": 0.8709677419354839,
+      "test_mrr": 0.7759259259259259
+    },
+    "yoğun (e5)": {
+      "dev_recall3": 0.797752808988764,
+      "dev_mrr": 0.7127742108079188,
+      "test_recall3": 0.7849462365591398,
+      "test_mrr": 0.7196065881549754
+    },
+    "hibrit RRF": {
+      "dev_recall3": 0.8539325842696629,
+      "dev_mrr": 0.7777287319422153,
+      "test_recall3": 0.8709677419354839,
+      "test_mrr": 0.7490868748933267
+    },
+    "hibrit doğrusal (w=0.9)": {
+      "dev_recall3": 0.8876404494382022,
+      "dev_mrr": 0.8348582129481005,
+      "test_recall3": 0.9032258064516129,
+      "test_mrr": 0.8002816180235536
+    }
+  },
+  "fusion_grid_dev": {
+    "linear_w0.0": {
+      "recall3": 0.8651685393258427,
+      "mrr": 0.7795255930087391
+    },
+    "linear_w0.1": {
+      "recall3": 0.8764044943820225,
+      "mrr": 0.7953451043338684
+    },
+    "linear_w0.2": {
+      "recall3": 0.8764044943820225,
+      "mrr": 0.7953451043338684
+    },
+    "linear_w0.3": {
+      "recall3": 0.8764044943820225,
+      "mrr": 0.7953451043338684
+    },
+    "linear_w0.4": {
+      "recall3": 0.8764044943820225,
+      "mrr": 0.7953451043338684
+    },
+    "linear_w0.5": {
+      "recall3": 0.8764044943820225,
+      "mrr": 0.8009630818619583
+    },
+    "linear_w0.6": {
+      "recall3": 0.8764044943820225,
+      "mrr": 0.8065810593900482
+    },
+    "linear_w0.7": {
+      "recall3": 0.8764044943820225,
+      "mrr": 0.8121990369181381
+    },
+    "linear_w0.8": {
+      "recall3": 0.8876404494382022,
+      "mrr": 0.8217495987158908
+    },
+    "linear_w0.9": {
+      "recall3": 0.8876404494382022,
+      "mrr": 0.8348582129481005
+    },
+    "linear_w1.0": {
+      "recall3": 0.797752808988764,
+      "mrr": 0.7127742108079188
+    },
+    "rrf": {
+      "recall3": 0.8539325842696629,
+      "mrr": 0.7777287319422153
+    }
+  },
+  "answerability_results": {
+    "full_dev": {
+      "unanswerable_answered_rate": 0.029411764705882353,
+      "answerable_needless_escalation_rate": 0.550561797752809,
+      "answerable_answered_with_wrong_sentence_rate": 0.0449438202247191,
+      "n_unanswerable": 34,
+      "n_answerable": 89
+    },
+    "full_test": {
+      "unanswerable_answered_rate": 0.07407407407407407,
+      "answerable_needless_escalation_rate": 0.5376344086021505,
+      "answerable_answered_with_wrong_sentence_rate": 0.06451612903225806,
+      "n_unanswerable": 27,
+      "n_answerable": 93
+    },
+    "bm25_dev": {
+      "unanswerable_answered_rate": 0.029411764705882353,
+      "answerable_needless_escalation_rate": 0.6179775280898876,
+      "answerable_answered_with_wrong_sentence_rate": 0.02247191011235955,
+      "n_unanswerable": 34,
+      "n_answerable": 89
+    },
+    "bm25_test": {
+      "unanswerable_answered_rate": 0,
+      "answerable_needless_escalation_rate": 0.6881720430107527,
+      "answerable_answered_with_wrong_sentence_rate": 0.03225806451612903,
+      "n_unanswerable": 27,
+      "n_answerable": 93
+    },
+    "full-veto_dev": {
+      "unanswerable_answered_rate": 0.4411764705882353,
+      "answerable_needless_escalation_rate": 0.1348314606741573,
+      "answerable_answered_with_wrong_sentence_rate": 0.1348314606741573,
+      "n_unanswerable": 34,
+      "n_answerable": 89
+    },
+    "full-veto_test": {
+      "unanswerable_answered_rate": 0.3333333333333333,
+      "answerable_needless_escalation_rate": 0.12903225806451613,
+      "answerable_answered_with_wrong_sentence_rate": 0.23655913978494625,
+      "n_unanswerable": 27,
+      "n_answerable": 93
+    },
+    "bm25-veto_dev": {
+      "unanswerable_answered_rate": 0.5,
+      "answerable_needless_escalation_rate": 0.14606741573033707,
+      "answerable_answered_with_wrong_sentence_rate": 0.1797752808988764,
+      "n_unanswerable": 34,
+      "n_answerable": 89
+    },
+    "bm25-veto_test": {
+      "unanswerable_answered_rate": 0.4074074074074074,
+      "answerable_needless_escalation_rate": 0.12903225806451613,
+      "answerable_answered_with_wrong_sentence_rate": 0.23655913978494625,
+      "n_unanswerable": 27,
+      "n_answerable": 93
+    }
+  },
+  "p95_ms": 6.8056
+}

@@ -14,3 +14,4 @@ llm_training/output/
 *.gguf
 test.jpg
 .yolo_cfg/
+model/embedding/

@@ -2,6 +2,110 @@
   "schema": 1,
   "models": [
     {
+      "name": "answerability-lr",
+      "version": "1.0.0",
+      "task": "answerability",
+      "status": "active",
+      "file": "model/answerability/answerability-lr-v1.json",
+      "input": "arama öznitelikleri",
+      "classes": [
+        "no",
+        "yes"
+      ],
+      "thresholds": {
+        "full": 0.77,
+        "bm25": 0.73
+      },
+      "metrics": {
+        "full": {
+          "threshold": 0.77,
+          "veto": 0.24,
+          "dev_oof_veto_needless_escalation": 0.14606741573033707,
+          "dev_oof_veto_unanswerable_answered": 0.4411764705882353,
+          "dev_oof_needless_escalation": 0.550561797752809,
+          "dev_oof_unanswerable_answered": 0.029411764705882353,
+          "dev_oof_wrong_sentence": 0.056179775280898875,
+          "n_dev": 123,
+          "weights": {
+            "bm25": 0.763,
+            "cos": 0.589,
+            "coverage": -0.038,
+            "q_number": -0.39,
+            "q_yesno": -0.193,
+            "s_number": -0.123,
+            "number_match": 0.848,
+            "margin": 0.716,
+            "cos_margin": -0.024,
+            "doc_oov": -0.029,
+            "max_coverage3": 0.267,
+            "agreement": 0.12
+          }
+        },
+        "bm25": {
+          "threshold": 0.73,
+          "veto": 0.18,
+          "dev_oof_veto_needless_escalation": 0.14606741573033707,
+          "dev_oof_veto_unanswerable_answered": 0.5,
+          "dev_oof_needless_escalation": 0.5955056179775281,
+          "dev_oof_unanswerable_answered": 0.029411764705882353,
+          "dev_oof_wrong_sentence": 0.056179775280898875,
+          "n_dev": 123,
+          "weights": {
+            "bm25": 0.959,
+            "coverage": -0.1,
+            "q_number": -0.284,
+            "q_yesno": 0.166,
+            "s_number": -0.375,
+            "number_match": 0.496,
+            "margin": 1.092,
+            "doc_oov": -0.101,
+            "max_coverage3": 0.055
+          }
+        }
+      },
+      "data_card": "ml/retrieval/MODEL_CARD.md",
+      "model_card": "ml/retrieval/MODEL_CARD.md",
+      "created_at": "2026-12-17T16:45:24+00:00",
+      "sha256": "351ced89315f86012abc7a68b6d5fb8e057d1cc39027d7b7fe3af52e03e08686",
+      "size_bytes": 2366
+    },
+    {
+      "version": "1.0.0",
+      "status": "active",
+      "data_card": "ml/retrieval/MODEL_CARD.md",
+      "model_card": "ml/retrieval/MODEL_CARD.md",
+      "name": "embedding-e5-small",
+      "task": "embedding",
+      "file": "model/embedding/multilingual-e5-small/model_int8.onnx",
+      "input": "query:/passage: önekli metin, ≤ 256 belirteç",
+      "classes": [],
+      "metrics": {
+        "source": "https://huggingface.co/Xenova/multilingual-e5-small",
+        "license": "MIT",
+        "dimension": 384
+      },
+      "sha256": "4d24e2bc01a447951524466ef533e52944bf48509e6552810bcee1a2711cb02c",
+      "size_bytes": 118054593,
+      "created_at": "2026-12-17T16:40:56+00:00"
+    },
+    {
+      "version": "1.0.0",
+      "status": "active",
+      "data_card": "ml/retrieval/MODEL_CARD.md",
+      "model_card": "ml/retrieval/MODEL_CARD.md",
+      "name": "embedding-e5-small-tokenizer",
+      "task": "tokenizer",
+      "file": "model/embedding/multilingual-e5-small/tokenizer.json",
+      "input": "metin",
+      "classes": [],
+      "metrics": {
+        "type": "SentencePiece Unigram (XLM-R)"
+      },
+      "sha256": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+      "size_bytes": 17082730,
+      "created_at": "2026-12-17T16:40:56+00:00"
+    },
+    {
       "name": "intent-lr",
       "version": "1.0.0",
       "task": "intent",

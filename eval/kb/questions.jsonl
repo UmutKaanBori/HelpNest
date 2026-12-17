@@ -1,0 +1,243 @@
+{"id": "kuruyemis-000", "doc": "kuruyemis", "question": "hediye paketi ücretli mi", "answers": ["k17"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-001", "doc": "kuruyemis", "question": "indirim kuponu var mı", "answers": [], "answerable": false, "split": "test"}
+{"id": "kuruyemis-002", "doc": "kuruyemis", "question": "teslimatta nakit ödeyebilir miyim", "answers": ["k10"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-003", "doc": "kuruyemis", "question": "para iadesi kaç gün sürer", "answers": ["k8"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-004", "doc": "kuruyemis", "question": "iade bedeli karta mı döner", "answers": ["k8"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-005", "doc": "kuruyemis", "question": "kargo bedeli kaç tl", "answers": ["k3"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-006", "doc": "kuruyemis", "question": "kargo firmasi", "answers": ["k4"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-007", "doc": "kuruyemis", "question": "kaç tl üzeri kargo bedava", "answers": ["k2"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-008", "doc": "kuruyemis", "question": "mağazanız nerede", "answers": [], "answerable": false, "split": "dev"}
+{"id": "kuruyemis-009", "doc": "kuruyemis", "question": "müşteri hizmetleri saatleri", "answers": [], "answerable": false, "split": "test"}
+{"id": "kuruyemis-010", "doc": "kuruyemis", "question": "puan sistemi var mı", "answers": [], "answerable": false, "split": "dev"}
+{"id": "kuruyemis-011", "doc": "kuruyemis", "question": "taksitt", "answers": ["k11"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-012", "doc": "kuruyemis", "question": "taksit var mı", "answers": ["k11"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-013", "doc": "kuruyemis", "question": "eft ile ödeme", "answers": ["k9"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-014", "doc": "kuruyemis", "question": "ürünü beğenmezsem iade", "answers": ["k5"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-015", "doc": "kuruyemis", "question": "kurumsal fatura kesiyor musunuz", "answers": ["k14"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-016", "doc": "kuruyemis", "question": "hangi ödeme yöntemleri var", "answers": ["k9"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-017", "doc": "kuruyemis", "question": "hangi kargo ile gönderiyorsunuz", "answers": ["k4"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-018", "doc": "kuruyemis", "question": "ürünler organik mi", "answers": [], "answerable": false, "split": "dev"}
+{"id": "kuruyemis-019", "doc": "kuruyemis", "question": "500 tl alışverişte kargo öder miyim", "answers": ["k3"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-020", "doc": "kuruyemis", "question": "bozuk ürün için kaç gün içinde başvururum", "answers": ["k7"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-021", "doc": "kuruyemis", "question": "kargo ücretini kim ödüyor", "answers": ["k2", "k3"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-022", "doc": "kuruyemis", "question": "kargo ucreti kac", "answers": ["k3"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-023", "doc": "kuruyemis", "question": "kargodaki siparişi iptal edebilir miyim", "answers": ["k13"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-024", "doc": "kuruyemis", "question": "e-fatura alabilir miyim", "answers": ["k14"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-025", "doc": "kuruyemis", "question": "açılmamış paketi iade edebilir miyim", "answers": ["k5"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-026", "doc": "kuruyemis", "question": "kişisel verilerim ne için kullanılıyor", "answers": ["k18"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-027", "doc": "kuruyemis", "question": "ücretsiz kargo var mı", "answers": ["k2"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-028", "doc": "kuruyemis", "question": "vegan ürün var mı", "answers": [], "answerable": false, "split": "dev"}
+{"id": "kuruyemis-029", "doc": "kuruyemis", "question": "ilk siparişe indirim", "answers": [], "answerable": false, "split": "test"}
+{"id": "kuruyemis-030", "doc": "kuruyemis", "question": "kargoya verildi iptal olur mu", "answers": ["k13"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-031", "doc": "kuruyemis", "question": "ambalajı açık fındık iade", "answers": ["k6"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-032", "doc": "kuruyemis", "question": "aynı gün teslimat var mı", "answers": [], "answerable": false, "split": "dev"}
+{"id": "kuruyemis-033", "doc": "kuruyemis", "question": "hediy paketi", "answers": ["k17"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-034", "doc": "kuruyemis", "question": "ezilmiş paket geldi", "answers": ["k7"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-035", "doc": "kuruyemis", "question": "siparişimi iptal edebilir miyim", "answers": ["k12"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-036", "doc": "kuruyemis", "question": "yurt dışına gönderim var mı", "answers": ["k16"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-037", "doc": "kuruyemis", "question": "kargo takip numarası nasıl alınır", "answers": [], "answerable": false, "split": "test"}
+{"id": "kuruyemis-038", "doc": "kuruyemis", "question": "kapıda ödeme var mı", "answers": ["k10"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-039", "doc": "kuruyemis", "question": "kaç gün içinde iade edebilirim", "answers": ["k5", "k7"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-040", "doc": "kuruyemis", "question": "teslimat adresimi değiştirebilir miyim", "answers": [], "answerable": false, "split": "dev"}
+{"id": "kuruyemis-041", "doc": "kuruyemis", "question": "en fazla kaç taksit", "answers": ["k11"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-042", "doc": "kuruyemis", "question": "kurye ile teslimat yapıyor musunuz", "answers": [], "answerable": false, "split": "dev"}
+{"id": "kuruyemis-043", "doc": "kuruyemis", "question": "siparişim ne zaman kargoya verilir", "answers": ["k1"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-044", "doc": "kuruyemis", "question": "telefonla sipariş verebilir miyim", "answers": [], "answerable": false, "split": "dev"}
+{"id": "kuruyemis-045", "doc": "kuruyemis", "question": "iade sürsi", "answers": ["k5"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-046", "doc": "kuruyemis", "question": "toptan satış yapıyor musunuz", "answers": [], "answerable": false, "split": "dev"}
+{"id": "kuruyemis-047", "doc": "kuruyemis", "question": "hasarlı ürün geldi ne yapmalıyım", "answers": ["k7"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-048", "doc": "kuruyemis", "question": "şirket adına fatura", "answers": ["k14"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-049", "doc": "kuruyemis", "question": "sipariş ne zaman yola çıkar", "answers": ["k1"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-050", "doc": "kuruyemis", "question": "kargo firması hangisi", "answers": ["k4"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-051", "doc": "kuruyemis", "question": "paketi açtım iade olur mu", "answers": ["k6"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-052", "doc": "kuruyemis", "question": "abonelik var mı", "answers": [], "answerable": false, "split": "dev"}
+{"id": "kuruyemis-053", "doc": "kuruyemis", "question": "kaç taksit yapıyorsunuz", "answers": ["k11"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-054", "doc": "kuruyemis", "question": "kaç günde gönderiyorsunuz", "answers": ["k1"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-055", "doc": "kuruyemis", "question": "kapıda kartla ödeme", "answers": ["k10"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-056", "doc": "kuruyemis", "question": "minimum sipariş tutarı var mı", "answers": [], "answerable": false, "split": "dev"}
+{"id": "kuruyemis-057", "doc": "kuruyemis", "question": "kargoya teslim süresi", "answers": ["k1"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-058", "doc": "kuruyemis", "question": "iade param ne zaman yatar", "answers": ["k8"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-059", "doc": "kuruyemis", "question": "600 tl altı kargo ücretli mi", "answers": ["k3"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-060", "doc": "kuruyemis", "question": "cayma hakkım var mı", "answers": ["k5"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-061", "doc": "kuruyemis", "question": "taksit için alt limit", "answers": ["k11"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-062", "doc": "kuruyemis", "question": "kargoya verilmeden iptal", "answers": ["k12"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-063", "doc": "kuruyemis", "question": "yurtiçi kargo mu", "answers": ["k4"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-064", "doc": "kuruyemis", "question": "ürünleri nasıl saklamalıyım", "answers": ["k15"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-065", "doc": "kuruyemis", "question": "almanyaya kargo yapıyor musunuz", "answers": ["k16"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-066", "doc": "kuruyemis", "question": "kvkk", "answers": ["k18"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-067", "doc": "kuruyemis", "question": "hafta sonu kargo çıkıyor mu", "answers": [], "answerable": false, "split": "test"}
+{"id": "kuruyemis-068", "doc": "kuruyemis", "question": "kripto ile ödeme", "answers": [], "answerable": false, "split": "dev"}
+{"id": "kuruyemis-069", "doc": "kuruyemis", "question": "açılmış ürün iade alınır mı", "answers": ["k6"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-070", "doc": "kuruyemis", "question": "glutensiz ürününüz var mı", "answers": [], "answerable": false, "split": "dev"}
+{"id": "kuruyemis-071", "doc": "kuruyemis", "question": "ürün değişimi yapıyor musunuz", "answers": [], "answerable": false, "split": "test"}
+{"id": "kuruyemis-072", "doc": "kuruyemis", "question": "kapida odeme", "answers": ["k10"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-073", "doc": "kuruyemis", "question": "havale ile ödeyebilir miyim", "answers": ["k9"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-074", "doc": "kuruyemis", "question": "hediye paketi var mı", "answers": ["k17"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-075", "doc": "kuruyemis", "question": "kargo ücreti ne kadar", "answers": ["k3"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-076", "doc": "kuruyemis", "question": "son kullanma tarihi nerede yazıyor", "answers": ["k15"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-077", "doc": "kuruyemis", "question": "banka kartı geçiyor mu", "answers": ["k9"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-078", "doc": "kuruyemis", "question": "iade ücreti nereye yatar", "answers": ["k8"], "answerable": true, "split": "dev"}
+{"id": "kuruyemis-079", "doc": "kuruyemis", "question": "iptal edersem param iade olur mu", "answers": ["k12"], "answerable": true, "split": "test"}
+{"id": "kuruyemis-080", "doc": "kuruyemis", "question": "garanti süresi", "answers": [], "answerable": false, "split": "dev"}
+{"id": "manaviniz-000", "doc": "manaviniz", "question": "indirim kuponu var mı", "answers": [], "answerable": false, "split": "dev"}
+{"id": "manaviniz-001", "doc": "manaviniz", "question": "bir kalem için tekrar iade olur mu", "answers": ["m8"], "answerable": true, "split": "test"}
+{"id": "manaviniz-002", "doc": "manaviniz", "question": "meyve sebzede cayma hakkı nasıl", "answers": ["m15"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-003", "doc": "manaviniz", "question": "yanlış ürün geldi iade edebilir miyim", "answers": ["m2"], "answerable": true, "split": "test"}
+{"id": "manaviniz-004", "doc": "manaviniz", "question": "fotograf olmadan iade", "answers": ["m2", "m1"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-005", "doc": "manaviniz", "question": "iade onayında neler kontrol ediliyor", "answers": ["m5"], "answerable": true, "split": "test"}
+{"id": "manaviniz-006", "doc": "manaviniz", "question": "fatura kesiyor musunuz", "answers": [], "answerable": false, "split": "dev"}
+{"id": "manaviniz-007", "doc": "manaviniz", "question": "kaç tl üzeri kargo bedava", "answers": ["m10"], "answerable": true, "split": "test"}
+{"id": "manaviniz-008", "doc": "manaviniz", "question": "adres degisikligi", "answers": ["m13"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-009", "doc": "manaviniz", "question": "üyelik iptali nasıl yapılır", "answers": [], "answerable": false, "split": "test"}
+{"id": "manaviniz-010", "doc": "manaviniz", "question": "mağazanız nerede", "answers": [], "answerable": false, "split": "dev"}
+{"id": "manaviniz-011", "doc": "manaviniz", "question": "iptal edersem param ne olur", "answers": ["m11"], "answerable": true, "split": "test"}
+{"id": "manaviniz-012", "doc": "manaviniz", "question": "ezik ürün iade olur mu", "answers": ["m2", "m1"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-013", "doc": "manaviniz", "question": "kargo kaç tl", "answers": ["m9"], "answerable": true, "split": "test"}
+{"id": "manaviniz-014", "doc": "manaviniz", "question": "iade talebimi nasıl değerlendiriyorsunuz", "answers": ["m5", "m6"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-015", "doc": "manaviniz", "question": "hafta sonu teslimat var mı", "answers": [], "answerable": false, "split": "test"}
+{"id": "manaviniz-016", "doc": "manaviniz", "question": "taksit var mı", "answers": [], "answerable": false, "split": "dev"}
+{"id": "manaviniz-017", "doc": "manaviniz", "question": "teslimat kaç günde olur", "answers": [], "answerable": false, "split": "test"}
+{"id": "manaviniz-018", "doc": "manaviniz", "question": "aynı gün teslimat yapıyor musunuz", "answers": [], "answerable": false, "split": "dev"}
+{"id": "manaviniz-019", "doc": "manaviniz", "question": "ürünler organik mi", "answers": [], "answerable": false, "split": "test"}
+{"id": "manaviniz-020", "doc": "manaviniz", "question": "anlaşmazlık olursa kim inceler", "answers": ["m4"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-021", "doc": "manaviniz", "question": "minimum sipariş tutarı ne", "answers": [], "answerable": false, "split": "test"}
+{"id": "manaviniz-022", "doc": "manaviniz", "question": "iade suresi ne kadar", "answers": ["m1"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-023", "doc": "manaviniz", "question": "hediye paketi yapıyor musunuz", "answers": [], "answerable": false, "split": "test"}
+{"id": "manaviniz-024", "doc": "manaviniz", "question": "insanla görüşebilir miyim sorun çözülmezse", "answers": ["m16"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-025", "doc": "manaviniz", "question": "temsilciye ne zaman aktarılırım", "answers": ["m16"], "answerable": true, "split": "test"}
+{"id": "manaviniz-026", "doc": "manaviniz", "question": "teslimat adresini güncellemek mümkün mü", "answers": ["m13"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-027", "doc": "manaviniz", "question": "cayma hakkı var mı", "answers": ["m15"], "answerable": true, "split": "test"}
+{"id": "manaviniz-028", "doc": "manaviniz", "question": "başka ürünün resmiyle iade olur mu", "answers": ["m3"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-029", "doc": "manaviniz", "question": "fotoğraf net değilse ne olur", "answers": ["m4"], "answerable": true, "split": "test"}
+{"id": "manaviniz-030", "doc": "manaviniz", "question": "ürün çürük geldi ne kadar sürede bildirmeliyim", "answers": ["m1"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-031", "doc": "manaviniz", "question": "ücretsz kargo kaç tl", "answers": ["m10"], "answerable": true, "split": "test"}
+{"id": "manaviniz-032", "doc": "manaviniz", "question": "ücretsiz kargo var mı", "answers": ["m10"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-033", "doc": "manaviniz", "question": "onaylanan iade tutarı nereye geçer", "answers": ["m7"], "answerable": true, "split": "test"}
+{"id": "manaviniz-034", "doc": "manaviniz", "question": "iptal edince ödeme geri gelir mi", "answers": ["m11"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-035", "doc": "manaviniz", "question": "iptl edersem para iadesi", "answers": ["m11"], "answerable": true, "split": "test"}
+{"id": "manaviniz-036", "doc": "manaviniz", "question": "kargo ucretsiz mi", "answers": ["m10"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-037", "doc": "manaviniz", "question": "gönderim bedeli nedir", "answers": ["m9", "m10"], "answerable": true, "split": "test"}
+{"id": "manaviniz-038", "doc": "manaviniz", "question": "iademi kim onaylıyor", "answers": ["m6", "m4"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-039", "doc": "manaviniz", "question": "toptan alımda indirim var mı", "answers": [], "answerable": false, "split": "test"}
+{"id": "manaviniz-040", "doc": "manaviniz", "question": "aynı ürünü iki kez iade edebilir miyim", "answers": ["m8"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-041", "doc": "manaviniz", "question": "siparişimi iptal edebilir miyim", "answers": ["m11"], "answerable": true, "split": "test"}
+{"id": "manaviniz-042", "doc": "manaviniz", "question": "kargo takip numarası nasıl alınır", "answers": [], "answerable": false, "split": "dev"}
+{"id": "manaviniz-043", "doc": "manaviniz", "question": "kredi kartıyla ödeme var mı", "answers": [], "answerable": false, "split": "test"}
+{"id": "manaviniz-044", "doc": "manaviniz", "question": "iade süresi kaç gün", "answers": ["m1"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-045", "doc": "manaviniz", "question": "adresimi değiştirebilir miyim", "answers": ["m13"], "answerable": true, "split": "test"}
+{"id": "manaviniz-046", "doc": "manaviniz", "question": "iade sürem doldu mu nasıl anlarım", "answers": ["m1"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-047", "doc": "manaviniz", "question": "kago ücreti", "answers": ["m9"], "answerable": true, "split": "test"}
+{"id": "manaviniz-048", "doc": "manaviniz", "question": "iade için fotoğraf gerekli mi", "answers": ["m1", "m2"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-049", "doc": "manaviniz", "question": "görsel belirsizse kim karar veriyor", "answers": ["m4"], "answerable": true, "split": "test"}
+{"id": "manaviniz-050", "doc": "manaviniz", "question": "hangi kargo firmasıyla çalışıyorsunuz", "answers": [], "answerable": false, "split": "dev"}
+{"id": "manaviniz-051", "doc": "manaviniz", "question": "teslim edilen sipariş iptal edilir mi", "answers": ["m12"], "answerable": true, "split": "test"}
+{"id": "manaviniz-052", "doc": "manaviniz", "question": "iade param nereye yatıyor", "answers": ["m7"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-053", "doc": "manaviniz", "question": "iade kargosu kimden", "answers": [], "answerable": false, "split": "test"}
+{"id": "manaviniz-054", "doc": "manaviniz", "question": "iade parası karta mı yatar", "answers": ["m7"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-055", "doc": "manaviniz", "question": "resim yüklemem lazım mı iade için", "answers": ["m2", "m1"], "answerable": true, "split": "test"}
+{"id": "manaviniz-056", "doc": "manaviniz", "question": "kapıda ödeme yapabilir miyim", "answers": [], "answerable": false, "split": "dev"}
+{"id": "manaviniz-057", "doc": "manaviniz", "question": "adres değişikliği ne zaman yapılabilir", "answers": ["m13"], "answerable": true, "split": "test"}
+{"id": "manaviniz-058", "doc": "manaviniz", "question": "bedava kargo limiti", "answers": ["m10"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-059", "doc": "manaviniz", "question": "teslimattan sonra iade hakkım ne kadar", "answers": ["m1"], "answerable": true, "split": "test"}
+{"id": "manaviniz-060", "doc": "manaviniz", "question": "hazırlanan siparişi iptal etmek mümkün mü", "answers": ["m11"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-061", "doc": "manaviniz", "question": "48 saat kuralı yasal haklarımı etkiler mi", "answers": ["m14"], "answerable": true, "split": "test"}
+{"id": "manaviniz-062", "doc": "manaviniz", "question": "iki gün geçti iade yapabilir miyim", "answers": ["m1", "m14"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-063", "doc": "manaviniz", "question": "yurt dışına gönderiyor musunuz", "answers": [], "answerable": false, "split": "test"}
+{"id": "manaviniz-064", "doc": "manaviniz", "question": "ayıplı mal için yasal hakkım var mı", "answers": ["m14"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-065", "doc": "manaviniz", "question": "domatesin fotoğrafını elma için yollasam olur mu", "answers": ["m3"], "answerable": true, "split": "test"}
+{"id": "manaviniz-066", "doc": "manaviniz", "question": "kargo ne zaman ücretsiz olur", "answers": ["m10"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-067", "doc": "manaviniz", "question": "iade için son tarih ne zaman", "answers": ["m1"], "answerable": true, "split": "test"}
+{"id": "manaviniz-068", "doc": "manaviniz", "question": "havale ile ödeme olur mu", "answers": [], "answerable": false, "split": "dev"}
+{"id": "manaviniz-069", "doc": "manaviniz", "question": "kampanyalarınız neler", "answers": [], "answerable": false, "split": "test"}
+{"id": "manaviniz-070", "doc": "manaviniz", "question": "her ürün için ayrı fotoğraf mı lazım", "answers": ["m2"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-071", "doc": "manaviniz", "question": "200 tl alışverişte kargo öder miyim", "answers": ["m10"], "answerable": true, "split": "test"}
+{"id": "manaviniz-072", "doc": "manaviniz", "question": "kargo ücreti ne kadar", "answers": ["m9"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-073", "doc": "manaviniz", "question": "sorunum çözülmezse ne olur", "answers": ["m16"], "answerable": true, "split": "test"}
+{"id": "manaviniz-074", "doc": "manaviniz", "question": "kaç saat içinde iade talebi açabilirim", "answers": ["m1"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-075", "doc": "manaviniz", "question": "müşteri hizmetleri kaçta açılıyor", "answers": [], "answerable": false, "split": "test"}
+{"id": "manaviniz-076", "doc": "manaviniz", "question": "birden fazla ürün çürükse ne yapmalıyım", "answers": ["m2"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-077", "doc": "manaviniz", "question": "iade otomatik onaylanır mı", "answers": ["m6"], "answerable": true, "split": "test"}
+{"id": "manaviniz-078", "doc": "manaviniz", "question": "kanuni haklarım kısıtlanıyor mu", "answers": ["m14"], "answerable": true, "split": "dev"}
+{"id": "manaviniz-079", "doc": "manaviniz", "question": "kargo parası ne kadar", "answers": ["m9"], "answerable": true, "split": "test"}
+{"id": "manaviniz-080", "doc": "manaviniz", "question": "siparişim geldi iptal edebilir miyim", "answers": ["m12"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-000", "doc": "yesilbakkal", "question": "hafta sonu sipariş verirsem ne zaman gelir", "answers": ["y2"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-001", "doc": "yesilbakkal", "question": "indirim kodu nasıl alırım", "answers": ["y13"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-002", "doc": "yesilbakkal", "question": "destek hattı açık mı şimdi", "answers": ["y12"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-003", "doc": "yesilbakkal", "question": "akşam altıdan sonra verirsem ne zaman gelir", "answers": ["y1"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-004", "doc": "yesilbakkal", "question": "mağaza adresiniz neresi", "answers": [], "answerable": false, "split": "dev"}
+{"id": "yesilbakkal-005", "doc": "yesilbakkal", "question": "kurye kart makinesi getiriyor mu", "answers": ["y5"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-006", "doc": "yesilbakkal", "question": "ankaraya gönderim var mı", "answers": ["y16"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-007", "doc": "yesilbakkal", "question": "iade nasıl yapılıyor", "answers": ["y7", "y9"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-008", "doc": "yesilbakkal", "question": "cumartesi sipariş versem", "answers": ["y2"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-009", "doc": "yesilbakkal", "question": "müşteri hizmetleri saatleri", "answers": ["y12"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-010", "doc": "yesilbakkal", "question": "abonelik sistemi var mı", "answers": [], "answerable": false, "split": "dev"}
+{"id": "yesilbakkal-011", "doc": "yesilbakkal", "question": "e-fatura gelir mi", "answers": ["y17"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-012", "doc": "yesilbakkal", "question": "100 tl sipariş verebilir miyim", "answers": ["y18"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-013", "doc": "yesilbakkal", "question": "taksitt var mi", "answers": ["y6"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-014", "doc": "yesilbakkal", "question": "kurumsal fatura kesiyor musunuz", "answers": [], "answerable": false, "split": "dev"}
+{"id": "yesilbakkal-015", "doc": "yesilbakkal", "question": "bozuk ürün gelirse ne olur", "answers": ["y9"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-016", "doc": "yesilbakkal", "question": "400 tl üstü kargo ücretli mi", "answers": ["y4"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-017", "doc": "yesilbakkal", "question": "sipariş takip numarası", "answers": [], "answerable": false, "split": "test"}
+{"id": "yesilbakkal-018", "doc": "yesilbakkal", "question": "iade parasi", "answers": ["y8"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-019", "doc": "yesilbakkal", "question": "fiziksel mağazanız var mı", "answers": [], "answerable": false, "split": "test"}
+{"id": "yesilbakkal-020", "doc": "yesilbakkal", "question": "son kullanma tarihi geçmiş ürün", "answers": [], "answerable": false, "split": "dev"}
+{"id": "yesilbakkal-021", "doc": "yesilbakkal", "question": "teslimat saatini seçebilir miyim", "answers": [], "answerable": false, "split": "test"}
+{"id": "yesilbakkal-022", "doc": "yesilbakkal", "question": "hangi kargo firması getiriyor", "answers": [], "answerable": false, "split": "dev"}
+{"id": "yesilbakkal-023", "doc": "yesilbakkal", "question": "ücretsiz teslimat var mı", "answers": ["y4"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-024", "doc": "yesilbakkal", "question": "teslimat ücreti ne kadar", "answers": ["y3"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-025", "doc": "yesilbakkal", "question": "çürük meyve geldi", "answers": ["y9"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-026", "doc": "yesilbakkal", "question": "kaç taksit var", "answers": ["y6"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-027", "doc": "yesilbakkal", "question": "ürünler nereden geliyor", "answers": ["y14"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-028", "doc": "yesilbakkal", "question": "aynı gün teslimat var mı", "answers": ["y1"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-029", "doc": "yesilbakkal", "question": "minimum sipariş ne kadar", "answers": ["y18"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-030", "doc": "yesilbakkal", "question": "ne kadar sürede iade etmeliyim", "answers": ["y7"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-031", "doc": "yesilbakkal", "question": "siparişimi iptal edebilir miyim", "answers": ["y10"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-032", "doc": "yesilbakkal", "question": "yerli üretici mi", "answers": ["y14"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-033", "doc": "yesilbakkal", "question": "kapıda ödeme var mı", "answers": ["y5"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-034", "doc": "yesilbakkal", "question": "nakit ödeyebilir miyim", "answers": ["y5"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-035", "doc": "yesilbakkal", "question": "adresimi değiştirebilir miyim", "answers": ["y15"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-036", "doc": "yesilbakkal", "question": "kargo kaç para", "answers": ["y3"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-037", "doc": "yesilbakkal", "question": "kurye yola çıktı iptal olur mu", "answers": ["y11"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-038", "doc": "yesilbakkal", "question": "bedava teslimat siniri", "answers": ["y4"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-039", "doc": "yesilbakkal", "question": "musteri hizmetleri kacta", "answers": ["y12"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-040", "doc": "yesilbakkal", "question": "en az kaç liralık sipariş verebilirim", "answers": ["y18"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-041", "doc": "yesilbakkal", "question": "indirim var mı", "answers": ["y13"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-042", "doc": "yesilbakkal", "question": "pazar günü teslimat var mı", "answers": ["y2"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-043", "doc": "yesilbakkal", "question": "hangi bölgelere teslimat var", "answers": ["y16"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-044", "doc": "yesilbakkal", "question": "kişisel verilerim nasıl işleniyor", "answers": [], "answerable": false, "split": "dev"}
+{"id": "yesilbakkal-045", "doc": "yesilbakkal", "question": "ürünler kaç günde bir geliyor", "answers": ["y14"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-046", "doc": "yesilbakkal", "question": "sms ile bilgilendirme yapıyor musunuz", "answers": [], "answerable": false, "split": "dev"}
+{"id": "yesilbakkal-047", "doc": "yesilbakkal", "question": "üyelik puanı var mı", "answers": [], "answerable": false, "split": "test"}
+{"id": "yesilbakkal-048", "doc": "yesilbakkal", "question": "teslimat ucreti", "answers": ["y3"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-049", "doc": "yesilbakkal", "question": "taksit yapıyor musunuz", "answers": ["y6"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-050", "doc": "yesilbakkal", "question": "para iadesi ne zaman", "answers": ["y8"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-051", "doc": "yesilbakkal", "question": "iade param ne zaman yatar", "answers": ["y8"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-052", "doc": "yesilbakkal", "question": "kaç liralık alışverişte teslimat bedava", "answers": ["y4"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-053", "doc": "yesilbakkal", "question": "ürünleriniz taze mi", "answers": ["y14"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-054", "doc": "yesilbakkal", "question": "toplu siparişte indirim", "answers": [], "answerable": false, "split": "dev"}
+{"id": "yesilbakkal-055", "doc": "yesilbakkal", "question": "getirme ücreti", "answers": ["y3"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-056", "doc": "yesilbakkal", "question": "yurt dışına gönderim", "answers": [], "answerable": false, "split": "dev"}
+{"id": "yesilbakkal-057", "doc": "yesilbakkal", "question": "online ödemede taksit", "answers": ["y6"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-058", "doc": "yesilbakkal", "question": "hasarlı ürün için ne yapmalıyım", "answers": ["y9"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-059", "doc": "yesilbakkal", "question": "iade ücreti karta kaç günde döner", "answers": ["y8"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-060", "doc": "yesilbakkal", "question": "teslimat adresini sonradan değiştirmek", "answers": ["y15"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-061", "doc": "yesilbakkal", "question": "bugün sipariş verirsem bugün gelir mi", "answers": ["y1"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-062", "doc": "yesilbakkal", "question": "iptal nasıl yapılır", "answers": ["y10", "y11"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-063", "doc": "yesilbakkal", "question": "havale ile ödeme olur mu", "answers": [], "answerable": false, "split": "test"}
+{"id": "yesilbakkal-064", "doc": "yesilbakkal", "question": "saat kaça kadar sipariş verirsem aynı gün gelir", "answers": ["y1"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-065", "doc": "yesilbakkal", "question": "ürün değişimi yapıyor musunuz", "answers": [], "answerable": false, "split": "test"}
+{"id": "yesilbakkal-066", "doc": "yesilbakkal", "question": "fatura veriyor musunuz", "answers": ["y17"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-067", "doc": "yesilbakkal", "question": "ürünü beğenmezsem iade edebilir miyim", "answers": ["y7"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-068", "doc": "yesilbakkal", "question": "gece teslimat var mı", "answers": [], "answerable": false, "split": "dev"}
+{"id": "yesilbakkal-069", "doc": "yesilbakkal", "question": "kapida odeme", "answers": ["y5"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-070", "doc": "yesilbakkal", "question": "ilk siparişe kampanya", "answers": ["y13"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-071", "doc": "yesilbakkal", "question": "hediye paketi var mı", "answers": [], "answerable": false, "split": "test"}
+{"id": "yesilbakkal-072", "doc": "yesilbakkal", "question": "organik sertifikanız var mı", "answers": [], "answerable": false, "split": "dev"}
+{"id": "yesilbakkal-073", "doc": "yesilbakkal", "question": "yoldaki siparişi nasıl iptal ederim", "answers": ["y11"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-074", "doc": "yesilbakkal", "question": "avrupa yakasına geliyor musunuz", "answers": ["y16"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-075", "doc": "yesilbakkal", "question": "garanti veriyor musunuz", "answers": [], "answerable": false, "split": "test"}
+{"id": "yesilbakkal-076", "doc": "yesilbakkal", "question": "çalışma saatleriniz", "answers": ["y12"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-077", "doc": "yesilbakkal", "question": "kripto para kabul ediyor musunuz", "answers": [], "answerable": false, "split": "test"}
+{"id": "yesilbakkal-078", "doc": "yesilbakkal", "question": "iade için kuryeye mi vereceğim", "answers": ["y7"], "answerable": true, "split": "dev"}
+{"id": "yesilbakkal-079", "doc": "yesilbakkal", "question": "kaçta arayabilirim", "answers": ["y12"], "answerable": true, "split": "test"}
+{"id": "yesilbakkal-080", "doc": "yesilbakkal", "question": "akşam siparişi ertesi gün mü gelir", "answers": ["y1"], "answerable": true, "split": "dev"}

@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-17T19:43:51",
+  "commit": "8286b98",
+  "embedding": "kapalı (--no-embedding)",
+  "answerability": "hazır (1.0.0)",
+  "questions": 243,
+  "chosen_fusion": "bm25",
+  "fusion": {
+    "method": "linear",
+    "weight": 0
+  },
+  "retrieval": {
+    "tfidf (bugünkü)": {
+      "dev_recall3": 0.7752808988764045,
+      "dev_mrr": 0.7280898876404494,
+      "test_recall3": 0.7849462365591398,
+      "test_mrr": 0.6345408772828129
+    },
+    "bm25": {
+      "dev_recall3": 0.8651685393258427,
+      "dev_mrr": 0.7795255930087391,
+      "test_recall3": 0.8709677419354839,
+      "test_mrr": 0.7759259259259259
+    }
+  },
+  "fusion_grid_dev": {},
+  "answerability_results": {
+    "bm25_dev": {
+      "unanswerable_answered_rate": 0.029411764705882353,
+      "answerable_needless_escalation_rate": 0.6853932584269663,
+      "answerable_answered_with_wrong_sentence_rate": 0,
+      "n_unanswerable": 34,
+      "n_answerable": 89
+    },
+    "bm25_test": {
+      "unanswerable_answered_rate": 0,
+      "answerable_needless_escalation_rate": 0.7096774193548387,
+      "answerable_answered_with_wrong_sentence_rate": 0.021505376344086023,
+      "n_unanswerable": 27,
+      "n_answerable": 93
+    }
+  },
+  "p95_ms": 0.0247
+}

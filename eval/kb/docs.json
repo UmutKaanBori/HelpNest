@@ -1,0 +1,277 @@
+{
+ "manaviniz": {
+  "title": "Manavınız Müşteri Hizmetleri ve Satış Politikası",
+  "sentences": [
+   {
+    "id": "m1",
+    "section": "iade",
+    "text": "Teslimden itibaren 48 saat (2 gün) içinde fotoğraflı kalite iade talebi oluşturulabilir."
+   },
+   {
+    "id": "m2",
+    "section": "iade",
+    "text": "Çürük, ezik, hasarlı veya yanlış teslim edilen her ürün türü ayrı seçilir ve her tür için o ürünü gösteren ayrı, net bir görsel ve açıklama eklenir."
+   },
+   {
+    "id": "m3",
+    "section": "iade",
+    "text": "Farklı ürünün fotoğrafı ilgili kalemin iadesi için kabul edilmez."
+   },
+   {
+    "id": "m4",
+    "section": "iade",
+    "text": "Belirsiz görseller ve uyuşmazlıklar müşteri temsilcisi tarafından incelenir."
+   },
+   {
+    "id": "m5",
+    "section": "degerlendirme",
+    "text": "Sipariş sahipliği, ödeme kaydı, başvuru süresi ve ürün-görsel eşleşmesi doğrulanır."
+   },
+   {
+    "id": "m6",
+    "section": "degerlendirme",
+    "text": "Koşulları sağlayan açık hasar talepleri otomatik onaylanabilir; diğerleri incelenir."
+   },
+   {
+    "id": "m7",
+    "section": "degerlendirme",
+    "text": "Demo mağazada ödeme müşteri bakiyesinden yapıldığından onaylı tutar aynı bakiyeye aktarılır."
+   },
+   {
+    "id": "m8",
+    "section": "degerlendirme",
+    "text": "Aynı kalem için mükerrer iade yapılmaz."
+   },
+   {
+    "id": "m9",
+    "section": "kargo",
+    "text": "Standart kargo ücreti 49,90 TL'dir."
+   },
+   {
+    "id": "m10",
+    "section": "kargo",
+    "text": "250 TL ve üzeri siparişlerde kargo ücretsizdir; bu tutarın altında standart kargo bedeli sipariş toplamına eklenir."
+   },
+   {
+    "id": "m11",
+    "section": "iptal",
+    "text": "Hazırlık aşamasındaki sipariş müşteri onayıyla iptal edilebilir; kalan ödeme bakiyeye aktarılır."
+   },
+   {
+    "id": "m12",
+    "section": "iptal",
+    "text": "Teslim edilmiş sipariş otomatik iptal edilemez."
+   },
+   {
+    "id": "m13",
+    "section": "iptal",
+    "text": "Teslimat adresi yalnızca hazırlık aşamasındaki sipariş için güncellenebilir."
+   },
+   {
+    "id": "m14",
+    "section": "yasal",
+    "text": "Bu 48 saatlik hızlı kalite bildirim süresi, ayıplı mala ilişkin kanuni başvuru ve seçimlik hakları sınırlandırmaz."
+   },
+   {
+    "id": "m15",
+    "section": "yasal",
+    "text": "Çabuk bozulan mallarda mesafeli satış cayma hakkı istisnaları ayrıca değerlendirilir."
+   },
+   {
+    "id": "m16",
+    "section": "yasal",
+    "text": "Çözülemeyen taleplerde müşteri onayıyla temsilciye aktarım yapılır."
+   }
+  ]
+ },
+ "yesilbakkal": {
+  "title": "Yeşil Bakkal Sıkça Sorulanlar (kurgusal)",
+  "sentences": [
+   {
+    "id": "y1",
+    "section": "teslimat",
+    "text": "Siparişlerinizi hafta içi saat 18:00'e kadar verirseniz aynı gün kapınıza getiriyoruz."
+   },
+   {
+    "id": "y2",
+    "section": "teslimat",
+    "text": "Hafta sonu verilen siparişler pazartesi sabahı yola çıkar."
+   },
+   {
+    "id": "y3",
+    "section": "teslimat",
+    "text": "Teslimat ücretimiz sabit 35 TL'dir."
+   },
+   {
+    "id": "y4",
+    "section": "teslimat",
+    "text": "Sepetiniz 400 TL'yi geçtiğinde teslimat bizden."
+   },
+   {
+    "id": "y5",
+    "section": "odeme",
+    "text": "Kapıda nakit veya kartla ödeme yapabilirsiniz."
+   },
+   {
+    "id": "y6",
+    "section": "odeme",
+    "text": "Online ödemelerde tüm banka kartlarına 3 taksit imkânı sunuyoruz."
+   },
+   {
+    "id": "y7",
+    "section": "iade",
+    "text": "Beğenmediğiniz ürünü teslim aldığınız gün içinde kuryemize geri verebilirsiniz."
+   },
+   {
+    "id": "y8",
+    "section": "iade",
+    "text": "Ürün iadesinde ödemeniz 3 iş günü içinde kartınıza geri yüklenir."
+   },
+   {
+    "id": "y9",
+    "section": "iade",
+    "text": "Bozuk çıkan ürünleri fotoğrafla bildirirseniz bir sonraki siparişinizde yenisini ücretsiz göndeririz."
+   },
+   {
+    "id": "y10",
+    "section": "iptal",
+    "text": "Siparişinizi kurye yola çıkana kadar uygulamadan iptal edebilirsiniz."
+   },
+   {
+    "id": "y11",
+    "section": "iptal",
+    "text": "Kurye yola çıktıktan sonra iptal için müşteri hizmetlerimizi aramanız gerekir."
+   },
+   {
+    "id": "y12",
+    "section": "iletisim",
+    "text": "Müşteri hizmetlerimize her gün 09:00 ile 21:00 arasında ulaşabilirsiniz."
+   },
+   {
+    "id": "y13",
+    "section": "kampanya",
+    "text": "İlk siparişinize özel %10 indirim kodu e-posta adresinize gönderilir."
+   },
+   {
+    "id": "y14",
+    "section": "urun",
+    "text": "Ürünlerimizin tamamı yerel üreticilerden haftada iki kez tedarik edilir."
+   },
+   {
+    "id": "y15",
+    "section": "adres",
+    "text": "Teslimat adresinizi sipariş hazırlanmaya başlamadan önce değiştirebilirsiniz."
+   },
+   {
+    "id": "y16",
+    "section": "teslimat",
+    "text": "Şu an yalnızca İstanbul Anadolu yakasına teslimat yapıyoruz."
+   },
+   {
+    "id": "y17",
+    "section": "fatura",
+    "text": "Siparişlerinizle birlikte e-arşiv faturanız e-posta ile iletilir."
+   },
+   {
+    "id": "y18",
+    "section": "siparis",
+    "text": "Minimum sipariş tutarımız 150 TL'dir."
+   }
+  ]
+ },
+ "kuruyemis": {
+  "title": "Kuruyemiş Evi Mesafeli Satış Koşulları (kurgusal)",
+  "sentences": [
+   {
+    "id": "k1",
+    "section": "teslimat",
+    "text": "Satıcı, siparişi onay tarihinden itibaren en geç 3 iş günü içinde kargoya teslim eder."
+   },
+   {
+    "id": "k2",
+    "section": "kargo",
+    "text": "Kargo bedeli 600 TL ve üzeri alışverişlerde Satıcı tarafından karşılanır."
+   },
+   {
+    "id": "k3",
+    "section": "kargo",
+    "text": "600 TL altındaki siparişlerde 59,90 TL kargo bedeli Alıcı tarafından ödenir."
+   },
+   {
+    "id": "k4",
+    "section": "kargo",
+    "text": "Gönderiler anlaşmalı kargo firması Yurtiçi Kargo ile yapılır."
+   },
+   {
+    "id": "k5",
+    "section": "cayma",
+    "text": "Alıcı, ambalajı açılmamış ürünlerde teslimden itibaren 14 gün içinde cayma hakkını kullanabilir."
+   },
+   {
+    "id": "k6",
+    "section": "cayma",
+    "text": "Ambalajı açılmış gıda ürünleri hijyen nedeniyle iade alınmaz."
+   },
+   {
+    "id": "k7",
+    "section": "iade",
+    "text": "Ayıplı veya hasarlı ulaşan ürünler için Alıcı, teslimden itibaren 7 gün içinde fotoğrafla başvuru yapar."
+   },
+   {
+    "id": "k8",
+    "section": "iade",
+    "text": "İade bedeli, ürünün depoya ulaşmasını takip eden 10 gün içinde ödeme yöntemine iade edilir."
+   },
+   {
+    "id": "k9",
+    "section": "odeme",
+    "text": "Ödemeler kredi kartı, banka kartı veya havale/EFT ile kabul edilir."
+   },
+   {
+    "id": "k10",
+    "section": "odeme",
+    "text": "Kapıda ödeme seçeneği bulunmamaktadır."
+   },
+   {
+    "id": "k11",
+    "section": "odeme",
+    "text": "Kredi kartı ile yapılan 1.000 TL üzeri alışverişlerde 6 aya kadar taksit uygulanır."
+   },
+   {
+    "id": "k12",
+    "section": "iptal",
+    "text": "Sipariş kargoya verilmeden önce Alıcının talebiyle iptal edilir ve ödeme tamamen iade edilir."
+   },
+   {
+    "id": "k13",
+    "section": "iptal",
+    "text": "Kargoya verilmiş siparişler iptal edilemez; Alıcı teslimattan sonra iade sürecini başlatabilir."
+   },
+   {
+    "id": "k14",
+    "section": "fatura",
+    "text": "Kurumsal alımlarda e-fatura düzenlenir; vergi numarasının sipariş notuna yazılması gerekir."
+   },
+   {
+    "id": "k15",
+    "section": "urun",
+    "text": "Ürünler serin ve kuru ortamda saklanmalıdır; son tüketim tarihi paket üzerinde yer alır."
+   },
+   {
+    "id": "k16",
+    "section": "teslimat",
+    "text": "Yurt dışına gönderim yapılmamaktadır."
+   },
+   {
+    "id": "k17",
+    "section": "hizmet",
+    "text": "Hediye paketi isteğe bağlı olarak 25 TL karşılığında hazırlanır."
+   },
+   {
+    "id": "k18",
+    "section": "kvkk",
+    "text": "Kişisel veriler 6698 sayılı KVKK kapsamında yalnızca sipariş süreci için işlenir."
+   }
+  ]
+ }
+}
