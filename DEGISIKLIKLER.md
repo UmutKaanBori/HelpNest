@@ -131,3 +131,10 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 - Modeller: kayıt defteri + özet doğrulaması, görsel gölge model ve eşik önerisi, son değerlendirme ve deney raporu.
 - Bilgi bankası `loose` modu düzeltildi: ikinci arayıcı bir şey bulamadıysa yalnız katı eşikle cevap verilir (tam sunuculu smoke testi bir uydurma cevap yakaladı).
 - Entegrasyon testleri 161 doğrulama; tam sunuculu smoke testi geçti. Tarayıcıda elle deneme yapılmadı (yalnızca HTTP ile sayfa ve uç nokta kontrolü).
+## Prompt 08 — Kalıcı kimlik, roller ve mağaza izolasyonu
+- Oturumlar kalıcı ve özetli (`auth_sessions`, `customer_sessions`); sunucu yeniden başlayınca düşmüyor (elle ve testle doğrulandı). Seçim ve geçiş adımları `docs/kimlik-ve-izolasyon.md`.
+- Mağaza üyeliği ve roller (`store_members`: owner/agent/viewer, mevcut sahipler otomatik taşındı), rol ara katmanı (`RolePolicy`), davet, rol değiştirme, üyelikten çıkarma, oturum iptali, isteğe bağlı TOTP.
+- Hız sınırlama (`AddRateLimiter`) ve başarısız girişlerde artan bekleme. Demo yönetim oturumu yalnızca Development'ta; `baslat.bat` Development ayarlar.
+- İzolasyon test takımı (`--isolation`): 101 uç nokta keşfedildi, hepsi sınıflandırıldı, 145 denetim geçti. CI'da tam sunucu smoke + izolasyon adımı.
+- Arka plan indeksleme tek işçili kuyruğa alındı (eşzamanlı kayıtta "database is locked" hatası düzeltildi).
+- Açık: demo mağaza tablolarına `store_id` eklenmedi; dosya önekleri Prompt 09'a kaldı. Entegrasyon testleri 171 doğrulama.

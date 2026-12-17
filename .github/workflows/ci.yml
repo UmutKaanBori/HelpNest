@@ -40,6 +40,27 @@ jobs:
       - name: Entegrasyon testleri
         run: dotnet run --project tests/IntegrationTests.csproj --no-build --disable-build-servers
 
+      # Dağıtım koşulu: tam sunucu (Development, geçici veritabanı) üzerinde smoke ve mağaza izolasyon test takımı.
+      - name: Tam sunucu smoke ve izolasyon testleri
+        shell: pwsh
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          HELPNEST_SHOP_PORT: "8010"
+          HELPNEST_RATE_AUTH: "30"
+          HELPNEST_SMOKE_ADMIN_URL: http://127.0.0.1:5095
+          HELPNEST_SMOKE_SHOP_URL: http://127.0.0.1:8010
+        run: |
+          $d = Join-Path $PWD ".test-runs/ci"; New-Item -ItemType Directory -Force $d | Out-Null
+          $env:HELPNEST_DB = "$d/helpnest.db"; $env:MANAV_DB = "$d/manav.db"; $env:HELPNEST_MODELS_DIR = "$d/models"
+          $server = Start-Process dotnet -ArgumentList 'run','--project','HelpNest/HelpNest.csproj','--no-build','--no-launch-profile','--','--urls','http://127.0.0.1:8010;http://127.0.0.1:5095' -PassThru -RedirectStandardOutput "$d/server.log" -RedirectStandardError "$d/server.err"
+          for ($i = 0; $i -lt 60; $i++) { try { Invoke-RestMethod http://127.0.0.1:5095/health -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep 3 } }
+          dotnet run --project tests/IntegrationTests.csproj --no-build -- --smoke
+          if ($LASTEXITCODE -ne 0) { Stop-Process -Id $server.Id -Force; exit 1 }
+          dotnet run --project tests/IntegrationTests.csproj --no-build -- --isolation
+          $code = $LASTEXITCODE
+          Stop-Process -Id $server.Id -Force
+          exit $code
+
       - name: Test bölümü eğitim verisine sızmadı
         run: python eval/check_leakage.py
 
