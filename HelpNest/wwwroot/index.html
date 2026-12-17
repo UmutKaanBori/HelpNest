@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HelpNest — Akıllı Müşteri Destek Konsolu</title>
   <script src="/ui.js?v=7"></script>
-  <link rel="stylesheet" href="/ui.css?v=7" />
-  <link rel="stylesheet" href="/admin.css?v=7" />
+  <link rel="stylesheet" href="/ui.css?v=8" />
+  <link rel="stylesheet" href="/admin.css?v=8" />
 </head>
 <body>
   <div id="toast-box" class="toasts" aria-live="polite"></div>
@@ -90,21 +90,24 @@
         <div class="store-name" id="hn-store-badge">Mağaza</div>
       </div>
 
-      <nav class="side-nav">
-        <button class="hn-nav-btn active" data-view="inbox" type="button">Gelen Kutusu <span id="hn-inbox-badge" class="badge badge-green hidden"></span></button>
-        <button class="hn-nav-btn" data-view="policies" type="button">Bilgi Bankası</button>
+      <nav class="side-nav" aria-label="Ana menü">
+        <div class="nav-group">Günlük</div>
+        <button class="hn-nav-btn active" data-view="inbox" type="button">Gelen Kutusu <span id="hn-inbox-badge" class="nav-count hot hidden"></span></button>
+        <button class="hn-nav-btn" data-view="reports" type="button">Raporlar</button>
+        <div class="nav-group">Mağaza kurulumu</div>
+        <button class="hn-nav-btn" data-view="policies" type="button">Bilgi Bankası <span class="nav-step" title="Gerekli adım: politika PDF'i yükleyin">Gerekli</span></button>
         <button class="hn-nav-btn" data-view="widget" type="button">Entegrasyonlar</button>
         <button class="hn-nav-btn" data-view="face" type="button">Ekip</button>
-        <button class="hn-nav-btn" data-view="reports" type="button">Raporlar</button>
+        <div class="nav-group">Gelişmiş</div>
         <button class="hn-nav-btn" data-view="lab" type="button">Modeller</button>
         <button class="hn-nav-btn hidden" data-view="overview" type="button">Genel bakış</button>
-        <a class="btn btn-ghost btn-block" href="http://localhost:8000/magaza-yonetim">Demo mağaza (siparişler)</a>
       </nav>
 
       <div class="side-foot">
         <span id="hn-user-avatar" hidden></span>
         <strong id="hn-user-name" class="ellipsis">Kullanıcı</strong>
         <small id="hn-auth-method" class="muted ellipsis">Şifre ile giriş</small>
+        <a class="side-link" href="http://localhost:8000/magaza-yonetim">Demo mağaza yönetimi</a>
         <button id="hn-logout-btn" class="btn btn-sm btn-block mt-2" type="button">Çıkış yap</button>
       </div>
     </aside>
@@ -112,6 +115,11 @@
     <main class="workspace">
       <button class="btn btn-sm menu-btn" id="menu-btn" type="button">Menü</button>
       <div id="hn-personal-greeting" class="status-note ok hidden" style="margin-bottom:16px"></div>
+      <div id="hn-setup-banner" class="setup-banner" role="status">
+        <span class="setup-dot" aria-hidden="true"></span>
+        <div class="grow"><strong>Kurulumu tamamlayın:</strong> mağaza politikası PDF'inizi yükleyin. Asistan cevaplarını bu belgeden verir; widget anahtarı bu adımdan sonra açılır.</div>
+        <button class="btn btn-sm btn-primary" type="button" data-go="policies">PDF yükle</button>
+      </div>
 
       <section id="hn-view-inbox" class="hn-view hidden">
         <header class="view-head"><div><h1>Gelen Kutusu</h1><p>Temsilci bekleyen görüşmeler önce, ardından aktarım riski yüksek olanlar.</p></div></header>
@@ -139,16 +147,6 @@
           <div class="card"><div class="card-head"><div><h3>Aktarım riski modeli</h3><p>Gelen Kutusu sıralamasında kullanılır.</p></div></div><div id="pn-rep-risk"></div></div>
         </div>
         <div class="card mt-2"><div class="card-head"><div><h3>Cevaplanamayan soru kümeleri</h3><p>Temsilciye aktarılan veya belgede bulunamayan sorular; mağazanın bilgi boşlukları.</p></div></div><div id="pn-rep-clusters"></div></div>
-      </section>
-      <section id="hn-view-onboarding" class="hn-view hidden">
-        <header class="view-head"><div><h1>Mağaza politikalarını yükleyin</h1><p>Kayıt tamamlandı. Widget adresi ve anahtarı, PDF tarandıktan sonra açılır.</p></div></header>
-        <form id="hn-onboarding-form" class="card stack">
-          <p class="muted small">İade, kargo, iptal ve kampanya koşullarını içeren metin tabanlı PDF yükleyin. Çıkarılan işlem kuralları onayınızı bekler.</p>
-          <a href="/api/policies/sample-pdf" download="ornek_magaza_politikalari.pdf">Örnek politika PDF'i indir</a>
-          <input id="hn-onboarding-pdf" type="file" accept="application/pdf,.pdf" required />
-          <button class="btn btn-primary" type="submit">PDF'i tara ve devam et</button>
-          <div id="hn-onboarding-status" class="status-note hidden"></div>
-        </form>
       </section>
 
       <!-- OVERVIEW -->
@@ -217,19 +215,16 @@
       <!-- KNOWLEDGE & POLICIES -->
       <section id="hn-view-policies" class="hn-view hidden">
         <header class="view-head">
-          <div><h1>Bilgi Bankası</h1><p>PDF, SSS ve sayısal mağaza kuralları. Bu işlem NestLM'i yeniden eğitmez.</p></div>
+          <div><h1>Bilgi Bankası</h1><p>Asistanın cevap verdiği belgeler: politika PDF'leri, onay bekleyen kurallar ve politika metinleri.</p></div>
           <div id="model-badge-summary" class="muted small">Model hazır</div>
         </header>
-        <div class="card mb-2"><div class="card-head"><div><h3>Yayımlamadan önce dene</h3><p>Bir soru yazın; asistanın hangi cümleyi bulduğunu, skorlarını ve vereceği cevabı görün. Taslak metin girerseniz yalnızca taslak üzerinde çalışır; müşterilere etkisi olmaz.</p></div></div>
-          <form id="pn-preview-form" class="grid-2"><div class="field"><label for="pn-preview-q">Soru</label><input id="pn-preview-q" class="input" maxlength="500" required placeholder="Kapıda ödeme var mı?" /></div>
-          <div class="field"><label for="pn-preview-draft">Taslak metin (isteğe bağlı)</label><textarea id="pn-preview-draft" class="input" rows="3" placeholder="Yayımlanmamış politika metnini buraya yapıştırın"></textarea></div>
-          <div><button class="btn btn-primary btn-sm" type="submit">Dene</button></div></form><div id="pn-preview-out" class="mt-2"></div></div>
 
         <div class="grid-2">
-          <div class="card">
-            <div class="card-head"><div><h3>Politika belgeleri</h3><p>Yeni PDF ekleyin veya bilgi tabanını yeniden oluşturun.</p></div></div>
+          <div class="card setup-target" id="policy-upload-card">
+            <div class="card-head"><div><h3>Politika belgeleri</h3><p>İade, kargo, iptal ve ödeme koşullarını içeren metin tabanlı PDF (en fazla 10 MB, 100 sayfa). Çıkarılan işlem kuralları onayınızı bekler.</p></div><span class="nav-step">Gerekli adım</span></div>
+            <p class="small"><a href="/api/policies/sample-pdf" download="ornek_magaza_politikalari.pdf">Örnek politika PDF'i indir</a></p>
             <form id="policy-pdf-form" class="stack">
-              <input id="policy-pdf" type="file" accept="application/pdf,.pdf" required />
+              <div class="file-pick"><input id="policy-pdf" class="visually-hidden" type="file" accept="application/pdf,.pdf" required /><label for="policy-pdf" class="btn btn-sm">Dosya seç</label><span id="policy-pdf-name" class="small muted">Dosya seçilmedi</span></div>
               <label class="check"><input id="policy-pdf-replace" type="checkbox" /><span>Mevcut bilgi tabanının üzerine yaz (işaretsizse ek belge olarak eklenir)</span></label>
               <button type="submit" class="btn btn-primary">PDF yükle ve indeksle</button>
             </form>
@@ -241,6 +236,10 @@
             <div id="hn-proposals" class="stack"></div>
           </div>
         </div>
+        <div class="card mt-3"><div class="card-head"><div><h3>Yayımlamadan önce dene</h3><p>Bir soru yazın; asistanın hangi cümleyi bulduğunu, skorlarını ve vereceği cevabı görün. Taslak metin girerseniz yalnızca taslak üzerinde çalışır; müşterilere etkisi olmaz.</p></div></div>
+          <form id="pn-preview-form" class="grid-2"><div class="field"><label for="pn-preview-q">Soru</label><input id="pn-preview-q" class="input" maxlength="500" required placeholder="Kapıda ödeme var mı?" /></div>
+          <div class="field"><label for="pn-preview-draft">Taslak metin (isteğe bağlı)</label><textarea id="pn-preview-draft" class="input" rows="3" placeholder="Yayımlanmamış politika metnini buraya yapıştırın"></textarea></div>
+          <div><button class="btn btn-primary btn-sm" type="submit">Dene</button></div></form><div id="pn-preview-out" class="mt-2"></div></div>
 
         <div class="grid-2 mt-3">
           <div class="card">
@@ -260,10 +259,9 @@
       <!-- STORE & WIDGET -->
       <section id="hn-view-widget" class="hn-view hidden">
         <header class="view-head">
-          <div><h1>Mağaza ayarları</h1></div>
+          <div><h1>Entegrasyonlar</h1><p>Mağaza platformu bağlantısı, iade ve kargo kuralları, widget ve müşteri işlemleri.</p></div>
         </header>
         <div class="card mb-2"><div class="card-head"><div><h3>Kurulum sihirbazı</h3><p>Mağazayı bağla → bilgi ekle → widget'ı test et → yayımla. Yarıda bırakırsanız kaldığınız yerden devam eder.</p></div><span id="pn-setup-time" class="muted small"></span></div><ol id="pn-setup" class="pn-steps"></ol></div>
-        <div class="card mb-2"><div class="card-head"><div><h3>Müşteri işlemleri ve denetim kaydı</h3><p>Asistanın oturum açmış WooCommerce müşterisi için yapabilecekleri. Para iadesi hiçbir seviyede yoktur.</p></div></div><div id="pn-woo"></div></div>
 
         <div class="grid-2">
           <div class="card">
@@ -300,10 +298,12 @@
             </form>
           </div>
         </div>
+        <div class="card mt-3"><div class="card-head"><div><h3>Müşteri işlemleri ve denetim kaydı</h3><p>Asistanın oturum açmış WooCommerce müşterisi için yapabilecekleri. Para iadesi hiçbir seviyede yoktur.</p></div></div><div id="pn-woo"></div></div>
 
         <div class="grid-2 mt-3">
           <div class="card">
             <div class="card-head"><div><h3>Widget anahtarı</h3><p><span id="widget-store-name-label">Mağazanız</span> için herkese açık destek bileşeni. Hesap işlemlerine yetki vermez.</p></div></div>
+            <p class="note warn policy-pending mb-2">Widget anahtarı politika PDF'i yüklendikten sonra açılır. <a href="#" data-go="policies">Bilgi Bankası'na git</a></p>
             <div class="key-box">
               <code id="hn-widget-key">HN-XXXX-XXXX-XXXX</code>
               <div class="row">
@@ -329,13 +329,14 @@
       <!-- AUTHORIZED FACES -->
       <section id="hn-view-face" class="hn-view hidden">
         <header class="view-head">
-          <div><h1>Yetkililer</h1><p>Konsola yüz tanımayla girebilecek kişiler.</p></div>
+          <div><h1>Ekip</h1><p>Panele erişebilen kişiler ve rolleri. Aşağıda yüz ile giriş yetkilileri yönetilir.</p></div>
           <span id="face-status-pill" class="muted small">Kayıt yok</span>
         </header>
-        <div class="card mb-2"><div class="card-head"><div><h3>Ekip</h3><p>Davet, rol (sahip, temsilci, izleyici) ve oturum iptali bir sonraki sürümde bağlanacak.</p></div></div><div id="pn-team"></div></div>
+        <div class="card mb-2"><div class="card-head"><div><h3>Üyeler</h3><p>Roller: sahip (her şey), temsilci (görüşmeler), izleyici (yalnızca okuma).</p></div></div><div id="pn-team"></div></div>
         <div class="grid-2">
           <div class="card stack">
-            <h3>Yeni yetkili</h3>
+            <h3>Yüz ile giriş: yeni yetkili</h3>
+            <p class="small muted">Biyometrik veri özel nitelikli kişisel veridir; bu özellik üretim ortamında kapalıdır.</p>
             <div class="form-grid">
               <div class="field"><label for="hn-auth-person-name">Ad</label><input id="hn-auth-person-name" type="text" placeholder="Örn: Umut" required /></div>
               <div class="field"><label for="hn-auth-person-role">Görevi</label><input id="hn-auth-person-role" type="text" placeholder="Örn: Yönetici" /></div>
@@ -363,9 +364,9 @@
   </div>
 
   <canvas id="capture-canvas" width="480" height="360" class="hidden"></canvas>
-  <script src="/app.js?v=7"></script>
-  <script src="/commerce-admin.js?v=7"></script>
+  <script src="/app.js?v=8"></script>
+  <script src="/commerce-admin.js?v=8"></script>
   <script src="/ml-lab.js?v=7"></script>
-<script src="/panel.js?v=9"></script>
+<script src="/panel.js?v=10"></script>
 </body>
 </html>

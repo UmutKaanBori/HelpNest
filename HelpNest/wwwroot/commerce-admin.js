@@ -240,6 +240,7 @@ async function watchIndex(btn) {
     btn.textContent = "PDF yükle ve indeksle";
   }
 }
+$("#policy-pdf").onchange = (e) => { $("#policy-pdf-name").textContent = e.target.files?.[0]?.name || "Dosya seçilmedi"; };
 $("#policy-pdf-form").onsubmit = async (e) => {
   e.preventDefault();
   const fd = new FormData();
@@ -252,6 +253,8 @@ $("#policy-pdf-form").onsubmit = async (e) => {
     const r = await hnApi("/api/policies/pdf", { method: "POST", body: fd });
     toast(r.detail);
     $("#policy-pdf-form").reset();
+    $("#policy-pdf-name").textContent = "Dosya seçilmedi";
+    if (typeof refreshSetupState === "function") await refreshSetupState();
     watchIndex(btn);
     await loadDashboard(true);
     await loadProposals();

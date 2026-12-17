@@ -141,15 +141,9 @@ async function enterPlatform() {
   $("#hn-auth-screen").classList.add("hidden");
   $("#hn-app-shell").classList.remove("hidden");
   updateTopbar();
-  try {
-    const docs = await hnApi("/api/policies/documents");
-    hnState.policyReady = docs.chunkCount > 0;
-  } catch { hnState.policyReady = false; }
-  if (!hnState.policyReady) {
-    switchView("onboarding");
-    return;
-  }
-  await loadDashboard(true);
+  await refreshSetupState();
+  // Politika yüklenmemiş olsa da tüm menüler açılır; eksik adım menüde ve üst şeritte işaretlenir.
+  await loadDashboard(true).catch((e) => toast(e.message, true));
   switchView(hnState.view || "inbox");
   if (hnState.pollTimer) clearInterval(hnState.pollTimer);
   hnState.pollTimer = setInterval(() => {
@@ -158,8 +152,16 @@ async function enterPlatform() {
   }, 4000);
 }
 
+// Kurulum durumu: politika PDF'i yoksa body.needs-policy (menüde ve Bilgi Bankası kartında yanıp sönen işaret).
+async function refreshSetupState() {
+  try { hnState.policyReady = (await hnApi("/api/policies/documents")).chunkCount > 0; }
+  catch { hnState.policyReady = false; }
+  document.body.classList.toggle("needs-policy", !hnState.policyReady);
+  return hnState.policyReady;
+}
+
 function switchView(viewName) {
-  if (!hnState.policyReady) viewName = "onboarding";
+  if (!document.getElementById(`hn-view-${viewName}`)) viewName = "inbox";
   // Müşteri görüşmeleri ve iade kararları mağazanın kendi yönetim panelinde yürütülür.
   if (viewName === "tickets" || viewName === "returns") {
     window.location.href = "http://localhost:8000/magaza-yonetim";
@@ -167,6 +169,7 @@ function switchView(viewName) {
   }
   if (viewName !== "face") stopCamera();
   hnState.view = viewName;
+  document.body.dataset.view = viewName;
   $$(".hn-view").forEach((v) => v.classList.add("hidden"));
   $(`#hn-view-${viewName}`).classList.remove("hidden");
   $$(".hn-nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === viewName));
@@ -293,8 +296,11 @@ function renderTickets(tickets) {
 
 function renderWidgetSection(store, faqs) {
   $("#widget-store-name-label").textContent = store.storeName;
-  $("#hn-widget-key").textContent = store.widgetKey;
-  $("#hn-embed-script").textContent = `<script src="${location.protocol}//${location.host}/widget.js?key=${store.widgetKey}"></script>`;
+  const pending = !store.widgetKey || store.widgetKey.startsWith("PENDING");
+  $("#hn-widget-key").textContent = pending ? "Henüz açılmadı" : store.widgetKey;
+  $("#hn-embed-script").textContent = pending ? "Politika PDF'i yüklendikten sonra burada görünür."
+    : `<script src="${location.protocol}//${location.host}/widget.js?key=${store.widgetKey}"></script>`;
+  $("#btn-copy-key").disabled = pending; $("#btn-regen-key").disabled = pending;
   const list = $("#hn-faq-list");
   if (!faqs.length) { list.innerHTML = `<p class="small muted">Henüz soru eklenmedi.</p>`; return; }
   list.innerHTML = faqs.map((f) => `
@@ -474,31 +480,11 @@ function bindEvents() {
       hnState.pendingAuthorizedFaces = [];
       renderPendingRegAuthorizedFaces();
       e.target.reset();
-      toast("Mağazanız oluşturuldu. Şimdi politika PDF'inizi yükleyin.");
-      hnState.view = "onboarding";
+      toast("Mağazanız oluşturuldu. Kurulumu tamamlamak için politika PDF'inizi yükleyin.");
+      hnState.view = "inbox";
       saveHnSession(payload, "");
     } catch (err) { toast(err.message, true); }
     finally { submitBtn.disabled = false; submitBtn.textContent = prev; }
-  };
-
-  $("#hn-onboarding-form").onsubmit = async (e) => {
-    e.preventDefault();
-    const file = $("#hn-onboarding-pdf").files?.[0];
-    if (!file || file.size > 10 * 1024 * 1024) return toast("En fazla 10 MB boyutunda bir PDF seçin.", true);
-    const button = e.target.querySelector("button[type=submit]");
-    button.disabled = true;
-    const status = $("#hn-onboarding-status");
-    status.className = "status-note";
-    status.textContent = "Politika PDF'i taranıyor…";
-    try {
-      const form = new FormData();
-      form.append("file", file);
-      await hnApi("/api/policies/pdf", { method: "POST", body: form });
-      hnState.view = "inbox";
-      saveHnSession(await hnApi("/api/auth/me"), "");
-      toast("Politikalar indekslendi. Widget bağlantısı hazır.");
-    } catch (err) { status.className = "status-note error"; status.textContent = err.message; }
-    finally { button.disabled = false; }
   };
 
   $("#btn-login-start-cam").onclick = () => startCamera($("#login-video"), $("#login-cam-placeholder"), $("#login-face-guide"), $("#btn-login-scan-face"));

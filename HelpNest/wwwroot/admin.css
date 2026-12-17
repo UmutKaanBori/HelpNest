@@ -142,3 +142,30 @@ pre.code { margin: 0; padding: 12px; border-radius: var(--radius); background: v
 .pn-steps { display: flex; flex-direction: column; gap: 8px; padding-left: 20px; }
 .pn-steps li.done strong { color: var(--muted); }
 .pn-steps li.current strong { color: var(--accent-ink); }
+
+/* ---------- Menü grupları ve kurulum adımı ---------- */
+.nav-group { padding: 14px 11px 4px; font-size: 0.74rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.nav-group:first-child { padding-top: 0; }
+.side-link { display: block; margin-bottom: 4px; font-size: 0.85rem; color: var(--text-2); text-decoration: none; }
+.side-link:hover { color: var(--accent); text-decoration: underline; }
+.side-foot strong, .side-foot small { display: block; }
+
+/* Eksik zorunlu adım: politika PDF'i. Yalnızca body.needs-policy varken görünür. */
+.nav-step { display: none; margin-left: auto; white-space: nowrap; flex: none; align-items: center; gap: 5px; padding: 1px 7px; border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--warn); font-size: 0.74rem; font-weight: 600; }
+.nav-step::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #c48a2a; animation: hn-blink 1.4s ease-in-out infinite; }
+.setup-banner, .policy-pending { display: none; }
+body.needs-policy .nav-step { display: inline-flex; }
+body.needs-policy .policy-pending { display: block; }
+body.needs-policy .setup-banner { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; padding: 10px 14px; border: 1px solid #e7cf9f; border-left: 3px solid #c48a2a; border-radius: var(--radius); background: var(--warn-soft); color: var(--text); font-size: 0.92rem; }
+.setup-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #c48a2a; animation: hn-blink 1.4s ease-in-out infinite; }
+body.needs-policy .setup-target { border-color: #c48a2a; animation: hn-ring 1.8s ease-in-out infinite; }
+body.needs-policy .hn-nav-btn[data-view="policies"]:not(.active) { color: var(--text); }
+
+@keyframes hn-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+@keyframes hn-ring { 0%, 100% { box-shadow: 0 0 0 0 rgba(196, 138, 42, 0); } 50% { box-shadow: 0 0 0 4px rgba(196, 138, 42, 0.28); } }
+@media (prefers-reduced-motion: reduce) {
+  .nav-step::before, .setup-dot, body.needs-policy .setup-target { animation: none; }
+}
+.mb-2 { margin-bottom: 12px; }body.needs-policy[data-view="policies"] .setup-banner { display: none; }
+.file-pick { display: flex; align-items: center; gap: 10px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); }

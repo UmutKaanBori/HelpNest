@@ -130,7 +130,7 @@ img { max-width: 100%; }
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field > label, .label { font-size: 0.87rem; font-weight: 500; color: var(--text-2); }
 .hint { font-size: 0.82rem; color: var(--muted); }
-input[type="text"], input[type="password"], input[type="email"], input[type="search"], input[type="number"], input[type="url"], select, textarea {
+input[type="text"], input[type="password"], input[type="email"], input[type="search"], input[type="number"], input[type="url"], input[type="date"], input.input, select, textarea {
   width: 100%;
   font: inherit; font-size: 0.95rem; color: var(--text);
   background: var(--surface);

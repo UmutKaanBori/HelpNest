@@ -78,7 +78,8 @@ async function loadSetup(start = false) {
   $("#pn-setup").innerHTML = s.steps.map((st) => `<li class="${st.done ? "done" : st.step === s.next ? "current" : ""}">
     <strong>${esc(setupTr[st.step])}</strong> ${st.done ? `<span class="muted small">tamamlandı · ${esc(shortDate(st.completedAt))}</span>`
       : st.step === s.next ? `<button class="btn btn-sm btn-primary" data-setup="${st.step}" type="button">Tamamlandı olarak işaretle</button>` : ""}
-    ${st.step === "knowledge" ? `<span class="muted small"> (${s.hints.knowledgeChunks} belge parçası)</span>` : ""}</li>`).join("");
+    ${st.step === "knowledge" ? (s.hints.knowledgeChunks > 0 ? `<span class="muted small"> (${s.hints.knowledgeChunks} belge parçası)</span>`
+      : ` <span class="nav-step">Gerekli</span> <a href="#" class="small" data-go="policies">Bilgi Bankası'nda PDF yükle</a>`) : ""}</li>`).join("");
   $("#pn-setup-time").textContent = s.setupMinutes != null ? `Kurulum süresi: ${s.setupMinutes} dk` : s.startedAt ? "Kurulum sürüyor" : "";
 }
 
@@ -90,7 +91,8 @@ async function loadWoo() {
   $("#pn-woo").innerHTML = `
     <form id="pn-level-form" class="row small"><label>İşlem seviyesi
       <select id="pn-level">${l.levels.map((v) => `<option value="${v}" ${v === l.actionLevel ? "selected" : ""}>${esc(levelTr[v] || v)}</option>`).join("")}</select></label>
-      <button class="btn btn-sm" type="submit">Kaydet</button><span class="muted">Açık araçlar: ${esc(l.allowedTools.join(", "))}</span></form>
+      <button class="btn btn-sm" type="submit">Kaydet</button></form>
+    ${l.connectorType === "woocommerce" ? `<p class="small muted mt-1">Açık araçlar: ${l.allowedTools.map((x) => `<code>${esc(x)}</code>`).join(" ")}</p>` : ""}
     <p class="small">${l.connectorType === "woocommerce" ? "" : "<strong>Not:</strong> müşteri araçları yalnızca WooCommerce bağlantısında çalışır. "}Müşteri bağlantı anahtarı: ${l.configured ? `kayıtlı (${esc(shortDate(l.createdAt))})` : "yok"}
       <button id="pn-woo-rotate" class="btn btn-sm" type="button">${l.configured ? "Yeniden üret" : "Üret"}</button></p>
     <div id="pn-woo-secret"></div>
