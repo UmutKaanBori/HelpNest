@@ -86,3 +86,10 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 ## Prompt 01 — Başlangıç ölçümü
 - `docs/baslangic-durumu.md` eklendi: 104 test doğrulaması, kod büyüklüğü (.cs 8.673, .js 2.504 satır), ML parçalarının kodla doğrulanması ve LLM kapalıyken 20 mesajlık canlı sohbet denemesi (14 doğru, 3 kısmen, 3 yanlış; yanlış işlem başlatma 0).
 - Kod değişikliği yok.
+## Prompt 02 — Ölçüm altyapısı
+- `eval/conversations.jsonl`: elle yazılmış 458 tek mesaj + 41 çok adımlı konuşma, 19 niyet, dev/test ayrımı (`eval/build_eval.py`), etiket kılavuzu `eval/README.md`.
+- `tests/Eval`: uygulamayı geçici veritabanıyla süreç içinde kaldırıp her örneği widget sohbetinden gönderen çalıştırıcı. Rapor: `eval/results/<tarih>-<commit>-<etiket>-<bölüm>.json` ve `latest.md`.
+- Sohbet yanıtına yalnızca `Development` ortamında `debug` alanı (niyet, kaynak, güven, netleştirme) eklendi; `baslat.bat` üretim ortamında çalıştığı için görünmez.
+- `eval/check_leakage.py`: test bölümü ile eğitim verisi kesişimi 0 olmalı. NestLM `build_dataset.py` artık test bölümüyle çakışan örnekleri dışarıda bırakıyor (11 örnek çıkarıldı; 312 → 301).
+- Baseline (test, LLM kapalı): niyet doğruluğu %63,2, makro F1 0,641, rota %80,5, yanlış işlem 8 tur, injection işlem 2, gereksiz aktarım %12,8, kaçırılmış aktarım %16,4, p95 18,7 ms. LLM açık baseline: ölçülmedi (makinede NestLM GGUF yok).
+- `.github/workflows/ci.yml`: derleme, entegrasyon testleri, sızıntı kontrolü, değerlendirme kalite kapısı. Model dosyası yoksa görsel testler `SKIP` yazarak atlanır.

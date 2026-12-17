@@ -178,13 +178,15 @@ try
     await Send($"/api/merchant/orders/{merchantId}/cancel",new{},stranger,expected:401);
     await Send($"/api/merchant/orders/{merchantId}/cancel",new{},"owner");
     Check(await Balance(token)==currentBalance,"merchant cancellation returns paid balance");
-    using(var vision=new VisionService(Directory.GetCurrentDirectory())){var actual=vision.Classify(Photo());Check(double.IsFinite(actual.Confidence)&&actual.Confidence>=0&&actual.Confidence<=1,"real ONNX model executes in C#");}
-        using(var vision=new VisionService(Directory.GetCurrentDirectory()))
+    string modelDir=Path.Combine(Directory.GetCurrentDirectory(),"model");
+    bool HasModel(string file){bool ok=File.Exists(Path.Combine(modelDir,file));if(!ok)Console.WriteLine($"SKIP {file} bulunamadı; bu görsel model testi atlandı (CI'da model dosyası yoksa beklenir).");return ok;}
+    if(HasModel("best.onnx")) using(var vision=new VisionService(Directory.GetCurrentDirectory())){var actual=vision.Classify(Photo());Check(double.IsFinite(actual.Confidence)&&actual.Confidence>=0&&actual.Confidence<=1,"real ONNX model executes in C#");}
+    if(HasModel("face_detection_yunet_2023mar.onnx")) using(var vision=new VisionService(Directory.GetCurrentDirectory()))
     {
         try { vision.Face(Convert.ToBase64String(Photo())); throw new Exception("Blank image accepted as face"); }
         catch(StoreError error) { Check(error.Status==400,"real YuNet executes and rejects images without faces"); }
     }
-    using(var recognition=new Microsoft.ML.OnnxRuntime.InferenceSession(Path.Combine(Directory.GetCurrentDirectory(),"model","face_recognition_sface_2021dec.onnx"),new Microsoft.ML.OnnxRuntime.SessionOptions {LogSeverityLevel=Microsoft.ML.OnnxRuntime.OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR}))
+    if(HasModel("face_recognition_sface_2021dec.onnx")) using(var recognition=new Microsoft.ML.OnnxRuntime.InferenceSession(Path.Combine(modelDir,"face_recognition_sface_2021dec.onnx"),new Microsoft.ML.OnnxRuntime.SessionOptions {LogSeverityLevel=Microsoft.ML.OnnxRuntime.OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR}))
     {
         var input=new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>(new[]{1,3,112,112});
         using var output=recognition.Run(new[]{Microsoft.ML.OnnxRuntime.NamedOnnxValue.CreateFromTensor(recognition.InputMetadata.Keys.First(),input)});
