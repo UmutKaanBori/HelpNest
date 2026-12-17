@@ -19,3 +19,7 @@ model/embedding/
 *.pt
 !model/best.pt
 ml/vision/data/
+
+# Yedekler ve kök klasörde olusan magaza modelleri
+*.bak
+helpnest_models/

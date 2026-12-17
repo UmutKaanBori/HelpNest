@@ -166,3 +166,6 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 ## Prompt 12 — Önce / şimdi raporu
 - `RAPOR.md`: yalnızca ölçüm dosyalarındaki sayılarla. Son değerlendirme `eval/results/2026-12-17-942eca4-final-test.json` (makro F1 0,887, yanlış işlem 2, injection 0).
 - Not: CI kalite kapısı 0 yanlış işlem istiyor; test bölümünde 2 yanlış işlem kaldığı için kapı kırmızı. Kapı gevşetilmedi.
+## Eklenti seti — Prompt 01: başlangıç ölçümü
+- `docs/eklenti-baslangic.md`: 244 entegrasyon testi geçti. Değerlendirme (test, lr): niyet %91,2, makro F1 0,890, yanlış işlem 0. Demo mağazada 10 mesajın 2'si doğru, 1'i kısmen doğru. Yanlışların hepsi henüz olmayan özelliklerden kaynaklanıyor: ürün önerisi, site içeriği, soru eğilimi.
+- `.gitignore`'a `*.bak` ve `helpnest_models/` eklendi.
