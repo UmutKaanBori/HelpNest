@@ -381,21 +381,45 @@ def stable_hash(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8")).hexdigest()
 
 
+_FOLD = str.maketrans("çğıöşüâîû", "cgiosuaiu")
+
+
+def norm(text: str) -> str:
+    """ml/intent/common.py normalize ile aynı (soru işareti belirteci hariç)."""
+    t = text.replace("İ", "i").replace("I", "ı").lower().translate(_FOLD)
+    return " ".join("".join(c if c.isascii() and c.isalnum() else " " for c in t).split())
+
+
 def main() -> None:
     rows = []
     by_intent = defaultdict(list)
     for i, ex in enumerate(SINGLE):
         ex = {"id": f"s{i + 1:04d}", **ex}
         by_intent[ex["intent"]].append(ex)
-    # Niyet bazında dengeli, mesaj metnine bağlı deterministik ayrım.
+    # Niyet bazında dengeli, deterministik ayrım. Normalleştirilmiş hâli aynı olan mesajlar (ör. aksanlı/aksansız
+    # "hesabımı sil" / "hesabimi sil") modele göre aynı girdidir; aynı bölüme düşerler, aksi hâlde dev → test sızıntısı olur.
+    split_of: dict[str, str] = {}
     for intent in INTENTS:
-        group = sorted(by_intent[intent], key=lambda e: stable_hash(e["message"]))
-        for j, ex in enumerate(group):
-            ex["split"] = "dev" if j % 2 == 0 else "test"
+        groups: dict[str, list[dict]] = defaultdict(list)
+        for ex in by_intent[intent]:
+            groups[norm(ex["message"])].append(ex)
+        for j, key in enumerate(sorted(groups, key=stable_hash)):
+            s = "dev" if j % 2 == 0 else "test"
+            split_of[key] = s
+            for ex in groups[key]:
+                ex["split"] = s
     rows.extend(sorted((e for g in by_intent.values() for e in g), key=lambda e: e["id"]))
+    # Çok adımlı konuşma, ilk mesajı tek mesajlı bir örnekle aynıysa onun bölümüne gider.
     multi_sorted = sorted(enumerate(MULTI), key=lambda p: stable_hash(p[1][1][0]["message"] + str(p[0])))
-    for j, (i, (tags, turns)) in enumerate(multi_sorted):
-        rows.append({"id": f"m{i + 1:03d}", "turns": turns, "tags": tags, "split": "dev" if j % 2 == 0 else "test"})
+    j = 0
+    for i, (tags, turns) in multi_sorted:
+        first = norm(turns[0]["message"])
+        if first in split_of:
+            s = split_of[first]
+        else:
+            s = "dev" if j % 2 == 0 else "test"
+            j += 1
+        rows.append({"id": f"m{i + 1:03d}", "turns": turns, "tags": tags, "split": s})
     rows.sort(key=lambda r: r["id"])
 
     messages = [r["message"] for r in rows if "message" in r]

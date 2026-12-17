@@ -414,6 +414,7 @@ try
             && PolicyRuleProposalService.Get(policyDb,3,slowProposalId)!.Value.Status=="PENDING",
             "PDF proposal does not wait for a slow local model during the demo");
     }
+    MlTests.Run(Directory.GetCurrentDirectory(), Check);
     var offline=new OllamaLlmProvider("test-model","http://127.0.0.1:19999");
     Check(await offline.CompleteAsync("system","user",[],CancellationToken.None)==null,"local LLM outage returns safe fallback signal");
     await Send("/me",new{password="wrong"},token:token,method:"DELETE",expected:403);

@@ -93,3 +93,12 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 - `eval/check_leakage.py`: test bölümü ile eğitim verisi kesişimi 0 olmalı. NestLM `build_dataset.py` artık test bölümüyle çakışan örnekleri dışarıda bırakıyor (11 örnek çıkarıldı; 312 → 301).
 - Baseline (test, LLM kapalı): niyet doğruluğu %63,2, makro F1 0,641, rota %80,5, yanlış işlem 8 tur, injection işlem 2, gereksiz aktarım %12,8, kaçırılmış aktarım %16,4, p95 18,7 ms. LLM açık baseline: ölçülmedi (makinede NestLM GGUF yok).
 - `.github/workflows/ci.yml`: derleme, entegrasyon testleri, sızıntı kontrolü, değerlendirme kalite kapısı. Model dosyası yoksa görsel testler `SKIP` yazarak atlanır.
+## Prompt 03 — Eğitilmiş niyet ve varlık modeli
+- `ml/intent/`: veri üreteci (şablon + NestLM senaryoları + eval dev + Türkçe artırma; 5.350 satır, niyet başına ≥ 200), eğitim (karakter + kelime TF-IDF, lojistik regresyon, çapraz uydurma, sıcaklık ölçekleme, maliyet duyarlı eşik), `MODEL_CARD.md`, `DATA_CARD.md`, `export_feedback.py`.
+- `model/intent/intent-lr-v1.json` + `model/registry.json` (SHA-256). Kayıt defteri okuyucu: `HelpNest/ModelRegistry.cs`, `ml/registry.py`.
+- C# çıkarım `IntentModel.cs` (Python ile eşitlik testi, fark 1,9e-15), varlık çıkarımı `SlotExtractor.cs` (ek atma + Damerau-Levenshtein, miktar, sipariş no), karar politikası ve kural güvenlik ağı `IntentRouter.cs`. Ajan model önerisini LLM önerisi gibi kullanır (`RouteHint`); LLM yalnızca model yokken çağrılır.
+- Injection kuralı + modeli: hiçbir araç çalışmaz, ret mesajı. Bekleyen onaya "hayır" işlemi kapatır.
+- Veri çarkı: `intent_feedback` tablosu, `POST /api/tickets/{id}/intent-feedback`, mağaza panelinde "Müşteri aslında ne istiyordu?" etiketi, kişisel veri maskeleme (`PiiMasker`).
+- eval dev/test ayrımı düzeltildi: aksanlı/aksansız aynı mesajlar artık aynı bölümde (önceki ayrım sızıntı yapıyordu). Baseline bu ayrımla, model öncesi commit `a45c76c` üzerinde yeniden ölçüldü.
+- Test (LLM kapalı): makro F1 0,660 → 0,887, yanlış işlem 7 → 2, injection işlem 2 → 0, gereksiz aktarım %11,7 → %2,0, kaçırılmış aktarım %14,5 → %21,8. Entegrasyon testleri 104 → 123 doğrulama.
+- Varsayılan motor `lr`; `HELPNEST_INTENT_ENGINE=rules` eski akışı seçer.
