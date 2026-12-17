@@ -82,6 +82,23 @@ async function loadSetup(start = false) {
   $("#pn-setup-time").textContent = s.setupMinutes != null ? `Kurulum süresi: ${s.setupMinutes} dk` : s.startedAt ? "Kurulum sürüyor" : "";
 }
 
+// ---------- Müşteri işlemleri (Prompt 10): işlem seviyesi, bağlantı anahtarı, denetim kaydı ----------
+const levelTr = { catalog_only: "Yalnızca katalog (pilot)", order_read: "Sipariş durumunu okuyabilir", return_request: "Temsilci onaylı iade talebi açabilir" };
+const resultTr = { ok: "başarılı", denied: "reddedildi", not_found: "bulunamadı", error: "hata", duplicate: "yinelenen", need_order: "numara istendi" };
+async function loadWoo() {
+  const [l, a] = await Promise.all([hnApi("/api/integrations/woocommerce/customer-link"), hnApi("/api/audit-log?limit=30")]);
+  $("#pn-woo").innerHTML = `
+    <form id="pn-level-form" class="row small"><label>İşlem seviyesi
+      <select id="pn-level">${l.levels.map((v) => `<option value="${v}" ${v === l.actionLevel ? "selected" : ""}>${esc(levelTr[v] || v)}</option>`).join("")}</select></label>
+      <button class="btn btn-sm" type="submit">Kaydet</button><span class="muted">Açık araçlar: ${esc(l.allowedTools.join(", "))}</span></form>
+    <p class="small">${l.connectorType === "woocommerce" ? "" : "<strong>Not:</strong> müşteri araçları yalnızca WooCommerce bağlantısında çalışır. "}Müşteri bağlantı anahtarı: ${l.configured ? `kayıtlı (${esc(shortDate(l.createdAt))})` : "yok"}
+      <button id="pn-woo-rotate" class="btn btn-sm" type="button">${l.configured ? "Yeniden üret" : "Üret"}</button></p>
+    <div id="pn-woo-secret"></div>
+    <details><summary class="small">Denetim kaydı (son 30)</summary><table class="table small"><thead><tr><th>Zaman</th><th>Kim</th><th>Araç</th><th>Kaynak</th><th>Sonuç</th></tr></thead><tbody>
+    ${a.entries.map((e) => `<tr><td>${esc(shortDate(e.createdAt))}</td><td>${esc(e.actorType)} ${esc(e.actorId)}</td><td>${esc(e.tool)}</td><td>${esc(e.resource)}</td><td>${esc(resultTr[e.result] || e.result)}${e.detail ? ` · ${esc(e.detail)}` : ""}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Kayıt yok.</td></tr>`}</tbody></table></details>
+    ${a.returnRequests.length ? `<p class="small"><strong>Onay bekleyen iade talepleri:</strong> ${a.returnRequests.filter((r) => r.status === "temsilci_onayi_bekliyor").map((r) => `#${r.orderId}`).join(", ") || "yok"}</p>` : ""}`;
+}
+
 // ---------- Ekip ----------
 async function loadTeam() {
   const t = await hnApi("/api/team");
@@ -142,7 +159,7 @@ function panelOnView(v) {
   }
   if (v === "reports") loadReports().catch((e) => toast(e.message, true));
   if (v === "lab") loadModels().catch((e) => toast(e.message, true));
-  if (v === "widget") loadSetup(true).catch(() => {});
+  if (v === "widget") { loadSetup(true).catch(() => {}); loadWoo().catch(() => {}); }
   if (v === "face") loadTeam().catch(() => {});
 }
 
@@ -157,10 +174,22 @@ document.addEventListener("click", async (ev) => {
   const step = t.closest("[data-setup]");
   if (step) { await hnApi(`/api/setup/${step.dataset.setup}`, { method: "POST" }).then(() => loadSetup()).catch((e) => toast(e.message, true)); }
   if (t.id === "pn-rep-apply") loadReports().catch((e) => toast(e.message, true));
+  if (t.id === "pn-woo-rotate" && confirm("Yeni anahtar üretilsin mi? Eklentideki eski anahtar geçersiz olur.")) {
+    try {
+      const s = await hnApi("/api/integrations/woocommerce/customer-link", { method: "POST" });
+      await loadWoo();
+      $("#pn-woo-secret").innerHTML = `<div class="card-sub small"><p>${esc(s.detail)}</p><p>Eklenti ayarına (Müşteri bağlantı anahtarı): <code>${esc(s.linkSecret)}</code></p><p>WooCommerce → Ayarlar → Gelişmiş → Webhook gizli anahtarı: <code>${esc(s.webhookSecret)}</code></p></div>`;
+    } catch (e) { toast(e.message, true); }
+  }
 });
 document.addEventListener("submit", async (ev) => {
   const form = ev.target;
   if (form.id === "pn-preview-form") return runPreview(ev);
+  if (form.id === "pn-level-form") {
+    ev.preventDefault();
+    try { await hnApi("/api/integrations/action-level", { method: "PUT", json: { level: $("#pn-level").value } }); toast("İşlem seviyesi kaydedildi."); await loadWoo(); }
+    catch (e) { toast(e.message, true); }
+  }
   if (form.id === "pn-reply-form") {
     ev.preventDefault();
     const message = $("#pn-reply-text").value.trim(); if (!message) return;

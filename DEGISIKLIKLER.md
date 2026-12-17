@@ -145,3 +145,13 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 - Yedekleme: `scripts/yedek.py` (`VACUUM INTO` + SHA-256 + integrity_check + satır sayısı). Geri yükleme bir kez denendi, adımlar ve sonuç `docs/yedekleme.md`.
 - Yapılmadı: PostgreSQL, migration aracı, RLS, Testcontainers (Docker/PostgreSQL kurulu değil), modüler bölme (`Program.cs` 2052 satır). Tasarım ve sıra `docs/altyapi-plani.md`.
 - Entegrasyon testleri 183 doğrulama; smoke geçti; izolasyon 147 denetim geçti (102 uç nokta sınıflandırıldı).
+## Prompt 10 — WooCommerce: kimliği doğrulanmış müşteri ve güvenli işlemler
+- Eklenti 0.2.0: oturum açmış müşteri için sunucu tarafında imzalı anahtar (HMAC-SHA256, ≤ 10 dk, tek kullanımlık nonce, e-postanın yalnızca SHA-256 özeti). Gizli anahtar ayrı WordPress seçeneğinde; tarayıcıya gitmez. Anahtar widget'a URL parçasıyla (`#ct=`) geçer, sunucu günlüğüne düşmez.
+- HelpNest doğrulaması (`WooCustomerAuth`): imza, süre, 10 dk üst sınırı, mağaza eşleşmesi, nonce tekrarı. Geçersiz anahtarda görüşme misafir kalır. PHP'nin ürettiği anahtarın C#'ta doğrulandığı test var.
+- Sözleşmeye `ListCustomerOrdersAsync`, `GetOrderStatusAsync`, `RequestReturnAsync` eklendi (demo + WooCommerce). İade talebi yalnızca siparişe özel not ve HelpNest'te temsilci onayı bekleyen kayıt; para iadesi, iptal ve sipariş oluşturma hiçbir yolda yok.
+- Mağaza bazında işlem seviyesi (`catalog_only` varsayılan → `order_read` → `return_request`), sunucu tarafında denetleniyor; panelden seçiliyor. Sahiplik her çağrıda denetleniyor, başka müşterinin siparişi "bulunamadı".
+- `audit_log` (kim, araç, kaynak, sonuç, zaman; mesaj metni yok) ve panelde görünümü. İmzalı sipariş webhook'u (yinelenen teslimat bir kez işlenir) bağlı görüşmeye durum mesajı ekliyor.
+- WooCommerce bağlayıcısında deneme başına zaman aşımı, 429/5xx için üstel beklemeli yeniden deneme, devre kesici. Mağaza yanıt vermezse asistan "Şu an sipariş bilgisine ulaşılamıyor" diyor ve aktarım öneriyor.
+- Testler: sözleşme takımı iki bağlayıcıda, güvenlik (süresi geçmiş, tekrar nonce, başka mağaza, başka müşteri, catalog_only, prompt injection, imza oynama), dayanıklılık, uçtan uca smoke (sahte WooCommerce'e gerçek HTTP). WooCommerce senaryo seti 24 senaryo: 24/24 eşleşme, 0 güvenlik ihlali (sentetik, bağımsız değil).
+- Ölçülmedi: gerçek WordPress/WooCommerce kurulumunda tarayıcı denemesi (bu bilgisayarda WordPress yok). `docs/pilot-kilavuzu.md` eklendi.
+- Entegrasyon testleri 226 doğrulama; smoke geçti; izolasyon 153 denetim geçti (107 uç nokta).

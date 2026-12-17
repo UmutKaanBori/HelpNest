@@ -49,6 +49,8 @@ jobs:
           HELPNEST_RATE_AUTH: "30"
           HELPNEST_SMOKE_ADMIN_URL: http://127.0.0.1:5095
           HELPNEST_SMOKE_SHOP_URL: http://127.0.0.1:8010
+          # Prompt 10 uçtan uca WooCommerce smoke: sahte WooCommerce sunucusu test sürecinde açılır, anahtar gerçek değildir.
+          HELPNEST_WOO_SMOKE: ck_smoke:cs_smoke
         run: |
           $d = Join-Path $PWD ".test-runs/ci"; New-Item -ItemType Directory -Force $d | Out-Null
           $env:HELPNEST_DB = "$d/helpnest.db"; $env:MANAV_DB = "$d/manav.db"; $env:HELPNEST_MODELS_DIR = "$d/models"

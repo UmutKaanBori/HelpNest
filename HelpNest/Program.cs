@@ -1505,6 +1505,8 @@ app.MapDelete("/api/tickets/{ticketId}", (string ticketId, HttpRequest req) =>
 });
 
 // ================= PUBLIC STORE WIDGET API (KEY-AUTHENTICATED PER STORE, AUTOMATIC HANDOFF ONLY) =================
+// Prompt 10: WooCommerce mağazalarında doğrulanmış müşterinin sipariş soruları için niyet modeli (yalnızca araç seçimi; cevap bağlayıcı verisinden).
+var widgetIntentModel = IntentModel.TryLoad(projectRoot, out _);
 app.MapGet("/api/widget/config", (HttpRequest req) =>
 {
     string key = req.Query["key"].ToString().Trim();
@@ -1556,6 +1558,20 @@ app.MapPost("/api/widget/start", (JsonElement body) =>
     if (st == null)
         return Results.NotFound(new { detail = "Geçersiz Widget API Anahtarı." });
 
+    // Prompt 10: WordPress eklentisinin ürettiği imzalı müşteri anahtarı (≤ 10 dk, tek kullanımlık). Geçersizse görüşme misafir kalır.
+    string customerToken = StrProp(body, "customerToken").Trim();
+    CustomerTokenCheck? customerCheck = null;
+    if (customerToken != "")
+    {
+        using var linkDb = new StoreDb(ManavDbPath(), dbPath);
+        var connectorType = new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath).GetConnectionInfo(st.Value.StoreId).ConnectorType;
+        customerCheck = connectorType == "woocommerce"
+            ? WooCustomerAuth.Verify(linkDb, st.Value.StoreId, key, customerToken, DateTimeOffset.UtcNow)
+            : new CustomerTokenCheck(false, 0, "", "mağaza WooCommerce bağlantısı kullanmıyor");
+        if (!customerCheck.Ok)
+            AuditLog.Write(linkDb, st.Value.StoreId, "customer", "misafir", "bind_customer", "", "denied", customerCheck.Error);
+    }
+
     var topics = LoadStorePolicies(db, st.Value.StoreId).Select(p => p.Title).Distinct().Take(5).ToList();
     string topicLine = topics.Count > 0
         ? $"Mağazamızın yüklenen politika bilgi tabanına ({string.Join(", ", topics)}) göre sorularınızı yanıtlayabilirim."
@@ -1590,7 +1606,14 @@ app.MapPost("/api/widget/start", (JsonElement body) =>
         welcome.ExecuteNonQuery();
     }
 
-    return Results.Ok(new { ticketId, state = "AI" });
+    if (customerCheck is { Ok: true })
+    {
+        using var linkDb = new StoreDb(ManavDbPath(), dbPath);
+        WooCustomerAuth.Bind(linkDb, st.Value.StoreId, ticketId, customerCheck.CustomerId, customerCheck.EmailHash, DateTimeOffset.UtcNow);
+        AuditLog.Write(linkDb, st.Value.StoreId, "customer", "woo:" + customerCheck.CustomerId, "bind_customer", "ticket:" + ticketId, "ok");
+    }
+    return Results.Ok(new { ticketId, state = "AI", customer = customerCheck is { Ok: true },
+        customerError = customerCheck is { Ok: false } ? "Müşteri doğrulaması geçersiz veya süresi dolmuş; görüşme misafir olarak başladı." : null });
 });
 
 app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =>
@@ -1714,11 +1737,24 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                 clearPending.ExecuteNonQuery();
             }
             bool humanRequested = folded.Contains("temsilci") || folded.Contains("canli destek") || folded.Contains("insanla gorus");
+            // Prompt 10: WooCommerce mağazasında sipariş/iade sorusu. Müşteri kimliği yalnızca bağlı imzalı anahtardan gelir;
+            // misafir ve catalog_only mağazada kişisel araç çalışmaz. Bağlayıcı yanıt vermezse uydurulmaz, aktarım önerilir.
+            var widgetResolver = new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath);
+            AssistantReply? orderReply = null;
+            if (!humanRequested && pendingReason == "" && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
+            {
+                using var toolDb = new StoreDb(ManavDbPath(), dbPath);
+                IStoreConnector? wooConnector = null;
+                try { wooConnector = widgetResolver.Resolve(st.Value.StoreId); } catch (StoreError) { }
+                orderReply = wooConnector == null ? null : await CustomerOrderAssistant.TryHandleAsync(toolDb, st.Value.StoreId, ticketId, cleanMsg,
+                    widgetIntentModel, wooConnector, widgetResolver.GetActionLevel(st.Value.StoreId), DateTimeOffset.UtcNow, ct);
+            }
             // Anonim widget yalnızca mağazanın canlı, salt okuma kataloğunu sorgular.
-            string? catalogAnswer = humanRequested || pendingReason != "" ? null : await AnonymousCatalogService.TryAnswerAsync(
-                st.Value.StoreId, cleanMsg,
-                new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath), ct);
-            var pred = acceptedHandoff
+            string? catalogAnswer = humanRequested || pendingReason != "" || orderReply != null ? null : await AnonymousCatalogService.TryAnswerAsync(
+                st.Value.StoreId, cleanMsg, widgetResolver, ct);
+            var pred = orderReply != null
+                ? new PolicyPrediction(orderReply.Escalate, orderReply.Reason, orderReply.Category, orderReply.Answer, 1.0)
+                : acceptedHandoff
                 ? new PolicyPrediction(true, pendingReason, "Temsilci", "", pendingConfidence)
                 : declinedHandoff
                     ? new PolicyPrediction(false, "", "Temsilci", "Aktarımı iptal ettim. Buradan yardımcı olmaya devam edebilirim.", 1.0)
@@ -1740,7 +1776,8 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                 queue.Parameters.AddWithValue("$r", pred.Reason);
                 queue.Parameters.AddWithValue("$c", pred.Confidence);
                 queue.ExecuteNonQuery();
-                pred = new PolicyPrediction(false, "", "Temsilci", "Bu soruyu güvenle yanıtlayamadım. Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", 1.0);
+                pred = new PolicyPrediction(false, "", "Temsilci", (orderReply is { Escalate: true } ? orderReply.Answer + " " : "Bu soruyu güvenle yanıtlayamadım. ")
+                    + "Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", 1.0);
             }
 
             if (!pred.Escalate)
@@ -1881,7 +1918,9 @@ app.MapGet("/widget.js", (HttpRequest req) =>
       btn.textContent = "💬 NestAI";
       Object.assign(btn.style, {position:"fixed",right:"20px",bottom:"20px",zIndex:9999,padding:"12px 18px",borderRadius:"999px",border:"0",background:"#1e1b4b",color:"#fff",fontWeight:"700",cursor:"pointer",boxShadow:"0 12px 28px rgba(0,0,0,.22)"});
       const box = document.createElement("iframe");
-      box.src = `${HOST}/embed.html?key=${encodeURIComponent(KEY)}`;
+      // Prompt 10: WordPress eklentisi oturum açmış müşteri için sunucuda imzalı, ≤ 10 dk geçerli anahtar yazar (window.HelpNestCustomer.token).
+      const CT = (window.HelpNestCustomer && typeof window.HelpNestCustomer.token === "string") ? window.HelpNestCustomer.token : "";
+      box.src = `${HOST}/embed.html?key=${encodeURIComponent(KEY)}` + (CT ? `#ct=${encodeURIComponent(CT)}` : "");
       Object.assign(box.style, {position:"fixed",right:"20px",bottom:"76px",width:"min(380px,94vw)",height:"540px",border:"1px solid #cbd5e1",borderRadius:"18px",zIndex:9999,display:"none",background:"#fff",boxShadow:"0 20px 45px rgba(0,0,0,.2)"});
       btn.onclick = () => { box.style.display = box.style.display === "none" ? "block" : "none"; };
       document.body.append(btn, box);
@@ -2014,6 +2053,15 @@ StoreApi.Map(app, projectRoot, dbPath, req =>
     using var db = OpenDb();
     return GetStoreByOwner(db, auth.Value.UserId)?.StoreId;
 }, llmProvider: llmProvider);
+
+// Prompt 10: WooCommerce müşteri bağlantısı, işlem seviyesi, denetim kaydı ve webhook.
+WooCustomerApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), dbPath, req =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return null;
+    using var db = OpenDb();
+    return GetStoreByOwner(db, auth.Value.UserId)?.StoreId;
+});
 
 app.MapPost("/api/merchant/demo-session", (HttpRequest req) =>
 {

@@ -19,4 +19,22 @@ Windows yerel demosunda `baslat.bat`, varsa Git tarafından yok sayılan `.test-
 
 ## İşlev sınırı
 
-Eklenti gerçek WooCommerce yönetiminde ayarlanır ve mağaza vitrinine HelpNest'in **anonim destek widget'ını** ekler. HelpNest'in WooCommerce bağlayıcısı ürün arama, fiyat ve stok okuma işlemlerini destekler. WooCommerce müşteri oturumu HelpNest'e doğrulanmış kimlik olarak aktarılmadığı için sipariş, iade, adres ve ödeme araçları bu bağlantıda kapalıdır. Yerel Taze Manav demosunun bakiyesi WooCommerce bakiyesi değildir.
+Eklenti mağaza vitrinine HelpNest destek widget'ını ekler. Varsayılan işlem seviyesi `catalog_only` olduğu için asistan yalnızca ürün arar, fiyat ve stok okur. Yerel Taze Manav demosunun bakiyesi WooCommerce bakiyesi değildir.
+
+## Oturum açmış müşteri (eklenti 0.2.0)
+
+1. HelpNest panelinde **Mağaza ayarları → Müşteri işlemleri** bölümünden **Üret** düğmesine basın. İki anahtar bir kez gösterilir.
+2. **Müşteri bağlantı anahtarını** WordPress'te **WooCommerce → HelpNest** sayfasındaki alana girin. Anahtar ayrı bir WordPress seçeneğinde saklanır, sayfada geri gösterilmez ve tarayıcıya gönderilmez.
+3. Oturum açmış müşteri sayfa açtığında eklenti sunucu tarafında 10 dakika geçerli, tek kullanımlık bir anahtar üretir. Anahtarda widget anahtarı, WooCommerce müşteri kimliği, e-postanın SHA-256 özeti (e-postanın kendisi değil), son kullanma zamanı ve nonce bulunur. İmza HMAC-SHA256'dır. HelpNest imzayı, süreyi, mağazayı ve nonce'un daha önce kullanılmadığını denetler. Misafir müşteride anahtar üretilmez; widget anonim kalır.
+4. İşlem seviyesini panelden yükseltin: `order_read` (sipariş durumu) veya `return_request` (temsilci onaylı iade talebi). İade talebi WooCommerce siparişine özel bir not ekler ve HelpNest'te onay bekleyen talep açar. Para iadesi, iptal ve sipariş oluşturma hiçbir seviyede yoktur.
+5. Sipariş durumu değişikliklerini almak için WooCommerce → Ayarlar → Gelişmiş → Webhook'lar bölümünde **Sipariş güncellendi** webhook'u ekleyin. Teslimat URL'si `https://<helpnest>/api/integrations/woocommerce/webhook?key=<widget anahtarı>`, gizli anahtar paneldeki **webhook gizli anahtarı** olmalıdır.
+
+### REST API izinleri
+
+| Seviye | WooCommerce REST anahtarı | Neden |
+|---|---|---|
+| `catalog_only` | Okuma | Ürün arama, fiyat, stok |
+| `order_read` | Okuma | Müşterinin siparişlerini listelemek ve tek sipariş okumak |
+| `return_request` | Okuma/Yazma | Siparişe özel not eklemek (`POST orders/{id}/notes`). WooCommerce yalnızca not yazma izni veren bir anahtar türü sunmaz. HelpNest kodu yazma olarak yalnızca bu uç noktayı çağırır. |
+
+Sayfa önbelleği kullanılıyorsa oturum açmış kullanıcılar önbellekten muaf tutulmalıdır. Aksi hâlde imzalı anahtar başka bir ziyaretçiye gidebilir. Anahtar tek kullanımlıktır ve 10 dakikada dolar, bu da riski sınırlar ama ortadan kaldırmaz.

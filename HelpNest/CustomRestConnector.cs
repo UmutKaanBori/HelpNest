@@ -250,4 +250,12 @@ public sealed class CustomRestConnector : IStoreConnector
         var req = BuildRequest(HttpMethod.Post, "/connector/account/delete", new { storeId, customerId, payload }, idempotencyKey, customerId);
         return SendAsync(req, ct);
     }
+
+    // Prompt 10 araçları özel REST sözleşmesinde henüz tanımlı değil.
+    public Task<IReadOnlyList<CustomerOrder>> ListCustomerOrdersAsync(long storeId, long customerId, CancellationToken ct = default) =>
+        throw new UnsupportedConnectorOperationException(ConnectorType, nameof(ListCustomerOrdersAsync));
+    public Task<CustomerOrder> GetOrderStatusAsync(long storeId, long customerId, long orderId, CancellationToken ct = default) =>
+        throw new UnsupportedConnectorOperationException(ConnectorType, nameof(GetOrderStatusAsync));
+    public Task<ReturnRequestResult> RequestReturnAsync(long storeId, long customerId, long orderId, string reason, string idempotencyKey, CancellationToken ct = default) =>
+        throw new UnsupportedConnectorOperationException(ConnectorType, nameof(RequestReturnAsync));
 }

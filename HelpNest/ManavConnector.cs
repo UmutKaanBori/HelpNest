@@ -6,7 +6,7 @@ namespace HelpNestApp;
 public sealed class ManavConnector(Func<StoreDb> dbFactory) : IStoreConnector
 {
     public string ConnectorType => "manav_local";
-    public StoreConnectorCapability Capabilities => StoreConnectorCapability.All;
+    public StoreConnectorCapability Capabilities => StoreConnectorCapability.All | StoreConnectorCapability.CustomerOrderTools;
 
     static void EnsureExtendedSchema(StoreDb db)
     {
@@ -311,5 +311,48 @@ public sealed class ManavConnector(Func<StoreDb> dbFactory) : IStoreConnector
         db.Execute("INSERT INTO tool_requests VALUES($p0,$p1,$p2,$p3)", customerId, idempotencyKey, rawPayload, JsonSerializer.Serialize(result));
         db.Commit();
         return Task.FromResult<object>(result);
+    }
+
+    // Prompt 10: doğrulanmış müşteri araçları. Demo mağazada müşteri kimliği yerel kullanıcı kimliğidir.
+    static string StatusText(string durum) => durum switch
+    {
+        "HAZIRLANIYOR" => "Hazırlanıyor",
+        "HAZIR" => "Hazır / kargoya verildi",
+        "TESLIM" or "TESLIM_EDILDI" => "Teslim edildi",
+        "IPTAL" => "İptal edildi",
+        _ => durum,
+    };
+    static CustomerOrder ToOrder(Dictionary<string, object?> r)
+    {
+        long id = Convert.ToInt64(r["id"]);
+        string durum = Convert.ToString(r["durum"]) ?? "";
+        return new CustomerOrder(id, id.ToString(System.Globalization.CultureInfo.InvariantCulture), durum, StatusText(durum),
+            Convert.ToInt64(r["toplam_kurus"]), "TRY", Convert.ToString(r["tarih"]) ?? "");
+    }
+    public Task<IReadOnlyList<CustomerOrder>> ListCustomerOrdersAsync(long storeId, long customerId, CancellationToken ct = default)
+    {
+        if (customerId <= 0) throw new StoreError(400, "Doğrulanmış müşteri gerekli.");
+        using var db = dbFactory();
+        EnsureExtendedSchema(db);
+        CommerceTools.RefreshOrderStatuses(db);
+        IReadOnlyList<CustomerOrder> list = db.Rows("SELECT id,durum,toplam_kurus,tarih FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 ORDER BY id DESC LIMIT 10", customerId, storeId)
+            .Select(ToOrder).ToList();
+        return Task.FromResult(list);
+    }
+    public Task<CustomerOrder> GetOrderStatusAsync(long storeId, long customerId, long orderId, CancellationToken ct = default)
+    {
+        if (customerId <= 0) throw new StoreError(400, "Doğrulanmış müşteri gerekli.");
+        using var db = dbFactory();
+        EnsureExtendedSchema(db);
+        CommerceTools.RefreshOrderStatuses(db);
+        var rows = db.Rows("SELECT id,durum,toplam_kurus,tarih FROM siparisler WHERE id=$p0 AND kullanici_id=$p1 AND store_id=$p2", orderId, customerId, storeId);
+        if (rows.Count == 0) throw new StoreError(404, "Sipariş bulunamadı.");
+        return Task.FromResult(ToOrder(rows[0]));
+    }
+    public async Task<ReturnRequestResult> RequestReturnAsync(long storeId, long customerId, long orderId, string reason, string idempotencyKey, CancellationToken ct = default)
+    {
+        // Sahiplik denetimi; demo mağazada iade fotoğraflı iade akışıyla sonuçlanır, burada para veya stok değişmez.
+        await GetOrderStatusAsync(storeId, customerId, orderId, ct);
+        return new ReturnRequestResult(orderId, false, "Demo mağazada iade, fotoğraflı iade akışıyla tamamlanır; talep temsilci onayına alındı.");
     }
 }

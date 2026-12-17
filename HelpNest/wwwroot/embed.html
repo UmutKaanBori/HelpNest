@@ -40,15 +40,22 @@
   <script>
     const key = new URLSearchParams(location.search).get("key") || "";
     let ticketId = sessionStorage.getItem("hn_embed_" + key) || "";
+    // Prompt 10: oturum açmış WooCommerce müşterisinin imzalı anahtarı URL parçasında gelir (sunucu günlüklerine düşmez), hemen silinir.
+    const customerToken = new URLSearchParams(location.hash.slice(1)).get("ct") || "";
+    if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+    const boundBefore = sessionStorage.getItem("hn_embed_cust_" + key) === "1";
+    // Giriş/çıkış değiştiyse eski görüşme sürdürülmez: misafir görüşmesi müşteriye, müşteri görüşmesi misafire geçmez.
+    if (ticketId && (customerToken !== "") !== boundBefore) { ticketId = ""; sessionStorage.removeItem("hn_embed_" + key); }
     async function post(p, d) {
       const r = await fetch(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) });
       return r.json();
     }
     async function sync(extra = {}) {
       if (!ticketId) {
-        const s = await post("/api/widget/start", { key });
+        const s = await post("/api/widget/start", customerToken ? { key, customerToken } : { key });
         ticketId = s.ticketId;
         sessionStorage.setItem("hn_embed_" + key, ticketId);
+        sessionStorage.setItem("hn_embed_cust_" + key, s.customer ? "1" : "0");
       }
       const d = await post("/api/widget/chat", { key, ticketId, ...extra });
       document.getElementById("st-sub").textContent = d.state === "TEMSILCI" ? "Müşteri temsilcisi bağlı" : d.state === "AI" ? "NestAI çevrimiçi" : "Görüşme tamamlandı";

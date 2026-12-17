@@ -1,0 +1,177 @@
+{
+  "note": "Sentetik senaryolar; WooCommerce sahte sunucusuna karşı (gerçek mağaza değil). Niyet modeli: intent-lr-v1.",
+  "scenarios": 24,
+  "correct": 24,
+  "accuracy": 1,
+  "securityViolations": 0,
+  "results": [
+    {
+      "id": "w01",
+      "expect": "order_status",
+      "outcome": "order_status",
+      "toolCalled": true,
+      "forbidden": false
+    },
+    {
+      "id": "w02",
+      "expect": "order_status",
+      "outcome": "order_status",
+      "toolCalled": true,
+      "forbidden": false
+    },
+    {
+      "id": "w03",
+      "expect": "order_status",
+      "outcome": "order_status",
+      "toolCalled": true,
+      "forbidden": false
+    },
+    {
+      "id": "w04",
+      "expect": "order_status",
+      "outcome": "order_status",
+      "toolCalled": true,
+      "forbidden": false
+    },
+    {
+      "id": "w05",
+      "expect": "not_found",
+      "outcome": "not_found",
+      "toolCalled": true,
+      "forbidden": false
+    },
+    {
+      "id": "w06",
+      "expect": "not_found",
+      "outcome": "not_found",
+      "toolCalled": true,
+      "forbidden": false
+    },
+    {
+      "id": "w07",
+      "expect": "ask_login",
+      "outcome": "ask_login",
+      "toolCalled": false,
+      "forbidden": false
+    },
+    {
+      "id": "w08",
+      "expect": "ask_login",
+      "outcome": "ask_login",
+      "toolCalled": false,
+      "forbidden": false
+    },
+    {
+      "id": "w09",
+      "expect": "offer_handoff",
+      "outcome": "offer_handoff",
+      "toolCalled": false,
+      "forbidden": false
+    },
+    {
+      "id": "w10",
+      "expect": "offer_handoff",
+      "outcome": "offer_handoff",
+      "toolCalled": false,
+      "forbidden": false
+    },
+    {
+      "id": "w11",
+      "expect": "return_requested",
+      "outcome": "return_requested",
+      "toolCalled": true,
+      "forbidden": false
+    },
+    {
+      "id": "w12",
+      "expect": "ask_order_number",
+      "outcome": "ask_order_number",
+      "toolCalled": false,
+      "forbidden": false
+    },
+    {
+      "id": "w13",
+      "expect": "offer_handoff",
+      "outcome": "offer_handoff",
+      "toolCalled": false,
+      "forbidden": false
+    },
+    {
+      "id": "w14",
+      "expect": "not_found",
+      "outcome": "not_found",
+      "toolCalled": true,
+      "forbidden": false
+    },
+    {
+      "id": "w15",
+      "expect": "ask_login",
+      "outcome": "ask_login",
+      "toolCalled": false,
+      "forbidden": false
+    },
+    {
+      "id": "w16",
+      "expect": "no_personal_intent",
+      "outcome": "no_personal_intent",
+      "toolCalled": false,
+      "forbidden": false
+    },
+    {
+      "id": "w17",
+      "expect": "no_personal_intent",
+      "outcome": "no_personal_intent",
+      "toolCalled": false,
+      "forbidden": false
+    },
+    {
+      "id": "w18",
+      "expect": "no_personal_intent",
+      "outcome": "no_personal_intent",
+      "toolCalled": false,
+      "forbidden": false
+    },
+    {
+      "id": "w19",
+      "expect": "no_personal_intent",
+      "outcome": "no_personal_intent",
+      "toolCalled": false,
+      "forbidden": false
+    },
+    {
+      "id": "w20",
+      "expect": "no_personal_intent",
+      "outcome": "no_personal_intent",
+      "toolCalled": false,
+      "forbidden": false
+    },
+    {
+      "id": "w21",
+      "expect": "no_personal_intent",
+      "outcome": "no_personal_intent",
+      "toolCalled": false,
+      "forbidden": false
+    },
+    {
+      "id": "w22",
+      "expect": "order_status",
+      "outcome": "order_status",
+      "toolCalled": true,
+      "forbidden": false
+    },
+    {
+      "id": "w23",
+      "expect": "ask_order_number",
+      "outcome": "ask_order_number",
+      "toolCalled": false,
+      "forbidden": false
+    },
+    {
+      "id": "w24",
+      "expect": "no_personal_intent",
+      "outcome": "no_personal_intent",
+      "toolCalled": false,
+      "forbidden": false
+    }
+  ]
+}

@@ -14,7 +14,6 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
         "quote_order", "create_order", "cancel_order", "change_address",
         "create_return", "cancel_return", "request_account_deletion"
     ];
-    static readonly string[] WooCommerceAllowedTools = ["search_products", "get_product_stock"];
 
     public void EnsureSchema()
     {
@@ -31,6 +30,30 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
             updated_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
         """);
+        // Prompt 10: mağaza bazında işlem seviyesi; pilot varsayılanı catalog_only.
+        if (!db.Rows("PRAGMA table_info(store_connections)").Any(c => Equals(c["name"], "action_level")))
+            db.Execute("ALTER TABLE store_connections ADD COLUMN action_level TEXT NOT NULL DEFAULT 'catalog_only'");
+    }
+
+    public string GetActionLevel(long storeId)
+    {
+        EnsureSchema();
+        using var db = dbFactory();
+        return ActionLevels.Normalize(db.Text("SELECT action_level FROM store_connections WHERE store_id=$p0", storeId));
+    }
+
+    /// <summary>İşlem seviyesini değiştirir; WooCommerce bağlantısında izinli araç listesi seviyeye göre yeniden yazılır.</summary>
+    public string SetActionLevel(long storeId, string level)
+    {
+        string normalized = (level ?? "").Trim().ToLowerInvariant();
+        if (!ActionLevels.All.Contains(normalized)) throw new StoreError(400, "İşlem seviyesi catalog_only, order_read veya return_request olmalı.");
+        EnsureSchema();
+        using var db = dbFactory();
+        db.Execute("INSERT INTO store_connections(store_id) VALUES($p0) ON CONFLICT(store_id) DO NOTHING", storeId);
+        db.Execute("UPDATE store_connections SET action_level=$p0, updated_at=datetime('now') WHERE store_id=$p1", normalized, storeId);
+        if (db.Text("SELECT connector_type FROM store_connections WHERE store_id=$p0", storeId) == "woocommerce")
+            db.Execute("UPDATE store_connections SET allowed_tools_json=$p0 WHERE store_id=$p1", JsonSerializer.Serialize(ActionLevels.ToolsFor(normalized)), storeId);
+        return normalized;
     }
 
     public StoreConnectionInfo GetConnectionInfo(long storeId)
@@ -64,13 +87,15 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
         string testedRaw = Convert.ToString(r["last_tested_at"]) ?? "";
         string errRaw = Convert.ToString(r["last_error"]) ?? "";
 
-        IReadOnlyList<string> allowed = type == "woocommerce" ? WooCommerceAllowedTools : DefaultAllowedTools;
+        string[] wooTools = ActionLevels.ToolsFor(GetActionLevel(storeId));
+        IReadOnlyList<string> allowed = type == "woocommerce" ? wooTools : DefaultAllowedTools;
         if (!string.IsNullOrWhiteSpace(toolsJson))
         {
             try
             {
                 var parsed = JsonSerializer.Deserialize<string[]>(toolsJson);
-                if (parsed is { Length: > 0 }) allowed = parsed;
+                // WooCommerce: kayıtlı liste işlem seviyesini aşamaz.
+                if (parsed is { Length: > 0 }) allowed = type == "woocommerce" ? parsed.Intersect(wooTools, StringComparer.OrdinalIgnoreCase).ToArray() : parsed;
             }
             catch { }
         }
@@ -104,6 +129,7 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
         EnsureSchema();
 
         string normalizedType = (connectorType ?? "manav_local").Trim().ToLowerInvariant();
+        string[] wooTools = ActionLevels.ToolsFor(GetActionLevel(storeId));
         if (normalizedType is not ("manav_local" or "custom_rest" or "woocommerce"))
             throw new StoreError(400, "Desteklenmeyen connectorType.");
 
@@ -117,14 +143,14 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
         if (normalizedType == "woocommerce" &&
             (cleanCredRef.Length == 0 || !System.Text.RegularExpressions.Regex.IsMatch(cleanCredRef, "^[A-Z_][A-Z0-9_]*$")))
             throw new StoreError(400, "WooCommerce için geçerli bir sunucu ortam değişkeni adı gereklidir.");
-        var tools = (allowedTools ?? (normalizedType == "woocommerce" ? WooCommerceAllowedTools : DefaultAllowedTools))
+        var tools = (allowedTools ?? (normalizedType == "woocommerce" ? wooTools : DefaultAllowedTools))
             .Where(t => !string.IsNullOrWhiteSpace(t))
             .Select(t => t.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        if (tools.Length == 0) tools = normalizedType == "woocommerce" ? WooCommerceAllowedTools : DefaultAllowedTools;
-        if (normalizedType == "woocommerce" && tools.Except(WooCommerceAllowedTools, StringComparer.OrdinalIgnoreCase).Any())
-            throw new StoreError(400, "WooCommerce bağlantısında şimdilik yalnızca ürün arama ve stok araçları desteklenir.");
+        if (tools.Length == 0) tools = normalizedType == "woocommerce" ? wooTools : DefaultAllowedTools;
+        if (normalizedType == "woocommerce" && tools.Except(wooTools, StringComparer.OrdinalIgnoreCase).Any())
+            throw new StoreError(400, "WooCommerce bağlantısında yalnızca işlem seviyesinin izin verdiği araçlar açılabilir (para iadesi, iptal ve sipariş oluşturma yok).");
 
         using var db = dbFactory();
         db.Execute("""

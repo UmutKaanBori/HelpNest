@@ -201,6 +201,7 @@ static class SmokeTests
         var escalatedTicket=dashAfterEsc.GetProperty("tickets").EnumerateArray().First(x=>x.GetProperty("id").GetString()==t2);
         Check(escalatedTicket.GetProperty("contextSummary").GetString()!.Contains("Smoke Customer"),"escalated ticket carries full customer & order context summary");
 
+        await WooSmoke.Run(http, policyBytes, Check);
         Console.WriteLine("SUCCESS: full-host smoke tests");
     }
 }

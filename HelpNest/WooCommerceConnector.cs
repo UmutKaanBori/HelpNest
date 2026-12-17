@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -6,14 +9,27 @@ using System.Text.Json;
 namespace HelpNestApp;
 
 // WooCommerce REST API'yi yalnızca sunucu tarafında kullanır; anahtarlar tarayıcıya gönderilmez.
+// Dayanıklılık (Prompt 10): deneme başına zaman aşımı, 429/5xx/ağ hatasında üstel beklemeyle yeniden deneme, adres başına devre kesici.
 public sealed class WooCommerceConnector : IStoreConnector
 {
-    private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private static readonly HttpClient SharedHttp = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly HttpClient _http;
     private readonly string _baseUrl;
     private readonly AuthenticationHeaderValue? _authorization;
     private readonly string _consumerKey;
     private readonly string _consumerSecret;
+
+    public static int MaxAttempts { get; set; } = 3;
+    public static TimeSpan AttemptTimeout { get; set; } = TimeSpan.FromSeconds(5);
+    public static TimeSpan BaseDelay { get; set; } = TimeSpan.FromMilliseconds(250);
+    public static int BreakerThreshold { get; set; } = 5;
+    public static TimeSpan BreakerOpenFor { get; set; } = TimeSpan.FromSeconds(30);
+
+    sealed class Breaker { public int Failures; public DateTimeOffset OpenUntil; }
+    static readonly ConcurrentDictionary<string, Breaker> Breakers = new();
+    public static void ResetBreakers() => Breakers.Clear();
+    public static bool IsOpen(string baseUrl) =>
+        Breakers.TryGetValue(CustomRestConnector.ValidateAndNormalizeBaseUrl(baseUrl), out var b) && b.OpenUntil > DateTimeOffset.UtcNow;
 
     public WooCommerceConnector(string baseUrl, string credentials, HttpClient? http = null)
     {
@@ -37,27 +53,68 @@ public sealed class WooCommerceConnector : IStoreConnector
     }
 
     public string ConnectorType => "woocommerce";
-    public StoreConnectorCapability Capabilities => StoreConnectorCapability.SearchProducts | StoreConnectorCapability.GetProductStock;
+    public StoreConnectorCapability Capabilities => StoreConnectorCapability.SearchProducts | StoreConnectorCapability.GetProductStock |
+        StoreConnectorCapability.CustomerOrderTools;
 
-    private async Task<JsonElement> GetAsync(string path, CancellationToken ct)
+    private Task<JsonElement> GetAsync(string path, CancellationToken ct) => SendAsync(HttpMethod.Get, path, null, ct);
+
+    private async Task<JsonElement> SendAsync(HttpMethod method, string path, object? body, CancellationToken ct)
+    {
+        var breaker = Breakers.GetOrAdd(_baseUrl, _ => new Breaker());
+        if (breaker.OpenUntil > DateTimeOffset.UtcNow)
+            throw new StoreError(503, "Mağaza sistemine şu an ulaşılamıyor (devre kesici açık).");
+        StoreError? last = null;
+        for (int attempt = 0; attempt < Math.Max(1, MaxAttempts); attempt++)
+        {
+            if (attempt > 0) await Task.Delay(BaseDelay * Math.Pow(2, attempt - 1), ct);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(AttemptTimeout);
+            try
+            {
+                var (status, raw, retryAfter) = await SendOnceAsync(method, path, body, timeout.Token);
+                if (status == HttpStatusCode.TooManyRequests || (int)status >= 500)
+                {
+                    last = new StoreError(503, $"WooCommerce geçici hata: HTTP {(int)status}.");
+                    if (retryAfter is { } wait && wait > TimeSpan.Zero && attempt + 1 < MaxAttempts)
+                        await Task.Delay(wait < TimeSpan.FromSeconds(2) ? wait : TimeSpan.FromSeconds(2), ct);
+                    continue;
+                }
+                Interlocked.Exchange(ref breaker.Failures, 0);
+                if (status == HttpStatusCode.NotFound) throw new StoreError(404, "Kayıt bulunamadı.");
+                if ((int)status >= 400) throw new StoreError(502, $"WooCommerce bağlantı hatası: HTTP {(int)status}.");
+                try { return JsonSerializer.Deserialize<JsonElement>(raw); }
+                catch (JsonException) { throw new StoreError(502, "WooCommerce geçersiz JSON döndürdü."); }
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                last = new StoreError(503, "WooCommerce zaman aşımı.");
+            }
+            catch (HttpRequestException e)
+            {
+                last = new StoreError(503, "WooCommerce'e bağlanılamadı: " + e.Message);
+            }
+        }
+        if (Interlocked.Increment(ref breaker.Failures) >= BreakerThreshold)
+            breaker.OpenUntil = DateTimeOffset.UtcNow + BreakerOpenFor;
+        throw last ?? new StoreError(503, "WooCommerce yanıt vermedi.");
+    }
+
+    private async Task<(HttpStatusCode Status, string Raw, TimeSpan? RetryAfter)> SendOnceAsync(HttpMethod method, string path, object? body, CancellationToken ct)
     {
         var url = new Uri(_baseUrl + "/wp-json/wc/v3/" + path);
-        using var request = new HttpRequestMessage(HttpMethod.Get,
-            _authorization is null ? SignLocalGet(url) : url);
+        using var request = new HttpRequestMessage(method, _authorization is null ? SignLocal(method, url) : url);
         if (_authorization is not null) request.Headers.Authorization = _authorization;
+        if (body != null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (response.Content.Headers.ContentLength > 2_000_000)
             throw new StoreError(502, "WooCommerce yanıtı boyut sınırını aştı.");
         var raw = await response.Content.ReadAsStringAsync(ct);
         if (raw.Length > 2_000_000)
             throw new StoreError(502, "WooCommerce yanıtı boyut sınırını aştı.");
-        if (!response.IsSuccessStatusCode)
-            throw new StoreError(502, $"WooCommerce bağlantı hatası: HTTP {(int)response.StatusCode}.");
-        try { return JsonSerializer.Deserialize<JsonElement>(raw); }
-        catch (JsonException) { throw new StoreError(502, "WooCommerce geçersiz JSON döndürdü."); }
+        return (response.StatusCode, raw, response.Headers.RetryAfter?.Delta);
     }
 
-    private Uri SignLocalGet(Uri url)
+    private Uri SignLocal(HttpMethod method, Uri url)
     {
         // WooCommerce'in RFC 3986 normalizasyonu ile aynı dizgeyi imzala; sırrı URL'ye ekleme.
         var parameters = new SortedDictionary<string, string>(StringComparer.Ordinal);
@@ -70,11 +127,11 @@ public sealed class WooCommerceConnector : IStoreConnector
         parameters["oauth_consumer_key"] = _consumerKey;
         parameters["oauth_nonce"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         parameters["oauth_signature_method"] = "HMAC-SHA256";
-        parameters["oauth_timestamp"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        parameters["oauth_timestamp"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
 
         var encodedPairs = parameters.Select(pair =>
             Uri.EscapeDataString(Uri.EscapeDataString(pair.Key) + "=" + Uri.EscapeDataString(pair.Value)));
-        string stringToSign = "GET&" + Uri.EscapeDataString(url.GetLeftPart(UriPartial.Path)) +
+        string stringToSign = method.Method + "&" + Uri.EscapeDataString(url.GetLeftPart(UriPartial.Path)) +
             "&" + string.Join("%26", encodedPairs);
         var signature = Convert.ToBase64String(HMACSHA256.HashData(
             Encoding.UTF8.GetBytes(_consumerSecret + "&"), Encoding.UTF8.GetBytes(stringToSign)));
@@ -84,15 +141,17 @@ public sealed class WooCommerceConnector : IStoreConnector
             "&oauth_signature=" + Uri.EscapeDataString(signature));
     }
 
+    static long? Kurus(string text) =>
+        decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed)
+            ? checked((long)decimal.Round(parsed * 100, 0, MidpointRounding.AwayFromZero)) : null;
+
     private static object Product(JsonElement p)
     {
         long id = p.GetProperty("id").GetInt64();
         string name = p.GetProperty("name").GetString() ?? "";
         string priceText = p.TryGetProperty("price", out var price) && price.ValueKind == JsonValueKind.String
             ? price.GetString() ?? "" : "";
-        long? priceKurus = decimal.TryParse(priceText, System.Globalization.NumberStyles.Number,
-            System.Globalization.CultureInfo.InvariantCulture, out var parsed)
-            ? checked((long)decimal.Round(parsed * 100, 0, MidpointRounding.AwayFromZero)) : null;
+        long? priceKurus = Kurus(priceText);
         string stockStatus = p.TryGetProperty("stock_status", out var status) ? status.GetString() ?? "" : "";
         long? stock = p.TryGetProperty("stock_quantity", out var quantity) && quantity.ValueKind == JsonValueKind.Number
             ? quantity.GetInt64() : null;
@@ -114,6 +173,51 @@ public sealed class WooCommerceConnector : IStoreConnector
         var product = await GetAsync($"products/{productId}", ct);
         if (product.ValueKind != JsonValueKind.Object) throw new StoreError(502, "WooCommerce ürün yanıtı geçersiz.");
         return Product(product);
+    }
+
+    static long OrderCustomer(JsonElement o) => o.TryGetProperty("customer_id", out var c) && c.TryGetInt64(out var v) ? v : 0;
+
+    static CustomerOrder Order(JsonElement o)
+    {
+        long id = o.GetProperty("id").GetInt64();
+        string status = o.TryGetProperty("status", out var s) ? s.GetString() ?? "" : "";
+        string number = o.TryGetProperty("number", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()! : id.ToString(CultureInfo.InvariantCulture);
+        string total = o.TryGetProperty("total", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString()! : "";
+        string currency = o.TryGetProperty("currency", out var cur) && cur.ValueKind == JsonValueKind.String ? cur.GetString()! : "TRY";
+        string created = o.TryGetProperty("date_created_gmt", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString()! + "Z"
+            : o.TryGetProperty("date_created", out var d2) && d2.ValueKind == JsonValueKind.String ? d2.GetString()! : "";
+        return new CustomerOrder(id, number, status, WooCustomerAuth.WooStatusText(status), Kurus(total) ?? 0, currency, created);
+    }
+
+    public async Task<IReadOnlyList<CustomerOrder>> ListCustomerOrdersAsync(long storeId, long customerId, CancellationToken ct = default)
+    {
+        if (customerId <= 0) throw new StoreError(400, "Doğrulanmış müşteri gerekli.");
+        var orders = await GetAsync($"orders?customer={customerId}&per_page=10&orderby=date&order=desc", ct);
+        if (orders.ValueKind != JsonValueKind.Array) throw new StoreError(502, "WooCommerce sipariş listesi geçersiz.");
+        // API filtresine ek olarak sahiplik burada da denetlenir.
+        return orders.EnumerateArray().Where(o => OrderCustomer(o) == customerId).Select(Order).ToList();
+    }
+
+    public async Task<CustomerOrder> GetOrderStatusAsync(long storeId, long customerId, long orderId, CancellationToken ct = default)
+    {
+        if (customerId <= 0) throw new StoreError(400, "Doğrulanmış müşteri gerekli.");
+        if (orderId <= 0) throw new StoreError(404, "Sipariş bulunamadı.");
+        JsonElement order;
+        try { order = await GetAsync($"orders/{orderId}", ct); }
+        catch (StoreError e) when (e.Status == 404) { throw new StoreError(404, "Sipariş bulunamadı."); }
+        if (order.ValueKind != JsonValueKind.Object) throw new StoreError(502, "WooCommerce sipariş yanıtı geçersiz.");
+        // Başka müşterinin siparişi var olsa bile "bulunamadı" denir (varlık bilgisi sızdırılmaz).
+        if (OrderCustomer(order) != customerId) throw new StoreError(404, "Sipariş bulunamadı.");
+        return Order(order);
+    }
+
+    public async Task<ReturnRequestResult> RequestReturnAsync(long storeId, long customerId, long orderId, string reason, string idempotencyKey, CancellationToken ct = default)
+    {
+        await GetOrderStatusAsync(storeId, customerId, orderId, ct);
+        // Yalnızca mağaza içi sipariş notu; para iadesi (refunds uç noktası) hiçbir yolda çağrılmaz.
+        const string note = "HelpNest: Müşteri sohbet üzerinden iade talebi açtı. Talep temsilci onayı bekliyor. Para iadesi yapılmadı.";
+        await SendAsync(HttpMethod.Post, $"orders/{orderId}/notes", new { note, customer_note = false }, ct);
+        return new ReturnRequestResult(orderId, true, note);
     }
 
     private Task<object> Unsupported(string operation) =>

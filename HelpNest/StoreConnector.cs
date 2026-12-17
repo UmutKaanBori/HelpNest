@@ -22,6 +22,11 @@ public enum StoreConnectorCapability
     ProcessRefund = 1 << 12,
     GetEligibleCampaigns = 1 << 13,
     RequestAccountDeletion = 1 << 14,
+    // Prompt 10: doğrulanmış müşteri araçları (All içinde değildir; bağlayıcı açıkça bildirir).
+    ListCustomerOrders = 1 << 15,
+    GetOrderStatus = 1 << 16,
+    RequestReturn = 1 << 17,
+    CustomerOrderTools = ListCustomerOrders | GetOrderStatus | RequestReturn,
     All = SearchProducts | GetProductStock | VerifyCustomer | QuoteOrder |
           CalculateShipping | CreateOrder | GetOrders | GetOrderItems |
           CancelOrder | ChangeAddress | CreateReturn | CancelReturn |
@@ -73,4 +78,9 @@ public interface IStoreConnector
     Task<object> ProcessRefundAsync(long storeId, long customerId, JsonElement payload, string idempotencyKey, CancellationToken ct = default);
     Task<object> GetEligibleCampaignsAsync(long storeId, long customerId, string context = "general", CancellationToken ct = default);
     Task<object> RequestAccountDeletionAsync(long storeId, long customerId, JsonElement payload, string idempotencyKey, CancellationToken ct = default);
+
+    // Prompt 10: salt okunur sipariş araçları ve para hareketi olmayan iade talebi. Sipariş müşteriye ait değilse StoreError(404).
+    Task<IReadOnlyList<CustomerOrder>> ListCustomerOrdersAsync(long storeId, long customerId, CancellationToken ct = default);
+    Task<CustomerOrder> GetOrderStatusAsync(long storeId, long customerId, long orderId, CancellationToken ct = default);
+    Task<ReturnRequestResult> RequestReturnAsync(long storeId, long customerId, long orderId, string reason, string idempotencyKey, CancellationToken ct = default);
 }

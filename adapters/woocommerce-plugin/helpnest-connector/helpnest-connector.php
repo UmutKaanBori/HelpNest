@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HelpNest Connector
  * Description: WooCommerce mağazasına HelpNest destek widget'ını bağlar.
- * Version: 0.1.0
+ * Version: 0.2.0
  * Requires PHP: 7.4
  * Text Domain: helpnest-connector
  */
@@ -12,6 +12,9 @@ if (!defined('ABSPATH')) {
 }
 
 const HELPNEST_CONNECTOR_OPTION = 'helpnest_connector_settings';
+// Müşteri bağlantı gizli anahtarı ayrı seçenekte durur; ayar sayfasında geri gösterilmez ve tarayıcıya hiç gönderilmez.
+const HELPNEST_CONNECTOR_SECRET_OPTION = 'helpnest_connector_customer_secret';
+const HELPNEST_CONNECTOR_TOKEN_TTL = 600;
 
 function helpnest_connector_options() {
     $saved = get_option(HELPNEST_CONNECTOR_OPTION, array());
@@ -59,10 +62,72 @@ function helpnest_connector_sanitize($input) {
     return array('base_url' => $url, 'widget_key' => $key, 'enabled' => $enabled);
 }
 
+function helpnest_connector_sanitize_secret($input) {
+    $previous = (string) get_option(HELPNEST_CONNECTOR_SECRET_OPTION, '');
+    $secret = strtolower(trim((string) $input));
+    if ($secret === '') {
+        return $previous; // Boş bırakılırsa kayıtlı anahtar korunur.
+    }
+    if ($secret === 'sil') {
+        return '';
+    }
+    if (!preg_match('/^[a-f0-9]{64}$/', $secret)) {
+        add_settings_error(HELPNEST_CONNECTOR_OPTION, 'invalid_secret', 'Müşteri bağlantı anahtarı HelpNest panelinde üretilen 64 karakterlik değer olmalı.');
+        return $previous;
+    }
+    return $secret;
+}
+
+function helpnest_connector_base64url($data) {
+    return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+}
+
+/**
+ * HelpNest müşteri anahtarı: v1.{base64url(json)}.{hex(HMAC-SHA256)}.
+ * İçerik: widget anahtarı, WooCommerce müşteri kimliği, e-postanın SHA-256 özeti (e-postanın kendisi değil), son kullanma, tek kullanımlık nonce.
+ * Saf fonksiyon: WordPress çağrısı yapmaz, CLI'dan test edilebilir.
+ */
+function helpnest_connector_build_customer_token($secret, $widget_key, $customer_id, $email, $expires, $nonce) {
+    $payload = wp_json_encode(array(
+        'k' => (string) $widget_key,
+        'c' => (int) $customer_id,
+        'e' => hash('sha256', strtolower(trim((string) $email))),
+        'x' => (int) $expires,
+        'n' => (string) $nonce,
+    ));
+    $body = 'v1.' . helpnest_connector_base64url($payload);
+    return $body . '.' . hash_hmac('sha256', $body, (string) $secret);
+}
+
+/** Oturum açmış müşteri için sunucu tarafında üretilir; misafirde boş döner (widget anonim kalır). */
+function helpnest_connector_customer_token($options) {
+    if (!is_user_logged_in()) {
+        return '';
+    }
+    $secret = (string) get_option(HELPNEST_CONNECTOR_SECRET_OPTION, '');
+    $user = wp_get_current_user();
+    if ($secret === '' || !$user || !$user->exists() || $user->user_email === '') {
+        return '';
+    }
+    return helpnest_connector_build_customer_token(
+        $secret,
+        $options['widget_key'],
+        $user->ID,
+        $user->user_email,
+        time() + HELPNEST_CONNECTOR_TOKEN_TTL,
+        bin2hex(random_bytes(16))
+    );
+}
+
 add_action('admin_init', function () {
     register_setting('helpnest_connector', HELPNEST_CONNECTOR_OPTION, array(
         'type' => 'array',
         'sanitize_callback' => 'helpnest_connector_sanitize',
+    ));
+    register_setting('helpnest_connector', HELPNEST_CONNECTOR_SECRET_OPTION, array(
+        'type' => 'string',
+        'sanitize_callback' => 'helpnest_connector_sanitize_secret',
+        'show_in_rest' => false,
     ));
 });
 
@@ -116,6 +181,13 @@ function helpnest_connector_page() {
                     <td><input id="helpnest-widget-key" name="<?php echo esc_attr(HELPNEST_CONNECTOR_OPTION); ?>[widget_key]" type="text" class="regular-text" value="<?php echo esc_attr($options['widget_key']); ?>" autocomplete="off" placeholder="HN-XXXX-XXXX-XXXX" /></td>
                 </tr>
                 <tr>
+                    <th scope="row"><label for="helpnest-customer-secret">Müşteri bağlantı anahtarı</label></th>
+                    <td>
+                        <input id="helpnest-customer-secret" name="<?php echo esc_attr(HELPNEST_CONNECTOR_SECRET_OPTION); ?>" type="password" class="regular-text" value="" autocomplete="new-password" placeholder="<?php echo get_option(HELPNEST_CONNECTOR_SECRET_OPTION, '') !== '' ? esc_attr('Kayıtlı (değiştirmek için yenisini girin)') : esc_attr('HelpNest panelinden üretin'); ?>" />
+                        <p class="description">İsteğe bağlı. Girilirse oturum açmış müşteriler kendi siparişleri hakkında yardım alabilir. Anahtar tarayıcıya gönderilmez; kaldırmak için "sil" yazın.</p>
+                    </td>
+                </tr>
+                <tr>
                     <th scope="row">Mağazada göster</th>
                     <td><label><input name="<?php echo esc_attr(HELPNEST_CONNECTOR_OPTION); ?>[enabled]" type="checkbox" value="1" <?php checked($options['enabled']); ?> /> Destek widget'ını aç</label></td>
                 </tr>
@@ -137,7 +209,12 @@ add_action('wp_enqueue_scripts', function () {
         !preg_match('/^HN-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/', $options['widget_key'])) {
         return;
     }
-    // Anahtar yalnızca anonim destek widget'ını tanımlar; müşterinin WooCommerce oturumu aktarılmaz.
+    // Widget anahtarı gizli değildir. Oturum açmış müşteri için yalnızca kısa ömürlü imzalı anahtar sayfaya yazılır;
+    // gizli anahtar, e-posta ve WooCommerce REST anahtarları tarayıcıya gitmez.
     $src = $options['base_url'] . '/widget.js?key=' . rawurlencode($options['widget_key']);
     wp_enqueue_script('helpnest-widget', esc_url_raw($src), array(), null, true);
+    $token = helpnest_connector_customer_token($options);
+    if ($token !== '') {
+        wp_add_inline_script('helpnest-widget', 'window.HelpNestCustomer = ' . wp_json_encode(array('token' => $token)) . ';', 'before');
+    }
 });
