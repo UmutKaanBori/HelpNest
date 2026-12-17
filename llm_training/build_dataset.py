@@ -326,8 +326,31 @@ def build():
     return train, test
 
 
+def eval_test_messages():
+    """eval/conversations.jsonl test bölümü eğitim verisine giremez (eval/check_leakage.py ile aynı normalleştirme)."""
+    import re
+    path = ROOT.parent / "eval" / "conversations.jsonl"
+    if not path.exists():
+        return set()
+    fold = str.maketrans("çğıöşüâîûÇĞİÖŞÜ", "cgiosuaiucgiosu")
+    norm = lambda t: re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]+", " ", t.replace("İ", "i").replace("I", "ı").lower().translate(fold))).strip()
+    out = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            row = json.loads(line)
+            if row["split"] == "test":
+                out.update(norm(t["message"]) for t in row.get("turns", [row])[:1])
+    return out, norm
+
+
 def main():
     train, test = build()
+    blocked = eval_test_messages()
+    if blocked:
+        names, norm = blocked
+        before = len(train)
+        train = [row for row in train if norm(json.loads(row["prompt"][1]["content"])["message"]) not in names]
+        print(f"değerlendirme test bölümüyle çakışan {before - len(train)} eğitim örneği çıkarıldı.")
     for filename, rows in (("train.jsonl", train), ("test.jsonl", test)):
         with (ROOT / filename).open("w", encoding="utf-8") as file:
             for row in rows:
