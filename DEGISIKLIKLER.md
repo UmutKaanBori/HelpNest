@@ -163,3 +163,6 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 - KVKK: `docs/kvkk/` taslakları (avukat onayı gerekir), widget'ta aydınlatma metni bağlantısı, günlük saklama işi (görüşme 12 ay, iade fotoğrafı 6 ay, denetim kaydı 24 ay), "verilerimi sil" artık kişisel veriyi silip ledger/sipariş tutarlarını anonim tutuyor. Yüz ile giriş Development dışında kapalı (karar bekliyor).
 - Yük testi (`docs/yuk-testi.md`): 47 mağaza, dakikada 1.000 mesaj, 2 dk: 0 hata, p95 33,1 ms (yerel makine, Debug). Soğuk sunucuda 50 kayıttan 3'ü 30 sn sonra 500 verdi; kök neden kanıtlanmadı.
 - Entegrasyon testleri 239 doğrulama; smoke geçti; izolasyon 155 denetim geçti (109 uç nokta).
+## Prompt 12 — Önce / şimdi raporu
+- `RAPOR.md`: yalnızca ölçüm dosyalarındaki sayılarla. Son değerlendirme `eval/results/2026-12-17-942eca4-final-test.json` (makro F1 0,887, yanlış işlem 2, injection 0).
+- Not: CI kalite kapısı 0 yanlış işlem istiyor; test bölümünde 2 yanlış işlem kaldığı için kapı kırmızı. Kapı gevşetilmedi.

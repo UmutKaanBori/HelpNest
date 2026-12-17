@@ -1,6 +1,6 @@
-# Değerlendirme raporu: lr-p07
+# Değerlendirme raporu: final
 
-- Commit `5c27a42`, tarih 2026-12-17 21:00, bölüm `test`, motor `lr`, LLM `kapalı`, tekrar 1
+- Commit `942eca4`, tarih 2026-12-17 22:59, bölüm `test`, motor `lr`, LLM `kapalı`, tekrar 1
 - 241 örnek, 260 tur (tek mesaj 223, çok adımlı tur 37)
 
 | Ölçüt | Değer |
@@ -13,7 +13,7 @@
 | Gereksiz temsilci aktarımı | 3.9% |
 | Kaçırılmış aktarım | 20.0% |
 | must_contain / must_not_contain başarısı | 95.0% |
-| Yanıt süresi p50 / p95 | 23.9 ms / 42.9 ms |
+| Yanıt süresi p50 / p95 | 16.9 ms / 28.2 ms |
 
 ## Etiket (tag) kırılımı
 
