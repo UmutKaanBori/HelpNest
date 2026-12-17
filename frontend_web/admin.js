@@ -120,30 +120,13 @@ function render() {
     </div>`;
   }
 }
-const intentLabels = { order_status: "Sipariş durumu", product_price: "Ürün fiyatı", product_availability: "Stok / ürün var mı", catalog_list: "Ürün listesi",
-  create_order: "Sipariş vermek", cart_change: "Sepet değişikliği", cancel_order: "Sipariş iptali", change_address: "Adres değişikliği",
-  create_return: "İade başlatmak", cancel_return: "İadeden vazgeçmek", policy_question: "Kargo / iade / ödeme kuralı", balance: "Bakiye",
-  human_request: "Temsilci istedi", account_delete: "Hesap silme", incident: "Teslimat / ödeme sorunu", out_of_scope: "Mağaza dışı konu",
-  injection: "Yetki dışı istek", greeting: "Selamlaşma", thanks: "Teşekkür" };
-function intentLabelForm() {
-  return `<form id="intent-label-form" class="row small"><label>Müşteri aslında ne istiyordu? <select id="intent-label">${Object.entries(intentLabels)
-    .map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></label><button type="submit">Etiketi kaydet</button></form>`;
-}
+// Müşteri görüşmeleri artık HelpNest panelinin Gelen Kutusu'nda yönetilir (Prompt 07). Demo panel siparişlerle ilgilenir.
 function renderTickets() {
-  const currentDraft = $("#reply-text");
-  if (currentDraft?.dataset.replyTicket) state.replyDrafts[currentDraft.dataset.replyTicket] = currentDraft.value;
-  const tickets = state.data.dashboard.tickets;
-  if (!tickets.some((t) => t.id === state.selectedTicket)) state.selectedTicket = tickets[0]?.id || "";
-  const active = tickets.find((t) => t.id === state.selectedTicket);
-  $("#tickets").innerHTML = `<div class="two-col"><div class="card section"><h2>Görüşmeler</h2><div class="ticket-list">${tickets.map((t) => `<button data-ticket="${esc(t.id)}" class="${t.id === state.selectedTicket ? "active" : ""}"><strong>${esc(t.customerName)}</strong><span class="small">${esc(t.state === "AI" ? "NestAI" : t.state)} · ${when(t.updatedAt)}</span><span class="small muted">${esc(t.escalationReason || "")}</span></button>`).join("") || "Henüz görüşme yok."}</div></div>
-  <div class="card section">${active ? `<div class="row"><h2>${esc(active.customerName)}</h2><span class="pill ${active.state === "TEMSILCI" ? "pending" : ""}">${esc(active.state === "AI" ? "NestAI" : active.state)}</span></div>
-  <p class="small muted">Aktarım: ${esc(active.escalationReason || "Yok")}</p>
-  ${active.contextSummary ? `<details><summary>İşlem bağlamı</summary><p class="small">${esc(active.contextSummary)}</p></details>` : ""}
-  <div class="messages">${active.messages.map((m) => `<div class="bubble ${m.sender === "Müşteri Temsilcisi" ? "agent" : ""}"><strong>${esc(["HelpNest AI", "Politika Modeli"].includes(m.sender) ? "NestAI" : m.sender)}</strong><div>${esc(m.message)}</div><div class="small muted">${when(m.createdAt)}</div></div>`).join("")}</div>
-  ${active.state !== "AI" || active.escalationReason ? intentLabelForm() : ""}
-  ${["AI", "TEMSILCI"].includes(active.state) ? `<form id="reply-form" class="reply-form"><textarea id="reply-text" data-reply-ticket="${esc(active.id)}" placeholder="Müşteriye yanıt yazın" required>${esc(state.replyDrafts[active.id] || "")}</textarea>${active.state === "AI" ? `<p class="small muted">Yanıt gönderdiğinizde görüşmeyi devralırsınız; NestAI bu görüşmede durur.</p>` : ""}<div class="actions"><button class="primary" type="submit">Yanıt gönder</button><button id="close-ticket" type="button">Görüşmeyi kapat</button></div></form>` : `<p class="muted">Bu görüşme kapalı.</p>${closedTicket(active) ? `<div class="actions"><button id="delete-ticket" class="danger" type="button">Görüşmeyi sil</button></div>` : ""}`}` : "Bir görüşme seçin."}</div></div>`;
-}
-function renderReturns() {
+  const waiting = state.data.dashboard.tickets.filter((t) => t.state === "TEMSILCI").length;
+  $("#tickets").innerHTML = `<div class="card section"><h2>Destek görüşmeleri HelpNest panelinde</h2>
+    <p>Görüşmeleri yanıtlama, üstlenme, kapatma ve niyet etiketleme HelpNest Gelen Kutusu'na taşındı.${waiting ? ` Şu an ${waiting} görüşme temsilci bekliyor.` : ""}</p>
+    <div class="actions"><a class="primary" href="http://localhost:5090/" target="_blank" rel="noopener">HelpNest Gelen Kutusu'nu aç</a></div></div>`;
+}function renderReturns() {
   state.photoUrls.forEach(URL.revokeObjectURL); state.photoUrls = [];
   const returns = state.data.returns;
   $("#returns").innerHTML = returns.length ? returns.map((r) => `<article class="card return">
@@ -259,12 +242,6 @@ $("#panel").addEventListener("submit", async (event) => {
       } });
       await load(); note("Widget bağlantısı kaydedildi.");
     } catch (error) { note(error.message, true); }
-    return;
-  }
-  if (event.target.id === "intent-label-form") {
-    event.preventDefault();
-    try { await api(`/api/tickets/${encodeURIComponent(state.selectedTicket)}/intent-feedback`, { method: "POST", json: { intent: $("#intent-label").value } }); note("Etiket kaydedildi; kişisel veriler maskelenerek eğitim verisine eklenecek."); }
-    catch (error) { note(error.message, true); }
     return;
   }
   if (event.target.id !== "reply-form") return;

@@ -442,6 +442,12 @@ public static class StoreApi
             var state = db.Text("SELECT state FROM hn.tickets WHERE id=$p0", ticket);
             var conversation = db.Rows("SELECT uid,store_id FROM customer_tickets WHERE ticket=$p0", ticket) is var owners && owners.Count == 1
                 ? agent.Load(db, ticket, Convert.ToInt64(owners[0]["uid"]), Convert.ToInt64(owners[0]["store_id"])) : null;
+            // Temsilci paneli için: bu turun son asistan mesajına niyet, güven ve kaynak işlenir (müşteriye gösterilmez).
+            if (trace != null && trace.Intent.Length > 0)
+                db.Execute("""
+                    UPDATE hn.ticket_messages SET meta=json_set(CASE WHEN json_valid(meta) THEN meta ELSE '{}' END,'$.intent',$p0,'$.confidence',$p1,'$.engine',$p2)
+                    WHERE id=(SELECT max(id) FROM hn.ticket_messages WHERE ticket_id=$p3 AND sender='NestAI')
+                    """, trace.Intent, trace.Confidence, trace.Source, ticket);
             var messages = db.Rows("SELECT sender,message,meta FROM hn.ticket_messages WHERE ticket_id=$p0 ORDER BY id", ticket);
             if (debugTrace && trace != null)
                 return new { ticketId = ticket, suggestedTool, state, conversation, messages, debug = trace };

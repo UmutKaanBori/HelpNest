@@ -159,11 +159,13 @@ public static class KnowledgeService
         bool answered;
         if (mode == Mode.Off || ans == null) { answered = true; reason = "cevaplanabilirlik kapalı"; }
         else if (p >= strict) { answered = true; reason = "olasılık katı eşiğin üstünde"; }
-        else if (mode == Mode.Loose && (secondOpinion != null && top.Any(c => secondOpinion.Contains(c.Sentence.Text, StringComparison.Ordinal)) || secondOpinion == null && p >= veto))
+        // Loose: ikinci arayıcı (kavram eşleşmesi) aynı cümleyi bulduysa cevap. İkinci arayıcı hiçbir şey bulamadıysa
+        // yalnızca katı eşik geçerlidir (yukarıda); düşük olasılıkla tek başına cevap verilmez (uydurma riski, smoke testinde görüldü).
+        else if (mode == Mode.Loose && secondOpinion != null && top.Any(c => secondOpinion.Contains(c.Sentence.Text, StringComparison.Ordinal)))
         {
-            var match = secondOpinion == null ? top[0] : top.First(c => secondOpinion.Contains(c.Sentence.Text, StringComparison.Ordinal));
-            text = match.Sentence.Text; answered = true;
-            reason = secondOpinion == null ? "olasılık ürün eşiğinin üstünde" : "iki bağımsız arama aynı cümlede birleşti";
+            text = top.First(c => secondOpinion.Contains(c.Sentence.Text, StringComparison.Ordinal)).Sentence.Text;
+            answered = true;
+            reason = "iki bağımsız arama aynı cümlede birleşti";
         }
         else if (mode == Mode.Agreement && p >= veto && secondOpinion != null)
         {

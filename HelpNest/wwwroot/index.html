@@ -91,12 +91,14 @@
       </div>
 
       <nav class="side-nav">
-        <button class="hn-nav-btn active" data-view="overview" type="button">Genel bakış</button>
+        <button class="hn-nav-btn active" data-view="inbox" type="button">Gelen Kutusu <span id="hn-inbox-badge" class="badge badge-green hidden"></span></button>
+        <button class="hn-nav-btn" data-view="policies" type="button">Bilgi Bankası</button>
+        <button class="hn-nav-btn" data-view="widget" type="button">Entegrasyonlar</button>
+        <button class="hn-nav-btn" data-view="face" type="button">Ekip</button>
+        <button class="hn-nav-btn" data-view="reports" type="button">Raporlar</button>
         <button class="hn-nav-btn" data-view="lab" type="button">Modeller</button>
-        <button class="hn-nav-btn" data-view="policies" type="button">Politikalar</button>
-        <button class="hn-nav-btn" data-view="widget" type="button">Mağaza ayarları</button>
-        <button class="hn-nav-btn" data-view="face" type="button">Yetkililer</button>
-        <a class="btn btn-ghost btn-block" href="http://localhost:8000/magaza-yonetim">Mağaza yönetim paneli</a>
+        <button class="hn-nav-btn hidden" data-view="overview" type="button">Genel bakış</button>
+        <a class="btn btn-ghost btn-block" href="http://localhost:8000/magaza-yonetim">Demo mağaza (siparişler)</a>
       </nav>
 
       <div class="side-foot">
@@ -111,6 +113,33 @@
       <button class="btn btn-sm menu-btn" id="menu-btn" type="button">Menü</button>
       <div id="hn-personal-greeting" class="status-note ok hidden" style="margin-bottom:16px"></div>
 
+      <section id="hn-view-inbox" class="hn-view hidden">
+        <header class="view-head"><div><h1>Gelen Kutusu</h1><p>Temsilci bekleyen görüşmeler önce, ardından aktarım riski yüksek olanlar.</p></div></header>
+        <div class="row mb-2" style="flex-wrap:wrap">
+          <div class="row" id="pn-inbox-filters">
+            <button class="btn btn-sm" data-status="" type="button">Tümü</button>
+            <button class="btn btn-sm" data-status="waiting" type="button">Temsilci bekliyor</button>
+            <button class="btn btn-sm" data-status="agent" type="button">Temsilcide</button>
+            <button class="btn btn-sm" data-status="ai" type="button">Asistanda</button>
+            <button class="btn btn-sm" data-status="resolved" type="button">Çözüldü</button>
+          </div>
+          <input id="pn-inbox-search" class="input" type="search" placeholder="Müşteri, mesaj veya aktarım nedeni" style="max-width:280px" />
+        </div>
+        <div class="grid-2" style="grid-template-columns:minmax(260px,1fr) 2fr">
+          <div class="card card-flush"><div id="pn-inbox-list" class="pn-list"></div></div>
+          <div class="card" id="pn-inbox-detail"><p class="muted">Bir görüşme seçin.</p></div>
+        </div>
+      </section>
+      <section id="hn-view-reports" class="hn-view hidden">
+        <header class="view-head"><div><h1>Raporlar</h1><p>Bütün sayılar veritabanındaki gerçek görüşmelerden hesaplanır.</p></div>
+          <div class="row"><input id="pn-rep-from" class="input" type="date" /><input id="pn-rep-to" class="input" type="date" /><button id="pn-rep-apply" class="btn btn-sm" type="button">Uygula</button></div></header>
+        <div id="pn-rep-kpis" class="grid-4 mb-2"></div>
+        <div class="grid-2">
+          <div class="card"><div class="card-head"><div><h3>Aktarım nedenleri</h3></div></div><div id="pn-rep-reasons"></div></div>
+          <div class="card"><div class="card-head"><div><h3>Aktarım riski modeli</h3><p>Gelen Kutusu sıralamasında kullanılır.</p></div></div><div id="pn-rep-risk"></div></div>
+        </div>
+        <div class="card mt-2"><div class="card-head"><div><h3>Cevaplanamayan soru kümeleri</h3><p>Temsilciye aktarılan veya belgede bulunamayan sorular; mağazanın bilgi boşlukları.</p></div></div><div id="pn-rep-clusters"></div></div>
+      </section>
       <section id="hn-view-onboarding" class="hn-view hidden">
         <header class="view-head"><div><h1>Mağaza politikalarını yükleyin</h1><p>Kayıt tamamlandı. Widget adresi ve anahtarı, PDF tarandıktan sonra açılır.</p></div></header>
         <form id="hn-onboarding-form" class="card stack">
@@ -135,8 +164,13 @@
       <!-- ML LAB -->
       <section id="hn-view-lab" class="hn-view hidden">
         <header class="view-head">
-          <div><h1>Modeller</h1><p>Görüntü ve politika sınıflandırıcısını deneyin. Yerel NestLM, müşteri işlem niyeti belirsizse ve model sunucusu açıksa kullanılır; dış site widget'ı şu anda katalog ve PDF bilgi tabanından yanıt verir.</p></div>
+          <div><h1>Modeller</h1><p>Kayıt defterindeki modeller, sürümleri, doğrulama durumu ve ölçümleri. Aşağıda görüntü ve politika sınıflandırıcısını deneyebilirsiniz.</p></div>
         </header>
+        <div class="card mb-2"><div class="card-head"><div><h3>Kayıt defteri</h3><p>Her model açılışta SHA-256 ile doğrulanır; uyuşmayan model yüklenmez.</p></div></div><div id="pn-models-registry"></div></div>
+        <div class="grid-2 mb-2">
+          <div class="card"><div class="card-head"><div><h3>Görsel model: gölge karşılaştırma ve eşik önerisi</h3></div></div><div id="pn-models-vision"></div></div>
+          <div class="card"><div class="card-head"><div><h3>Son değerlendirme ve deney</h3></div></div><details><summary>eval/results/latest.md</summary><pre id="pn-models-eval" class="small" style="white-space:pre-wrap;max-height:420px;overflow:auto"></pre></details><details><summary>docs/deney-raporu.md</summary><pre id="pn-models-exp" class="small" style="white-space:pre-wrap;max-height:420px;overflow:auto"></pre></details></div>
+        </div>
 
         <div class="lab-grid">
           <div class="card">
@@ -182,9 +216,13 @@
       <!-- KNOWLEDGE & POLICIES -->
       <section id="hn-view-policies" class="hn-view hidden">
         <header class="view-head">
-          <div><h1>Politikalar</h1><p>PDF bilgi tabanı ve mağaza kurallarını yönetin. Bu işlem NestLM'i yeniden eğitmez.</p></div>
+          <div><h1>Bilgi Bankası</h1><p>PDF, SSS ve sayısal mağaza kuralları. Bu işlem NestLM'i yeniden eğitmez.</p></div>
           <div id="model-badge-summary" class="muted small">Model hazır</div>
         </header>
+        <div class="card mb-2"><div class="card-head"><div><h3>Yayımlamadan önce dene</h3><p>Bir soru yazın; asistanın hangi cümleyi bulduğunu, skorlarını ve vereceği cevabı görün. Taslak metin girerseniz yalnızca taslak üzerinde çalışır; müşterilere etkisi olmaz.</p></div></div>
+          <form id="pn-preview-form" class="grid-2"><div class="field"><label for="pn-preview-q">Soru</label><input id="pn-preview-q" class="input" maxlength="500" required placeholder="Kapıda ödeme var mı?" /></div>
+          <div class="field"><label for="pn-preview-draft">Taslak metin (isteğe bağlı)</label><textarea id="pn-preview-draft" class="input" rows="3" placeholder="Yayımlanmamış politika metnini buraya yapıştırın"></textarea></div>
+          <div><button class="btn btn-primary btn-sm" type="submit">Dene</button></div></form><div id="pn-preview-out" class="mt-2"></div></div>
 
         <div class="grid-2">
           <div class="card">
@@ -223,6 +261,7 @@
         <header class="view-head">
           <div><h1>Mağaza ayarları</h1></div>
         </header>
+        <div class="card mb-2"><div class="card-head"><div><h3>Kurulum sihirbazı</h3><p>Mağazayı bağla → bilgi ekle → widget'ı test et → yayımla. Yarıda bırakırsanız kaldığınız yerden devam eder.</p></div><span id="pn-setup-time" class="muted small"></span></div><ol id="pn-setup" class="pn-steps"></ol></div>
 
         <div class="grid-2">
           <div class="card">
@@ -291,6 +330,7 @@
           <div><h1>Yetkililer</h1><p>Konsola yüz tanımayla girebilecek kişiler.</p></div>
           <span id="face-status-pill" class="muted small">Kayıt yok</span>
         </header>
+        <div class="card mb-2"><div class="card-head"><div><h3>Ekip</h3><p>Davet, rol (sahip, temsilci, izleyici) ve oturum iptali bir sonraki sürümde bağlanacak.</p></div></div><div id="pn-team"></div></div>
         <div class="grid-2">
           <div class="card stack">
             <h3>Yeni yetkili</h3>
@@ -324,5 +364,6 @@
   <script src="/app.js?v=7"></script>
   <script src="/commerce-admin.js?v=7"></script>
   <script src="/ml-lab.js?v=7"></script>
+<script src="/panel.js?v=8"></script>
 </body>
 </html>

@@ -130,3 +130,15 @@ pre.code { margin: 0; padding: 12px; border-radius: var(--radius); background: v
 
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 6px; }
 .thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; }
+
+/* Tek panel (Prompt 07): Gelen Kutusu ve kurulum adımları; ui.css değişkenleriyle */
+.pn-list { max-height: 70vh; overflow: auto; }
+.pn-item { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--border); background: var(--surface); cursor: pointer; }
+.pn-item:hover, .pn-item.active { background: var(--bg-sunken); }
+.pn-messages { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto; margin-top: 10px; }
+.pn-msg { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); max-width: 85%; }
+.pn-msg.customer { align-self: flex-end; background: var(--surface-2); }
+.pn-msg.agent { border-color: var(--accent); }
+.pn-steps { display: flex; flex-direction: column; gap: 8px; padding-left: 20px; }
+.pn-steps li.done strong { color: var(--muted); }
+.pn-steps li.current strong { color: var(--accent-ink); }

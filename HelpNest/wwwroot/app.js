@@ -6,7 +6,7 @@ const hnState = {
   store: null,
   authorizedFaces: [],
   pendingAuthorizedFaces: [],
-  view: "overview",
+  view: "inbox",
   dashboard: null,
   pollTimer: null,
   activeStream: null,
@@ -150,7 +150,7 @@ async function enterPlatform() {
     return;
   }
   await loadDashboard(true);
-  switchView(hnState.view || "overview");
+  switchView(hnState.view || "inbox");
   if (hnState.pollTimer) clearInterval(hnState.pollTimer);
   hnState.pollTimer = setInterval(() => {
     if (hnState.view === "tickets" || hnState.view === "overview") loadDashboard(false).catch(() => {});
@@ -178,6 +178,7 @@ function switchView(viewName) {
   if (viewName === "overview" && typeof loadOverview === "function") loadOverview().catch(() => {});
   if (viewName === "lab" && typeof loadLab === "function") loadLab().catch((e) => toast(e.message, true));
   if (viewName === "policies" && typeof loadProposals === "function") loadProposals().catch(() => {});
+  if (typeof panelOnView === "function") panelOnView(viewName);
 }
 
 /* ================= Registration: pending faces ================= */
@@ -493,7 +494,7 @@ function bindEvents() {
       const form = new FormData();
       form.append("file", file);
       await hnApi("/api/policies/pdf", { method: "POST", body: form });
-      hnState.view = "overview";
+      hnState.view = "inbox";
       saveHnSession(await hnApi("/api/auth/me"), "");
       toast("Politikalar indekslendi. Widget bağlantısı hazır.");
     } catch (err) { status.className = "status-note error"; status.textContent = err.message; }

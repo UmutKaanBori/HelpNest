@@ -1181,6 +1181,16 @@ app.MapPost("/api/knowledge/preview", (JsonElement body, HttpRequest req) =>
     });
 });
 
+// Tek HelpNest paneli (Gelen Kutusu, kurulum, ekip, raporlar, modeller): mağaza yalnızca oturumdan türetilir.
+PanelApi.Map(app, projectRoot, OpenDb, req =>
+{
+    var a = RequireAuth(req);
+    if (a == null) return null;
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, a.Value.UserId);
+    return st == null ? null : new PanelApi.Caller(st.Value.StoreId, a.Value.UserId, st.Value.StoreName);
+});
+
 // Model sağlık ekranı: kayıt defterindeki her modelin özet doğrulaması.
 app.MapGet("/api/ml/health", (HttpRequest req) =>
 {
