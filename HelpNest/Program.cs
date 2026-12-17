@@ -413,7 +413,7 @@ string StrProp(JsonElement el, string name) =>
 app.MapGet("/health", () => Results.Ok(new
 {
     durum = "hazir",
-    platform = $"HelpNest Platformu (C# ASP.NET Core .NET {Environment.Version.Major})",
+    platform = "HelpNest Platformu (C# ASP.NET Core .NET 11)",
     offline = true
 }));
 
