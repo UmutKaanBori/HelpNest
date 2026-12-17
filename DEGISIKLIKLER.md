@@ -123,3 +123,11 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 - Mağaza eşiği önerisi (≥ 30 temsilci kararı, maliyet oranı, otomatik uygulanmaz), gölge mod + etkinleştirme, aktif öğrenme kuyruğu ve etiketleme uç noktaları.
 - `ml/vision/evaluate.py` (metrikler, hatalı onay/ret, ECE, güvenilirlik diyagramı, kapsam dışı), `register.py`, `export_labels.py`, `DATA_CARD.md`, `MODEL_CARD.md`.
 - Karşılanmayan: bağımsız test kümesi ve eğitim verisi kaynağı yok; metrikler ve ECE ölçülmedi. Entegrasyon testleri 146 doğrulama.
+## Prompt 07 — Tek HelpNest paneli ve raporlar
+- Menü: Gelen Kutusu · Bilgi Bankası · Entegrasyonlar · Ekip · Raporlar · Modeller (`wwwroot/panel.js`, `PanelApi.cs`). Mağaza yalnızca oturumdan türetilir.
+- Gelen Kutusu: durum (asistanda / temsilci bekliyor / temsilcide / çözüldü), bekleme süresi, aktarım riski sıralaması, filtre ve arama, mesaj başına niyet/güven/kaynak, üstlen/yanıtla/kapat, niyet etiketi, 4 sn yoklama. Demo mağaza paneli artık görüşmeler için HelpNest'e bağlantı gösterir.
+- Bilgi Bankası: "Yayımlamadan önce dene" (taslak metinle; yayımlanmış belge değişmez). Entegrasyonlar: 4 adımlı kurulum sihirbazı, kalıcı ilerleme, kurulum süresi.
+- Raporlar: gerçek kayıtlardan göstergeler, aktarım nedenleri, cevaplanamayan soru kümeleri (e5 + k-means, siluetle k), "SSS ekle". Aktarım riski modeli (sentetik veri): test AUC 0,830, anahtar kelime kuralı 0,634 (`urgency_score` alanı projede yoktu).
+- Modeller: kayıt defteri + özet doğrulaması, görsel gölge model ve eşik önerisi, son değerlendirme ve deney raporu.
+- Bilgi bankası `loose` modu düzeltildi: ikinci arayıcı bir şey bulamadıysa yalnız katı eşikle cevap verilir (tam sunuculu smoke testi bir uydurma cevap yakaladı).
+- Entegrasyon testleri 161 doğrulama; tam sunuculu smoke testi geçti. Tarayıcıda elle deneme yapılmadı (yalnızca HTTP ile sayfa ve uç nokta kontrolü).

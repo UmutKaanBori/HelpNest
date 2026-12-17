@@ -39,6 +39,7 @@ app.MapPost("/v1/chat/completions", (JsonElement body) =>
 });
 var analyzer=new TestAnalyzer();
 StoreApi.Map(app,Directory.GetCurrentDirectory(),hn,req=>req.Headers.Authorization=="Bearer owner"?1L:null,analyzer);
+PanelApi.Map(app,Directory.GetCurrentDirectory(),()=>{var c=new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={hn}");c.Open();return c;},req=>req.Headers.TryGetValue("X-Panel-Store",out var v)&&long.TryParse(v,out var s)?new PanelApi.Caller(s,99,"Test"):null);
 using(var db=new StoreDb(store,hn)) db.Execute("INSERT INTO magaza_ayarlari VALUES('widget_api_key','test-key')");
 await app.StartAsync();
 using var client=new HttpClient { BaseAddress=new Uri("http://127.0.0.1:18891") };
@@ -416,6 +417,7 @@ try
     }
     MlTests.Run(Directory.GetCurrentDirectory(), Check);
     VisionTests.Run(Directory.GetCurrentDirectory(), Check);
+    await PanelTests.Run(Directory.GetCurrentDirectory(), hn, client, Check);
     var offline=new OllamaLlmProvider("test-model","http://127.0.0.1:19999");
     Check(await offline.CompleteAsync("system","user",[],CancellationToken.None)==null,"local LLM outage returns safe fallback signal");
     await Send("/me",new{password="wrong"},token:token,method:"DELETE",expected:403);
