@@ -34,6 +34,8 @@
   "GET /api/merchant/widget-connection": "admin",
   "POST /api/merchant/widget-connection": "admin-self",
   "GET /api/knowledge/index-status": "admin",
+  "GET /api/ml/drift": "admin",
+  "GET /health/ready": "public",
   "GET /api/integrations/woocommerce/customer-link": "admin",
   "POST /api/integrations/woocommerce/customer-link": "admin-self",
   "POST /api/integrations/woocommerce/webhook": "public",

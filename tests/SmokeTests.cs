@@ -201,6 +201,9 @@ static class SmokeTests
         var escalatedTicket=dashAfterEsc.GetProperty("tickets").EnumerateArray().First(x=>x.GetProperty("id").GetString()==t2);
         Check(escalatedTicket.GetProperty("contextSummary").GetString()!.Contains("Smoke Customer"),"escalated ticket carries full customer & order context summary");
 
+        // Log denetimi için işaretli mesaj: CI ve yerel koşu sunucu logunda bu dizgenin geçmediğini doğrular.
+        using var marker=await shop.PostAsJsonAsync("/magaza/widget/chat",new{ticketId=t2,message="HN-LOG-MARKER-7f3a test.kisi@example.com 05559998877"});
+        Check((int)marker.StatusCode<500,"log marker message accepted");
         await WooSmoke.Run(http, policyBytes, Check);
         Console.WriteLine("SUCCESS: full-host smoke tests");
     }

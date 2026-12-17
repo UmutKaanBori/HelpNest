@@ -1,0 +1,63 @@
+# Yerel/staging kurulumu: docker compose up --build
+# Bu dosya Prompt 11'de yazıldı; geliştirme bilgisayarında Docker olmadığı için çalıştırılarak doğrulanmadı.
+# PostgreSQL ve MinIO servisleri Prompt 09'daki geçiş için hazırdır; uygulama bugün SQLite (/data birimi) ve yerel dosya deposu kullanır.
+services:
+  helpnest:
+    build:
+      context: .
+      args:
+        SIXLABORS_LICENSE_KEY: ${SIXLABORS_LICENSE_KEY:-}
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
+      HELPNEST_CORS_ORIGINS: ${HELPNEST_CORS_ORIGINS:-}
+      HELPNEST_WIDGET_SIGNING_KEY: ${HELPNEST_WIDGET_SIGNING_KEY:?HELPNEST_WIDGET_SIGNING_KEY gerekli}
+      HELPNEST_FILE_SIGNING_KEY: ${HELPNEST_FILE_SIGNING_KEY:?HELPNEST_FILE_SIGNING_KEY gerekli}
+      HELPNEST_FACE_LOGIN: "0"
+      HELPNEST_LLM_BACKEND: llamacpp
+      HELPNEST_LLM_URL: http://llm:8080
+      HELPNEST_LLM_MODEL: helpnest
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    volumes:
+      - helpnest-data:/data
+      - ./model:/app/model:ro
+    healthcheck:
+      test: ["CMD", "dotnet", "HelpNest/HelpNest.dll", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: helpnest
+      POSTGRES_USER: helpnest
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD gerekli}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    profiles: ["postgres"]
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-helpnest}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD gerekli}
+    volumes:
+      - minio-data:/data
+    profiles: ["storage"]
+
+  # İsteğe bağlı NestLM (llama.cpp). GGUF dosyası ./llm klasörüne konur; dosya bu bilgisayarda yok.
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    command: ["-m", "/models/helpnest.gguf", "--host", "0.0.0.0", "--port", "8080", "--alias", "helpnest"]
+    volumes:
+      - ./llm:/models:ro
+    profiles: ["llm"]
+
+volumes:
+  helpnest-data:
+  postgres-data:
+  minio-data:

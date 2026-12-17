@@ -743,7 +743,7 @@ function bindEvents() {
   };
   $("#form-account-delete").onsubmit = async (e) => {
     e.preventDefault();
-    const ok = await UI.confirm({ title: "Hesap silinsin mi?", bodyHtml: "Sipariş, iade ve görüşme kayıtlarınız kalıcı olarak silinecek.", confirmText: "Hesabı sil", danger: true });
+    const ok = await UI.confirm({ title: "Hesap silinsin mi?", bodyHtml: "Adınız, e-postanız, adresiniz, görüşmeleriniz ve iade fotoğraflarınız kalıcı olarak silinecek. Sipariş tutarları yasal saklama için kişisel bilgilerden arındırılarak tutulur.", confirmText: "Hesabı sil", danger: true });
     if (!ok) return;
     try {
       await api("/me", { method: "DELETE", json: { password: $("#account-delete-password").value } });

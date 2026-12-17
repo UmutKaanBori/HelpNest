@@ -338,9 +338,10 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         if (action == "account_delete" || Has(folded, "hesabimi sil", "hesabimi kapat"))
         {
             state.PausedIntent = state.Intent; state.PausedStatus = state.Status;
-            state.PendingHandoffReason = "Hesap silme API sözleşmesi henüz mevcut değil";
+            // Prompt 11: silme şifreyle yeniden doğrulama ister; müşteri Hesabım sayfasına yönlendirilir, isterse temsilciye aktarılır.
+            state.PendingHandoffReason = "Hesap silme: müşteri yardım istedi";
             state.Intent = "handoff"; state.Status = "AWAITING_CONFIRMATION";
-            return Finish("Hesap silme işlemi için doğrulama gerekiyor. Müşteri temsilcisine aktarılmak ister misiniz?");
+            return Finish("Hesabınızı ve kişisel verilerinizi kendiniz silebilirsiniz: Hesabım → Hesabı sil bölümünde şifrenizi girin. Görüşmeleriniz, adresiniz ve iade fotoğraflarınız silinir; sipariş tutarları yasal saklama için kişisel bilgilerden arındırılarak tutulur. Yine de müşteri temsilcisine aktarılmak ister misiniz?");
         }
 
         if (state.Status == "AWAITING_CONFIRMATION" && Yes(folded) && action is not ("cart_change" or "order" or "cancel_draft"))

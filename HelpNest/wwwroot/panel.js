@@ -139,6 +139,15 @@ async function loadModels() {
     <td>${r.calibration ? esc(`T=${r.calibration.temperature ?? "—"}${r.calibration.ece_before != null ? `, ECE ${(+r.calibration.ece_before).toFixed(3)} → ${(+r.calibration.ece_after).toFixed(3)}` : ""}`) : "—"}</td>
     <td class="muted">${esc(r.metrics ? Object.entries(r.metrics).slice(0, 3).map(([k, v]) => `${k}: ${typeof v === "number" ? v.toFixed(3) : v}`).join("; ") : "—")}</td></tr>`).join("")}</tbody></table>`;
   $("#pn-models-eval").textContent = m.latestEval || "Değerlendirme raporu yok.";
+  try {
+    const d = await hnApi("/api/ml/drift");
+    const levelTr = { kararli: "kararlı", izlenmeli: "izlenmeli", kayma: "KAYMA", yetersiz_veri: "yetersiz veri" };
+    const signalTr = { niyet_guveni: "Niyet modeli güveni", gorsel_iade_guveni: "Görsel iade modeli güveni" };
+    $("#pn-models-drift").innerHTML = (d.alert ? `<p class="small" style="color:#b91c1c"><strong>Uyarı:</strong> en az bir modelde güven dağılımı belirgin biçimde değişti. Örnek görüşmeleri inceleyin; gerekiyorsa modeli yeniden eğitin.</p>` : "") +
+      `<table class="table small"><thead><tr><th>Sinyal</th><th>PSI</th><th>Durum</th><th>Örnek (önceki / son)</th></tr></thead><tbody>${d.results.map((r) =>
+        `<tr><td>${esc(signalTr[r.signal] || r.signal)}</td><td>${r.psi == null ? "—" : r.psi.toFixed(3)}</td><td>${esc(levelTr[r.level] || r.level)}</td><td>${r.referenceCount} / ${r.currentCount}</td></tr>`).join("")}</tbody></table>
+      <p class="small muted">Eşikler: ${d.thresholds.watch} izlenmeli, ${d.thresholds.alert} kayma; her pencerede en az ${d.thresholds.minSamples} örnek gerekir. ${esc(d.note)}</p>`;
+  } catch (e) { $("#pn-models-drift").innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
   $("#pn-models-exp").textContent = m.experiment || "Deney raporu yok.";
   try {
     const [shadow, thr] = await Promise.all([hnApi("/api/ml/vision/shadow"), hnApi("/api/ml/vision/threshold-suggestion?costRatio=5")]);

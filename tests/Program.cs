@@ -8,6 +8,7 @@ using SixLabors.ImageSharp.PixelFormats;
 
 if(args.Contains("--smoke")){ await SmokeTests.Run(); return; }
 if(args.Contains("--isolation")){ Environment.ExitCode = await IsolationTests.Run(); return; }
+if(args.Contains("--load")){ Environment.ExitCode = await LoadTest.Run(); return; }
 SQLitePCL.Batteries_V2.Init();
 Environment.SetEnvironmentVariable("HELPNEST_LLM_MODEL", "");
 var root=Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(),".test-runs",Guid.NewGuid().ToString("N")));
@@ -278,7 +279,7 @@ try
     Check(accepted.GetProperty("state").GetString()=="TEMSILCI","approved handoff transfers context to representative");
     var deletionTicket=await Send("/magaza/widget/start",new{},token);
     var deletion=await Send("/magaza/widget/chat",new{ticketId=deletionTicket.GetProperty("ticketId").GetString(),message="Hesabımı sil"},token);
-    Check(deletion.GetProperty("state").GetString()=="AI"&&LastText(deletion).Contains("aktarılmak ister misiniz"),"missing account deletion contract requests human consent");
+    Check(deletion.GetProperty("state").GetString()=="AI"&&LastText(deletion).Contains("aktarılmak ister misiniz"),"account deletion in chat points to the self-service flow and still offers a handoff");
     var incidentTicket=await Send("/magaza/widget/start",new{},token);
     var incident=await Send("/magaza/widget/chat",new{ticketId=incidentTicket.GetProperty("ticketId").GetString(),message="Yanlış ürün geldi"},token);
     Check(incident.GetProperty("state").GetString()=="AI"&&LastText(incident).Contains("aktarılmak ister misiniz"),"wrong delivery incident requests human consent");
@@ -421,15 +422,31 @@ try
     IdentityTests.Run(Directory.GetCurrentDirectory(), Check);
     MoneyTests.Run(Directory.GetCurrentDirectory(), store, hn, Check);
     await WooTests.Run(Directory.GetCurrentDirectory(), Check);
+    await OpsTests.Run(Directory.GetCurrentDirectory(), Check);
     await PanelTests.Run(Directory.GetCurrentDirectory(), hn, client, Check);
     var offline=new OllamaLlmProvider("test-model","http://127.0.0.1:19999");
     Check(await offline.CompleteAsync("system","user",[],CancellationToken.None)==null,"local LLM outage returns safe fallback signal");
     await Send("/me",new{password="wrong"},token:token,method:"DELETE",expected:403);
-    await Send("/me",new{password="password123"},token:token,method:"DELETE");
-    using(var db=new StoreDb(store,hn)) Check(db.Number("SELECT count(*) FROM kullanicilar WHERE id=$p0",uid)==0
-        && db.Number("SELECT count(*) FROM siparisler WHERE kullanici_id=$p0",uid)==0
-        && db.Number("SELECT count(*) FROM ledger WHERE uid=$p0",uid)==0,"account deletion removes customer and linked commerce data");
+    long ledgerRows, ledgerSum, orderRows;
+    using(var db=new StoreDb(store,hn)) { ledgerRows=db.Number("SELECT count(*) FROM ledger WHERE uid=$p0",uid); ledgerSum=db.Number("SELECT coalesce(sum(kurus),0) FROM ledger WHERE uid=$p0",uid); orderRows=db.Number("SELECT count(*) FROM siparisler WHERE kullanici_id=$p0",uid); }
+    var deleted=await Send("/me",new{password="password123"},token:token,method:"DELETE");
+    using(var db=new StoreDb(store,hn))
+    {
+        var u=db.Rows("SELECT ad,email,adres,sifre,deleted_at FROM kullanicilar WHERE id=$p0",uid)[0];
+        Check((string)u["ad"]! =="Silinmiş Kullanıcı"&&((string)u["email"]!).StartsWith("deleted_")&&(string)u["adres"]! ==""&&(string)u["sifre"]! =="DELETED"&&(string)u["deleted_at"]!="",
+            "data deletion removes the customer's name, e-mail, address and password");
+        Check(db.Number("SELECT count(*) FROM customer_tickets WHERE uid=$p0",uid)==0&&db.Number("SELECT count(*) FROM customer_sessions WHERE uid=$p0",uid)==0
+            &&db.Number("SELECT count(*) FROM agent_conversations WHERE uid=$p0",uid)==0,"data deletion removes conversations and sessions");
+        Check(db.Number("SELECT count(*) FROM siparisler WHERE kullanici_id=$p0 AND adres<>''",uid)==0
+            &&db.Number("SELECT count(*) FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id WHERE s.kullanici_id=$p0 AND (i.foto_yolu<>'' OR coalesce(i.musteri_aciklama,'')<>'')",uid)==0,
+            "data deletion clears order addresses, return photos and free-text descriptions");
+        Check(db.Number("SELECT count(*) FROM ledger WHERE uid=$p0",uid)==ledgerRows&&db.Number("SELECT coalesce(sum(kurus),0) FROM ledger WHERE uid=$p0",uid)==ledgerSum
+            &&db.Number("SELECT count(*) FROM siparisler WHERE kullanici_id=$p0",uid)==orderRows&&deleted.GetProperty("retained").GetString()!.Contains("yasal"),
+            $"ledger ({ledgerRows} rows) and order amounts are retained anonymized for legal bookkeeping");
+    }
     await Send("/me",token:token,method:"GET",expected:401);
+    await Send("/giris",new{email="customer",sifre="password123"},expected:401);
+    Check(true,"deleted customer can no longer log in");
     Console.WriteLine($"SUCCESS: {assertions} assertions. Isolated data: {root}");
 }
 finally {await app.StopAsync();await app.DisposeAsync();}

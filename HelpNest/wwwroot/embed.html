@@ -37,6 +37,7 @@
     </select>
   </div>
   <form id="f"><input id="q" placeholder="Sorunuzu yazın..." required /><button class="send">Gönder</button></form>
+  <p style="margin:4px 10px;font-size:11px;color:#64748b">Mesajlarınız destek için işlenir. <a href="/aydinlatma.html" target="_blank" rel="noopener">Aydınlatma metni</a></p>
   <script>
     const key = new URLSearchParams(location.search).get("key") || "";
     let ticketId = sessionStorage.getItem("hn_embed_" + key) || "";

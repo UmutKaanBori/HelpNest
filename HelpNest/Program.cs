@@ -4,8 +4,18 @@ using System.Text;
 using System.Text.Json;
 using HelpNestApp;
 using Microsoft.Data.Sqlite;
+using OpenTelemetry.Metrics;
 
 SQLitePCL.Batteries_V2.Init();
+
+// Kapsayıcı sağlık denetimi (imajda curl/wget yok): dotnet HelpNest.dll --healthcheck [adres]
+if (args.Length > 0 && args[0] == "--healthcheck")
+{
+    using var probe = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+    try { using var r = await probe.GetAsync(args.Length > 1 ? args[1] : "http://127.0.0.1:8080/health/ready"); Environment.ExitCode = r.IsSuccessStatusCode ? 0 : 1; }
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { Environment.ExitCode = 1; }
+    return;
+}
 
 var initialDir = Directory.GetCurrentDirectory();
 var resolvedHelpNestDir = File.Exists(Path.Combine(initialDir, "HelpNest.csproj"))
@@ -20,13 +30,40 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     ContentRootPath = resolvedHelpNestDir,
     WebRootPath = Path.Combine(resolvedHelpNestDir, "wwwroot")
 });
+// Prompt 11: yapılandırma appsettings.{Ortam}.json + ortam değişkenleri; gizli anahtarlar yalnızca ortam değişkeninden.
+bool isDevelopment = builder.Environment.IsDevelopment();
+string earlyRoot = Directory.GetParent(resolvedHelpNestDir)?.FullName ?? initialDir;
+string earlyManavDb = Environment.GetEnvironmentVariable("MANAV_DB") ?? Path.Combine(earlyRoot, "manav_v2.db");
+string earlyHelpNestDb = Environment.GetEnvironmentVariable("HELPNEST_DB") ?? Path.Combine(earlyRoot, "helpnest_v1.db");
+// Kayıtlı mağaza adresleri (WooCommerce / özel REST): CORS ve widget çerçeve izni yalnızca bunlara.
+IEnumerable<string> StoreOrigins()
+{
+    if (!File.Exists(earlyManavDb)) return [];
+    using var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = earlyManavDb, Mode = SqliteOpenMode.ReadOnly }.ToString());
+    c.Open();
+    using var cmd = c.CreateCommand();
+    cmd.CommandText = "SELECT api_base_url FROM store_connections WHERE api_base_url <> ''";
+    using var r = cmd.ExecuteReader();
+    var list = new List<string>();
+    while (r.Read()) list.Add(r.GetString(0));
+    return list;
+}
 builder.Services.AddCors(opts =>
 {
     opts.AddDefaultPolicy(p => p
-        .AllowAnyOrigin()
+        .SetIsOriginAllowed(origin => Operations.OriginAllowed(origin, isDevelopment, StoreOrigins))
         .AllowAnyHeader()
         .AllowAnyMethod());
 });
+// Loglar: ASP.NET'in ham URL (sorgu dizgesi dahil) yazan istek logları kapalı; HelpNest kendi içeriksiz istek logunu yazar.
+builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+if (!isDevelopment) { builder.Logging.ClearProviders(); builder.Logging.AddJsonConsole(o => o.IncludeScopes = false); }
+// OpenTelemetry metrikleri yalnızca OTLP adresi verilirse dışa aktarılır (ör. Grafana Alloy, Prometheus OTLP alıcısı).
+if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT")))
+    builder.Services.AddOpenTelemetry().WithMetrics(m => m.AddMeter(HelpNestMetrics.MeterName).AddAspNetCoreInstrumentation().AddOtlpExporter());
+builder.Services.AddHostedService(sp => new RetentionService(earlyManavDb, earlyHelpNestDb, sp.GetRequiredService<ILogger<RetentionService>>()));
+// Yüz ile giriş (biyometrik, özel nitelikli veri): kullanıcı kararı gelene kadar yalnızca Development'ta açık; HELPNEST_FACE_LOGIN=1 ile açılır.
+bool faceLoginEnabled = Environment.GetEnvironmentVariable("HELPNEST_FACE_LOGIN") is { } faceFlag ? faceFlag == "1" : isDevelopment;
 // Hız sınırlama (IP başına, sabit pencere): giriş/kayıt 10/dk, sohbet 60/dk, işlem araçları 30/dk. Ortam değişkeniyle ayarlanabilir.
 int RateFromEnv(string name, int fallback) => int.TryParse(Environment.GetEnvironmentVariable(name), out var v) && v > 0 ? v : fallback;
 builder.Services.AddRateLimiter(o =>
@@ -53,6 +90,20 @@ builder.Services.AddRateLimiter(o =>
 });
 
 var app = builder.Build();
+Operations.UseRequestLogging(app);
+Operations.UseSecurityHeaders(app, StoreOrigins);
+if (!isDevelopment) app.UseHsts();
+// Yüz ile giriş kapalıyken giriş ve kayıt uçları kapanır; mevcut yüz kayıtlarını listeleme/silme açık kalır (silme hakkı).
+app.Use(async (ctx, next) =>
+{
+    if (!faceLoginEnabled && ctx.Request.Path.Value is "/api/auth/face-login" or "/api/face/train")
+    {
+        ctx.Response.StatusCode = 404;
+        await ctx.Response.WriteAsJsonAsync(new { detail = "Yüz ile giriş bu ortamda kapalı." });
+        return;
+    }
+    await next(ctx);
+});
 app.UseCors();
 app.UseRateLimiter();
 // Rol denetimi: geçerli bir yönetim oturumu taşıyan /api istekleri RolePolicy'ye göre sınırlandırılır
@@ -481,6 +532,8 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
 
     void ParseAuthorizedFacesElement(JsonElement authFacesEl)
     {
+        if (!faceLoginEnabled && authFacesEl.ValueKind == JsonValueKind.Array && authFacesEl.GetArrayLength() > 0)
+            throw new StoreError(400, "Yüz ile giriş bu ortamda kapalı; yüz kaydı alınmaz.");
         if (authFacesEl.ValueKind != JsonValueKind.Array || authFacesEl.GetArrayLength() > 10)
             throw new StoreError(400, "En fazla 10 yetkili yüz kaydı ekleyebilirsiniz.");
         foreach (var item in authFacesEl.EnumerateArray())
@@ -1797,6 +1850,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
             else
             {
                 state = "TEMSILCI";
+                HelpNestMetrics.Handoff("widget");
                 escalationReason = pred.Reason;
                 int chunkCount = PdfKnowledgeService.CountStoreChunks(db, st.Value.StoreId);
                 var recent = new List<string>();
@@ -2053,6 +2107,15 @@ StoreApi.Map(app, projectRoot, dbPath, req =>
     using var db = OpenDb();
     return GetStoreByOwner(db, auth.Value.UserId)?.StoreId;
 }, llmProvider: llmProvider);
+
+// Prompt 11: hazır olma denetimi ve ML kayma raporu.
+OpsApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), projectRoot, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(ManavDbPath()))!, "uploads"), req =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return null;
+    using var db = OpenDb();
+    return GetStoreByOwner(db, auth.Value.UserId)?.StoreId;
+});
 
 // Prompt 10: WooCommerce müşteri bağlantısı, işlem seviyesi, denetim kaydı ve webhook.
 WooCustomerApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), dbPath, req =>

@@ -271,6 +271,7 @@ public static class StoreApi
 
         void EscalateToRepresentative(StoreDb db, long uid, long store, string ticket, string reason, string triggerText, string aiNotice, bool confirmed = false)
         {
+            if (confirmed) HelpNestMetrics.Handoff("store_chat");
             // Müşterinin açık onayı gelene kadar görüşme NestAI durumunda kalır.
             if (!confirmed)
             {
@@ -381,7 +382,8 @@ public static class StoreApi
                             OfferHandoff(db, uid, store, ticket, "Müşteri insan desteği istedi", "Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.");
                             break;
                         case "account_delete":
-                            OfferHandoff(db, uid, store, ticket, "Hesap silme API sözleşmesi henüz mevcut değil", "Hesap silme işlemi için doğrulama gerekiyor. Müşteri temsilcisine aktarılmak ister misiniz?");
+                            // Prompt 11: silme, şifreyle yeniden doğrulama gerektirdiği için sohbetten değil Hesabım sayfasından yapılır.
+                            OfferHandoff(db, uid, store, ticket, "Hesap silme: müşteri yardım istedi", "Hesabınızı ve kişisel verilerinizi kendiniz silebilirsiniz: Hesabım → Hesabı sil bölümünde şifrenizi girin. Görüşmeleriniz, adresiniz ve iade fotoğraflarınız silinir; sipariş tutarları yasal saklama için kişisel bilgilerden arındırılarak tutulur. Yine de müşteri temsilcisine aktarılmak ister misiniz?");
                             break;
                         case "incident":
                             EscalateToRepresentative(db, uid, store, ticket, "Otomatik araçlarla çözülemeyen teslimat/ödeme/operasyon sorunu", message, "");
@@ -543,25 +545,31 @@ public static class StoreApi
             var photos = db.Rows("SELECT i.foto_yolu, s.store_id FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id WHERE s.kullanici_id=$p0", uid)
                 .Select(row => (Name: Convert.ToString(row["foto_yolu"]) ?? "", Store: Convert.ToInt64(row["store_id"]))).ToArray();
             db.Begin();
-            // Müşteriye ait sipariş, bakiye ve görüşme kayıtları birlikte temizlenir.
+            // "Verilerimi sil" (Prompt 11): kişisel veriler silinir; sipariş tutarları ve ledger yasal saklama gereği
+            // kişiyle bağı koparılarak (anonim) tutulur. Görüşmeler, adresler, serbest metinler ve fotoğraflar silinir.
             db.Execute("DELETE FROM hn.ticket_messages WHERE ticket_id IN (SELECT ticket FROM customer_tickets WHERE uid=$p0)", uid);
             if (db.Number("SELECT count(*) FROM hn.sqlite_master WHERE type='table' AND name='widget_handoff_pending'") > 0)
                 db.Execute("DELETE FROM hn.widget_handoff_pending WHERE ticket_id IN (SELECT ticket FROM customer_tickets WHERE uid=$p0)", uid);
             db.Execute("DELETE FROM hn.tickets WHERE id IN (SELECT ticket FROM customer_tickets WHERE uid=$p0)", uid);
             db.Execute("DELETE FROM agent_conversations WHERE uid=$p0", uid);
             db.Execute("DELETE FROM customer_tickets WHERE uid=$p0", uid);
-            db.Execute("DELETE FROM iadeler WHERE kalem_id IN (SELECT k.id FROM siparis_kalemleri k JOIN siparisler s ON s.id=k.siparis_id WHERE s.kullanici_id=$p0)", uid);
-            db.Execute("DELETE FROM siparis_kalemleri WHERE siparis_id IN (SELECT id FROM siparisler WHERE kullanici_id=$p0)", uid);
-            db.Execute("DELETE FROM siparisler WHERE kullanici_id=$p0", uid);
-            db.Execute("DELETE FROM ledger WHERE uid=$p0", uid);
+            db.Execute("UPDATE iadeler SET foto_yolu='', musteri_aciklama='' WHERE kalem_id IN (SELECT k.id FROM siparis_kalemleri k JOIN siparisler s ON s.id=k.siparis_id WHERE s.kullanici_id=$p0)", uid);
+            db.Execute("UPDATE siparisler SET adres='' WHERE kullanici_id=$p0", uid);
             db.Execute("DELETE FROM checkout WHERE uid=$p0", uid);
             db.Execute("DELETE FROM tool_requests WHERE uid=$p0", uid);
-            db.Execute("DELETE FROM kullanicilar WHERE id=$p0", uid);
+            db.Execute("UPDATE kullanicilar SET ad='Silinmiş Kullanıcı', email=$p1, adres='', sifre='DELETED', deleted_at=datetime('now') WHERE id=$p0",
+                uid, $"deleted_{uid}_{Guid.NewGuid():N}@deleted.local");
             db.Commit();
             foreach (var photo in photos.Where(p => p.Name != "" && Path.GetFileName(p.Name) == p.Name))
                 try { files.Delete(photo.Store, "iade", photo.Name); File.Delete(Path.Combine(uploads, photo.Name)); } catch (IOException) { /* Veritabanı silme işlemi tamamlandı; hem önekli hem eski düz yerleşim temizlenir. */ }
             using (var sdb = Open()) sdb.Execute("DELETE FROM customer_sessions WHERE uid=$p0", uid);
-            return Results.Ok(new { ok = true });
+            return Results.Ok(new
+            {
+                ok = true,
+                deletedAt = DateTime.UtcNow.ToString("O"),
+                removed = new[] { "ad, e-posta, adres ve şifre", "görüşmeler ve mesajlar", "iade fotoğrafları ve açıklamaları", "oturumlar" },
+                retained = "Sipariş tutarları ve muhasebe kaydı yasal saklama süresince kişisel bilgilerden arındırılmış olarak tutulur.",
+            });
         });
 
         app.MapPost("/cikis", (HttpRequest req) =>
@@ -806,6 +814,7 @@ public static class StoreApi
                 {
                     var pred = intentModel.Predict(message);
                     trace.Source = pred.Stage.Length > 0 ? pred.Stage : intentModel.Name; trace.Intent = pred.Intent; trace.Confidence = Math.Round(pred.Confidence, 4);
+                HelpNestMetrics.Intent(trace.Source, pred.Intent, pred.Confidence, pred.LatencyMs);
                     trace.Candidates = pred.Top.Select(c => new { intent = c.Intent, p = Math.Round(c.Probability, 4) }).ToArray();
                     decision = IntentRouter.Decide(intentModel, pred, message);
                     if (decision.Kind == RouteKind.Refuse)
@@ -1085,6 +1094,7 @@ public static class StoreApi
             (string Label, double Confidence) analysis = detail != null
                 ? VisionMlOps.DecisionInput(detail)
                 : analyzer!.Classify(bytes);
+            HelpNestMetrics.Vision(detail != null ? "vision-produce" : "test-analyzer", analysis.Confidence);
             // Güvenilir biçimde başka bir ürün tanınırsa yanlış ürün için iade kaydı açılmaz.
             var expectedClass = Convert.ToString(rows[0]["sinif_anahtari"]) ?? "";
             var (detectedClass, rotten) = ProduceNames.Split(analysis.Label);
