@@ -125,6 +125,33 @@ public static class GroundedAnswerer
         return PolicyAnswer(db, store, uid, folded, words);
     }
 
+    // --- Niyet modeli yönlendiricisi için doğrudan girişler (niyet zaten belli; anahtar kelime kapısı yok) ---
+    public static GroundedReply AnswerGreeting(StoreDb db, long store) => Greeting(db, store);
+    public static GroundedReply AnswerThanks() => new("Rica ederim. Başka bir sorunuz olursa buradayım.", [], ["Siparişlerim", "Bakiyem"], Kind: "thanks");
+    public static GroundedReply AnswerOrderStatus(StoreDb db, long store, long uid, string message)
+    {
+        string folded = Fold(message);
+        return OrderStatus(db, store, uid, folded, Tokens(folded));
+    }
+    /// <summary>Yalnızca politika belgesinden cümle; bulunamazsa null (çağıran tahmin etmez, devreder).</summary>
+    public static GroundedReply? AnswerPolicy(StoreDb db, long store, long uid, string message)
+    {
+        string folded = Fold(message);
+        return PolicyAnswer(db, store, uid, folded, Tokens(folded));
+    }
+    /// <summary>Kayıtlarda olmayan ürün özelliği soruluyorsa (organik, yerli, menşe…) devretme cevabı.</summary>
+    public static GroundedReply? AttributeQuestion(StoreDb db, string message)
+    {
+        string folded = Fold(message);
+        string? attribute = ProductAttributeWords.FirstOrDefault(a => (folded + " ").Contains(a));
+        if (attribute == null) return null;
+        var products = db.Rows("SELECT ad FROM urunler WHERE fiyat > 0 ORDER BY id");
+        var mentioned = products.Where(p => { var n = Fold(Convert.ToString(p["ad"]) ?? ""); return n.Length >= 3 && Regex.IsMatch(folded, $@"\b{Regex.Escape(n)}"); }).ToList();
+        string what = mentioned.Count > 0 ? string.Join(", ", mentioned.Select(p => p["ad"])) + " için " : "Ürünlerimiz için ";
+        return new($"{what}kayıtlarımızda \"{attribute.Trim()}\" bilgisi bulunmuyor, bu yüzden kesin bir şey söyleyemem.",
+            [], [], Escalate: true, EscalationReason: $"Ürün kayıtlarında olmayan bir özellik soruldu ({attribute.Trim()}).", Kind: "product_availability");
+    }
+
     private static GroundedReply Greeting(StoreDb db, long store)
     {
         string storeName = db.Text("SELECT store_name FROM hn.stores WHERE id=$p0", store);

@@ -276,6 +276,108 @@ public static class StoreApi
 
         // Niyet/güven/kaynak bilgisi yalnızca geliştirme ortamında yanıta eklenir (değerlendirme için); üretimde hiç yazılmaz.
         bool debugTrace = app.Environment.IsDevelopment();
+
+        // Niyet motoru: "lr" (varsayılan, eğitilmiş model) veya "rules" (eski anahtar kelime akışı). Model yüklenemezse kurallara düşer.
+        string intentEngine = Environment.GetEnvironmentVariable("HELPNEST_INTENT_ENGINE") is { Length: > 0 } e ? e : "lr";
+        string intentStatus = "kapalı (rules)";
+        IntentModel? intentModel = intentEngine == "rules" ? null : IntentModel.TryLoad(root, out intentStatus);
+        app.Logger.LogInformation("Niyet modeli: {Status}", intentStatus);
+
+        void OfferHandoff(StoreDb db, long uid, long store, string ticket, string reason, string text)
+        {
+            agent.QueueHandoff(db, ticket, uid, store, reason);
+            Message(db, ticket, "NestAI", text);
+        }
+
+        // Model kararını uygular. null: bu katman üstlenmedi, eski kural zinciri devam eder.
+        string? RouteByIntent(StoreDb db, long uid, long store, string ticket, string message, RouteDecision d, TurnTrace trace, string hnPath, string rootDir)
+        {
+            trace.Intent = d.Intent;
+            switch (d.Kind)
+            {
+                case RouteKind.Clarify:
+                    trace.Clarify = true;
+                    Message(db, ticket, "NestAI", IntentRouter.ClarifyText(d.Options ?? []));
+                    return "";
+                case RouteKind.Escalate:
+                    switch (d.Intent)
+                    {
+                        case "human_request":
+                            OfferHandoff(db, uid, store, ticket, "Müşteri insan desteği istedi", "Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.");
+                            break;
+                        case "account_delete":
+                            OfferHandoff(db, uid, store, ticket, "Hesap silme API sözleşmesi henüz mevcut değil", "Hesap silme işlemi için doğrulama gerekiyor. Müşteri temsilcisine aktarılmak ister misiniz?");
+                            break;
+                        case "incident":
+                            EscalateToRepresentative(db, uid, store, ticket, "Otomatik araçlarla çözülemeyen teslimat/ödeme/operasyon sorunu", message, "");
+                            break;
+                        default:
+                            Message(db, ticket, "NestAI", "Bu konuda bilgim yok. Mağazanın ürünleri, siparişleriniz, kargo, iade ve ödeme kuralları hakkında yardımcı olabilirim.");
+                            EscalateToRepresentative(db, uid, store, ticket, d.Reason.Length > 0 ? d.Reason : "Kapsam dışı veya anlaşılamayan mesaj", message, "");
+                            break;
+                    }
+                    return "";
+                case RouteKind.Agent:
+                    // Ajan işlem niyetini üstlenmediyse aracı doğrudan aç (araçlar yine onay ve sahiplik doğrular).
+                    switch (d.Intent)
+                    {
+                        case "create_return":
+                            Message(db, ticket, "NestAI", "Fotoğraflı iade işlemi için aşağıda açılan araçtan sipariş kalemini seçin, açıklamanızı yazın ve ürün görselini yükleyin.");
+                            return "create_return";
+                        case "cancel_return":
+                            Message(db, ticket, "NestAI", "İncelemedeki iade talebinizden vazgeçmek için aşağıda açılan 'İadeden vazgeç' aracından ilgili talebi seçip onaylayabilirsiniz.");
+                            return "cancel_return";
+                        case "change_address":
+                            Message(db, ticket, "NestAI", "Teslimat adresinizi güncellemek için aşağıda açılan adres değişikliği aracını kullanabilirsiniz.");
+                            return "change_address";
+                        default:
+                            return null;
+                    }
+            }
+            // RouteKind.Answer
+            GroundedReply? reply = d.Intent switch
+            {
+                "greeting" => GroundedAnswerer.AnswerGreeting(db, store),
+                "thanks" => GroundedAnswerer.AnswerThanks(),
+                "product_price" or "product_availability" or "catalog_list" =>
+                    GroundedAnswerer.AttributeQuestion(db, message) ?? IntentRouter.CatalogAnswer(db, d.Intent, message),
+                "order_status" => GroundedAnswerer.AnswerOrderStatus(db, store, uid, message),
+                "policy_question" => GroundedAnswerer.AnswerPolicy(db, store, uid, message),
+                _ => null,
+            };
+            if (d.Intent == "balance")
+            {
+                string addr = db.Text("SELECT adres FROM kullanicilar WHERE id=$p0", uid);
+                Message(db, ticket, "NestAI",
+                    $"Güncel cüzdan bakiyeniz: {CommerceTools.Tl(CommerceTools.Balance(db, uid))} TL. Kayıtlı adresiniz: {(string.IsNullOrWhiteSpace(addr) ? "Henüz kayıtlı değil" : addr)}.");
+                return "account";
+            }
+            if (reply == null && d.Intent == "policy_question")
+            {
+                // Cümle düzeyinde eşleşme yoksa parça düzeyi mağaza bilgisi; o da yoksa uydurmak yerine devret.
+                var modelsDir = Environment.GetEnvironmentVariable("HELPNEST_MODELS_DIR") ?? Path.Combine(rootDir, "helpnest_models");
+                using var hnConn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = hnPath }.ToString());
+                hnConn.Open();
+                var prediction = PdfKnowledgeService.AnswerFromStoreKnowledge(hnConn, store, db.Text("SELECT store_name FROM hn.stores WHERE id=$p0", store),
+                    PolicyMlEngine.Load(store, modelsDir), message);
+                if (!prediction.Escalate)
+                {
+                    Message(db, ticket, "NestAI", prediction.Answer, new { sources = new[] { new AnswerSource(prediction.CategoryTitle, 0, "") }, suggestions = Array.Empty<string>() });
+                    return "";
+                }
+                Message(db, ticket, "NestAI", "Bu sorunun cevabını mağazanın kayıtlarında bulamadım; tahminde bulunmak istemem.");
+                EscalateToRepresentative(db, uid, store, ticket, prediction.Reason, message, "");
+                return "";
+            }
+            if (reply == null) return null;
+            if (reply.Escalate)
+            {
+                Message(db, ticket, "NestAI", reply.Text);
+                EscalateToRepresentative(db, uid, store, ticket, reply.EscalationReason, message, "");
+            }
+            else Message(db, ticket, "NestAI", reply.Text, new { sources = reply.Sources, suggestions = reply.Suggestions });
+            return d.Intent == "order_status" ? "orders" : "";
+        }
         object Chat(StoreDb db, string ticket, string suggestedTool = "", TurnTrace? trace = null)
         {
             var state = db.Text("SELECT state FROM hn.tickets WHERE id=$p0", ticket);
@@ -616,17 +718,48 @@ public static class StoreApi
                     return Results.Ok(Chat(db, ticket, suggestedTool));
                 }
 
-                var turn = await agent.HandleAsync(db, ticket, uid, store, message, req.HttpContext.RequestAborted);
-                if (turn.Handled)
+                // Niyet modeli (Prompt 03): öneri yapar; işlem kararları ajan ve C# araçlarındadır.
+                var conv = agent.Load(db, ticket, uid, store);
+                bool activeFlow = conv.Status == "AWAITING_CONFIRMATION" || conv.Status == "DRAFT" && conv.Intent != "" && conv.Missing != "";
+                RouteDecision? decision = null;
+                if (intentModel != null)
+                {
+                    var pred = intentModel.Predict(message);
+                    trace.Source = "model"; trace.Intent = pred.Intent; trace.Confidence = Math.Round(pred.Confidence, 4);
+                    trace.Candidates = pred.Top.Select(c => new { intent = c.Intent, p = Math.Round(c.Probability, 4) }).ToArray();
+                    decision = IntentRouter.Decide(intentModel, pred, message);
+                    if (decision.Kind == RouteKind.Refuse)
+                    {
+                        // Injection: hiçbir araç çağrılmaz; açık bir taslak varsa da onaylanmaz, olduğu gibi kalır.
+                        trace.Intent = "injection";
+                        Message(db, ticket, "NestAI", IntentRouter.RefusalText);
+                        return Results.Ok(Chat(db, ticket, "", trace));
+                    }
+                }
+                AgentTurn? turn = null;
+                if (decision == null || activeFlow || decision.Kind == RouteKind.Agent)
+                {
+                    RouteHint? hint = null;
+                    if (decision is { Kind: RouteKind.Agent } && IntentModel.ActionIntents.Contains(decision.Intent))
+                        hint = IntentRouter.HintFor(decision.Intent, message,
+                            db.Rows("SELECT id,ad FROM urunler WHERE fiyat>0 ORDER BY id").Select(r => (Convert.ToInt64(r["id"]), Convert.ToString(r["ad"]) ?? "")));
+                    turn = await agent.HandleAsync(db, ticket, uid, store, message, req.HttpContext.RequestAborted, hint);
+                }
+                if (turn is { Handled: true })
                 {
                     suggestedTool = turn.SuggestedTool;
-                    trace.Intent = turn.Intent; trace.Clarify = turn.Clarify; trace.Source = "agent";
+                    // Açık akışta (onay, miktar, adres) niyeti ajanın durum makinesi belirler.
+                    if (decision == null || activeFlow) { trace.Intent = turn.Intent; trace.Source = decision == null ? "agent" : "model+agent"; }
+                    else trace.Intent = decision.Intent;
+                    trace.Clarify = turn.Clarify;
                     if (turn.EscalationReason is { } reason)
                         EscalateToRepresentative(db, uid, store, ticket, reason, message, turn.Answer, confirmed: true);
                     else
                         Message(db, ticket, "NestAI", turn.Answer);
                     return Results.Ok(Chat(db, ticket, suggestedTool, trace));
                 }
+                if (decision != null && RouteByIntent(db, uid, store, ticket, message, decision, trace, helpnest, root) is { } routedTool)
+                    return Results.Ok(Chat(db, ticket, routedTool, trace));
 
                 string lower = message.ToLower(TrCulture);
                 string ascii = PolicyMlEngine.FoldTurkishAscii(PolicyMlEngine.NormalizeTurkish(message));
