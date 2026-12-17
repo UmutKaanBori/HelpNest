@@ -7,6 +7,8 @@ public sealed record IntentCandidate(string Intent, double Probability);
 
 public sealed record IntentPrediction(string Intent, double Confidence, IReadOnlyList<IntentCandidate> Top, double LatencyMs)
 {
+    /// <summary>Kademeli sınıflandırıcıda tahmini üreten aşama ("" tek model).</summary>
+    public string Stage { get; init; } = "";
     public bool IsAction => IntentModel.ActionIntents.Contains(Intent);
 }
 
@@ -16,10 +18,11 @@ public sealed record IntentPrediction(string Intent, double Confidence, IReadOnl
 /// → sıcaklık ölçekli softmax. Ağ erişimi yok; model JSON dosyası model/registry.json'daki SHA-256 ile doğrulanır.
 /// Model yalnızca öneri yapar: para, stok, onay ve sahiplik kararları C# araçlarındadır.
 /// </summary>
-public sealed class IntentModel
+public sealed class IntentModel : IIntentClassifier
 {
     public static readonly HashSet<string> ActionIntents = ["create_order", "cart_change", "cancel_order", "change_address", "create_return", "cancel_return"];
 
+    public string Name => "lr";
     public string Version { get; }
     public string[] Classes { get; }
     public double Temperature { get; }

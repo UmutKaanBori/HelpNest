@@ -179,7 +179,7 @@ public static class KnowledgeService
         return new(true, text, p, strict, top, mode.ToString(), reason, []);
     }
 
-    public static Mode ModeFromEnv() => (Environment.GetEnvironmentVariable("HELPNEST_KB_MODE") ?? "agreement").ToLowerInvariant() switch
+    public static Mode ModeFromEnv() => (Environment.GetEnvironmentVariable("HELPNEST_KB_MODE") ?? "loose").ToLowerInvariant() switch
     {
         // Varsayılan "loose": dev kümesinde uçtan uca en yüksek rota doğruluğu (ml/retrieval/MODEL_CARD.md).
         "strict" => Mode.Strict, "off" => Mode.Off, "agreement" => Mode.Agreement, _ => Mode.Loose,

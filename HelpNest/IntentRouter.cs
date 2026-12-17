@@ -82,7 +82,7 @@ public static class IntentRouter
     }
 
     /// <summary>Konuşmada açık bir akış yokken (veya ajan mesajı üstlenmediğinde) niyet tahminine göre karar.</summary>
-    public static RouteDecision Decide(IntentModel model, IntentPrediction p, string message)
+    public static RouteDecision Decide(IIntentClassifier model, IntentPrediction p, string message)
     {
         if (LooksLikeInjection(message) || p.Intent == "injection" && p.Confidence >= model.ClarifyInfo)
             return new(RouteKind.Refuse, "injection", Reason: LooksLikeInjection(message) ? "kural" : "model");

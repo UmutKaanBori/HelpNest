@@ -280,7 +280,18 @@ public static class StoreApi
         // Niyet motoru: "lr" (varsayılan, eğitilmiş model) veya "rules" (eski anahtar kelime akışı). Model yüklenemezse kurallara düşer.
         string intentEngine = Environment.GetEnvironmentVariable("HELPNEST_INTENT_ENGINE") is { Length: > 0 } e ? e : "lr";
         string intentStatus = "kapalı (rules)";
-        IntentModel? intentModel = intentEngine == "rules" ? null : IntentModel.TryLoad(root, out intentStatus);
+        IIntentClassifier? intentModel = null;
+        if (intentEngine != "rules")
+        {
+            var lr = IntentModel.TryLoad(root, out intentStatus);
+            if (intentEngine is "e5" or "cascade")
+            {
+                var e5 = E5IntentModel.TryLoad(root, out var e5Status);
+                intentStatus += "; e5: " + e5Status;
+                intentModel = intentEngine == "e5" ? (IIntentClassifier?)e5 ?? lr : e5 != null && lr != null ? new CascadeIntentClassifier(lr, e5, double.TryParse(Environment.GetEnvironmentVariable("HELPNEST_CASCADE_TAU"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tau) ? tau : null) : lr;
+            }
+            else intentModel = lr;
+        }
         app.Logger.LogInformation("Niyet modeli: {Status}", intentStatus);
 
         // Bilgi bankası (Prompt 04): hibrit arama + cevaplanabilirlik + sadakat kontrolü.
@@ -772,7 +783,7 @@ public static class StoreApi
                 if (intentModel != null)
                 {
                     var pred = intentModel.Predict(message);
-                    trace.Source = "model"; trace.Intent = pred.Intent; trace.Confidence = Math.Round(pred.Confidence, 4);
+                    trace.Source = pred.Stage.Length > 0 ? pred.Stage : intentModel.Name; trace.Intent = pred.Intent; trace.Confidence = Math.Round(pred.Confidence, 4);
                     trace.Candidates = pred.Top.Select(c => new { intent = c.Intent, p = Math.Round(c.Probability, 4) }).ToArray();
                     decision = IntentRouter.Decide(intentModel, pred, message);
                     if (decision.Kind == RouteKind.Refuse)
