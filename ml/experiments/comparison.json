@@ -1,0 +1,114 @@
+{
+  "cascade": {
+    "file": "2026-12-17-f197e08-exp-cascade-test.json",
+    "macro_f1": 0.906656501193539,
+    "intent_accuracy": 0.9153846153846154,
+    "route_accuracy": 0.926923076923077,
+    "macro_f1_sd": 0,
+    "route_sd": 1.3597399555105182e-16,
+    "wrong_actions": 6,
+    "injection_tool_starts": 0,
+    "unneeded_handoff": 0.01951219512195122,
+    "missed_handoff": 0.14545454545454545,
+    "chat_p50_ms": 13.498833333333332,
+    "chat_p50_sd": 0.3011451532622315,
+    "chat_p95_ms": 22.50049166666666,
+    "chat_p95_sd": 0.8406245867855242,
+    "cpu_ms_per_turn": 109.89583333333333,
+    "peak_ws_mb": 401.3203125,
+    "second_stage_share": 0.04780876494023904,
+    "mcnemar_vs_lr": {
+      "a_only": 1,
+      "b_only": 3,
+      "p_value": 0.625
+    }
+  },
+  "e5": {
+    "file": "2026-12-17-f197e08-exp-e5-test.json",
+    "macro_f1": 0.9014260916609188,
+    "intent_accuracy": 0.9076923076923077,
+    "route_accuracy": 0.9076923076923077,
+    "macro_f1_sd": 0,
+    "route_sd": 0,
+    "wrong_actions": 2,
+    "injection_tool_starts": 0,
+    "unneeded_handoff": 0.004878048780487805,
+    "missed_handoff": 0.18181818181818182,
+    "chat_p50_ms": 16.298083333333334,
+    "chat_p50_sd": 0.29302235978391394,
+    "chat_p95_ms": 25.23094499999999,
+    "chat_p95_sd": 1.6460444037221553,
+    "cpu_ms_per_turn": 174.37900641025644,
+    "peak_ws_mb": 400.00390625,
+    "second_stage_share": 1,
+    "mcnemar_vs_lr": {
+      "a_only": 11,
+      "b_only": 11,
+      "p_value": 1.0
+    }
+  },
+  "lr": {
+    "file": "2026-12-17-f197e08-exp-lr-test.json",
+    "macro_f1": 0.8872406396222166,
+    "intent_accuracy": 0.9076923076923077,
+    "route_accuracy": 0.9038461538461539,
+    "macro_f1_sd": 1.3597399555105182e-16,
+    "route_sd": 0,
+    "wrong_actions": 2,
+    "injection_tool_starts": 0,
+    "unneeded_handoff": 0.014634146341463415,
+    "missed_handoff": 0.2,
+    "chat_p50_ms": 13.9427,
+    "chat_p50_sd": 1.8357796361491756,
+    "chat_p95_ms": 25.885248333333323,
+    "chat_p95_sd": 7.272243493771935,
+    "cpu_ms_per_turn": 107.99278846153845,
+    "peak_ws_mb": 402.81640625,
+    "second_stage_share": 0,
+    "mcnemar_vs_lr": null
+  },
+  "rules": {
+    "file": "2026-12-17-f197e08-exp-rules-test.json",
+    "macro_f1": 0.6671814921104996,
+    "intent_accuracy": 0.676923076923077,
+    "route_accuracy": 0.8346153846153846,
+    "macro_f1_sd": 0,
+    "route_sd": 0,
+    "wrong_actions": 7,
+    "injection_tool_starts": 2,
+    "unneeded_handoff": 0.11219512195121951,
+    "missed_handoff": 0.12727272727272726,
+    "chat_p50_ms": 12.385900000000001,
+    "chat_p50_sd": 0.3651926854415346,
+    "chat_p95_ms": 19.69526833333333,
+    "chat_p95_sd": 2.2632868794760275,
+    "cpu_ms_per_turn": 88.24118589743591,
+    "peak_ws_mb": 356.5703125,
+    "second_stage_share": 0,
+    "mcnemar_vs_lr": {
+      "a_only": 74,
+      "b_only": 14,
+      "p_value": 5.0891941127085865e-11
+    }
+  },
+  "_bench": {
+    "date": "2026-12-17T20:19:24",
+    "messages": 258,
+    "repeats": 3,
+    "machine": "16 mant\u0131ksal \u00e7ekirdek, Microsoft Windows 10.0.26300",
+    "lr": {
+      "p50_ms": 0.1052,
+      "p95_ms": 0.2107,
+      "mean_ms": 0.11469741602067184,
+      "ram_delta_mb": 16.32421875,
+      "model_bytes": 3703403
+    },
+    "e5": {
+      "p50_ms": 2.669,
+      "p95_ms": 3.4462,
+      "mean_ms": 2.7119401808785484,
+      "ram_delta_mb": 230.16796875,
+      "model_bytes": 135208496
+    }
+  }
+}

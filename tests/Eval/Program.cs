@@ -13,6 +13,7 @@ Console.OutputEncoding = Encoding.UTF8;
 var opts = Options.Parse(args);
 string repo = EvalHost.FindRepoRoot();
 if (args.Contains("--kb")) return KbEval.Run(repo, args.Contains("--no-embedding"));
+if (args.Contains("--bench")) return Bench.Run(repo);
 var dataset = Dataset.Load(Path.Combine(repo, "eval", "conversations.jsonl"), opts.Split);
 Console.WriteLine($"Değerlendirme: {dataset.Count} örnek (split={opts.Split}, engine={opts.Engine}, llm={(opts.LlmUrl ?? "kapalı")})");
 
@@ -31,17 +32,20 @@ if (opts.LlmUrl != null)
 }
 
 var runs = new List<RunMetrics>();
+var cpuMsPerTurn = new List<double>(); double peakMb = 0;
 List<TurnResult> lastTurns = [];
 for (int rep = 0; rep < opts.Repeat; rep++)
 {
     await using var host = await EvalHost.StartAsync(repo, llm);
     var turns = new List<TurnResult>();
     int done = 0;
+    var proc = Process.GetCurrentProcess(); proc.Refresh(); var cpu0 = proc.TotalProcessorTime;
     foreach (var ex in dataset)
     {
         turns.AddRange(await Runner.RunExample(host, ex));
         if (++done % 50 == 0) Console.WriteLine($"  {done}/{dataset.Count}");
     }
+    proc.Refresh(); cpuMsPerTurn.Add((proc.TotalProcessorTime - cpu0).TotalMilliseconds / Math.Max(1, turns.Count)); peakMb = Math.Max(peakMb, proc.PeakWorkingSet64 / 1048576.0);
     runs.Add(Metrics.Compute(turns));
     lastTurns = turns;
 }
@@ -51,6 +55,9 @@ string commit = Git.ShortCommit(repo);
 string stamp = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 string label = opts.Label ?? $"{opts.Engine}{(opts.LlmUrl != null ? "+llm" : "")}";
 var report = Report.Json(m, runs, lastTurns, opts, label, commit);
+report["cpu_ms_per_turn"] = cpuMsPerTurn.Average(); report["peak_working_set_mb"] = peakMb;
+report["second_stage_share"] = lastTurns.Count(t => t.Source == "e5") / (double)Math.Max(1, lastTurns.Count(t => t.Source is "lr" or "e5"));
+report["cascade_tau"] = Environment.GetEnvironmentVariable("HELPNEST_CASCADE_TAU") ?? "";
 string md = Report.Markdown(m, runs, lastTurns, opts, label, commit);
 Console.WriteLine(Report.Summary(m));
 

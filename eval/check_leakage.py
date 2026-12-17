@@ -38,6 +38,8 @@ def training_texts() -> dict[str, str]:
     texts: dict[str, str] = {}
     files = list((ROOT / "ml").glob("**/data/**/*.jsonl")) + list((ROOT / "ml").glob("**/data/**/*.csv"))
     files += list((ROOT / "llm_training").glob("*.jsonl"))
+    # Eşitlik (parity) dosyaları eğitim verisi değildir; Python ↔ C# karşılaştırma referansıdır.
+    files = [f for f in files if "parity" not in f.name]
     for f in files:
         for line in f.read_text(encoding="utf-8").splitlines():
             if not line.strip():

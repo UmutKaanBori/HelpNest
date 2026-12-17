@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
   "model_file": "model/intent/intent-lr-v1.json",
-  "sha256": "6771e8c89551e728ccbb2a3c588885db46913ed22b80abfeec48993208fdd33b",
+  "sha256": "1d559af5031e8ad5b9eb51ea27b94bf0e6b64707cda0f32d399c1dec329d8d56",
   "size_bytes": 3703403,
   "features": {
     "char": 11437,
@@ -128,7 +128,7 @@
       "dev_typo_acc": 1.0
     }
   },
-  "python_ms_per_message": 1.1789492247997315,
+  "python_ms_per_message": 1.1321612403049204,
   "sklearn_export_max_prob_diff": 1.9094644421180362e-08,
   "dev_confusion": {
     "labels": [

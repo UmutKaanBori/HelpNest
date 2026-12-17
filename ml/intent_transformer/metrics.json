@@ -1,0 +1,30 @@
+{
+  "C": 100.0,
+  "grid_oof_dev_f1": {
+    "1.0": 0.7821990722455473,
+    "10.0": 0.8444461812825932,
+    "100.0": 0.9382318107729584,
+    "300.0": 0.932033153437328,
+    "1000.0": 0.8895016854499536
+  },
+  "dev_accuracy": 0.9341085271317829,
+  "dev_macro_f1": 0.9382318107729584,
+  "temperature": 0.78,
+  "ece_before": 0.03779216039635132,
+  "ece_after": 0.02669686637717396,
+  "thresholds": {
+    "clarify_action": 0.65,
+    "clarify_info": 0.6,
+    "escalate": 0.45,
+    "dev_mean_cost": 0.1996124031007752,
+    "dev_decisions": {
+      "auto": 238,
+      "clarify": 16,
+      "escalate": 4,
+      "wrong_action": 0,
+      "wrong_answer": 8
+    }
+  },
+  "size_bytes": 71173,
+  "encoder_size_bytes": 118054593
+}

@@ -110,3 +110,9 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 - `POST /api/knowledge/preview` (taslak metinle de çalışır), `GET /api/ml/health`.
 - Karşılanmayan kriter: cevaplanamaza cevap ≤ %3 ile gereksiz devretme ≤ %15 aynı anda sağlanamadı (ayrıntı `ml/retrieval/MODEL_CARD.md`).
 - Uçtan uca test: kaçırılmış aktarım %21,8 → %18,2, gereksiz aktarım %2,0 → %4,9. Entegrasyon testleri 136 doğrulama.
+## Prompt 05 — Model karşılaştırma ve kademeli yönlendirme
+- C: dondurulmuş `multilingual-e5-small` + LR başı (`E5IntentModel`, `ml/intent_transformer/train_frozen.py`, kayıt "intent-e5", durum `shadow`). E: `CascadeIntentClassifier` (τ, `HELPNEST_CASCADE_TAU`). Motor seçimi `HELPNEST_INTENT_ENGINE=rules|lr|e5|cascade`.
+- `tests/Eval`: `--repeat`, işlemci/bellek ölçümü, `--bench` (sınıflandırıcı mikro ölçümü).
+- Test (3 tekrar): makro F1 A 0,667 / B 0,887 / C 0,901 / E 0,907; yanlış işlem 7 / 2 / 2 / 6. McNemar: A–B p = 5e-11, C–B p = 1,0, E–B p = 0,63.
+- Karar: üretimde B (`docs/deney-raporu.md`). D (NestLM) ve ince ayarlı BERTurk ölçülmedi; ölçüm adımları raporda.
+- NestLM verisi 301 → 5.656 eğitim örneği (niyet verisinden; test kesişimi 0). Bilgi bankası varsayılan modu `loose` olarak düzeltildi.

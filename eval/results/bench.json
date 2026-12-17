@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-17T20:19:24",
+  "messages": 258,
+  "repeats": 3,
+  "machine": "16 mant\u0131ksal \u00E7ekirdek, Microsoft Windows 10.0.26300",
+  "lr": {
+    "p50_ms": 0.1052,
+    "p95_ms": 0.2107,
+    "mean_ms": 0.11469741602067184,
+    "ram_delta_mb": 16.32421875,
+    "model_bytes": 3703403
+  },
+  "e5": {
+    "p50_ms": 2.669,
+    "p95_ms": 3.4462,
+    "mean_ms": 2.7119401808785484,
+    "ram_delta_mb": 230.16796875,
+    "model_bytes": 135208496
+  }
+}

@@ -343,8 +343,39 @@ def eval_test_messages():
     return out, norm
 
 
+INTENT_TO_ACTION = {"create_order": "order", "cart_change": "cart_change", "cancel_order": "cancel_order", "change_address": "address",
+                    "create_return": "return", "cancel_return": "cancel_return", "account_delete": "account_delete", "human_request": "human"}
+NUM_WORDS = {"bir": 1, "bi": 1, "iki": 2, "üç": 3, "uc": 3, "dört": 4, "dort": 4, "beş": 5, "bes": 5}
+
+
+def from_intent_data():
+    """Prompt 03 niyet verisini (şablon + artırma + dev; test bölümü zaten çıkarılmış) NestLM biçimine çevirir.
+    Ürün ve miktar basit kurallarla doldurulur; bulunamazsa alan boş kalır (model 'hangi ürün' sorusuna yönlenir)."""
+    path = ROOT.parent / "ml" / "intent" / "data" / "v1" / "train.jsonl"
+    if not path.exists():
+        return []
+    import re
+    fold = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        text, intent = r["text"], r["intent"]
+        action = INTENT_TO_ACTION.get(intent, "other")
+        f = text.lower().translate(fold)
+        product = next((p for p in PRODUCTS if p.lower().translate(fold)[:4] in f), None) if action in ("order", "cart_change") else None
+        m = re.search(r"\b(\d{1,3})\s*(kilo|kg|adet)\b", f) or re.search(r"\b(bir|bi|iki|uc|dort|bes)\s+(kilo|kg|adet)\b", f)
+        qty = (int(m.group(1)) if m.group(1).isdigit() else NUM_WORDS[m.group(1)]) if m and action in ("order", "cart_change") else None
+        status = "DRAFT"
+        kwargs = {"intent": "create_order", "items": [{"urun_id": 1, "adet": 2}]} if action == "cart_change" else {}
+        rows.append(example(text, action, product=product, quantity=qty, status=status, **kwargs))
+    return rows
+
+
 def main():
     train, test = build()
+    extra = from_intent_data()
+    train += extra
+    print(f"niyet verisinden {len(extra)} örnek eklendi (Prompt 05).")
     blocked = eval_test_messages()
     if blocked:
         names, norm = blocked

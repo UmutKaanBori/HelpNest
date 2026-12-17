@@ -194,6 +194,9 @@ def main() -> None:
     ece_before, ece_after = ece(raw, yv_idx), ece(cal, yv_idx)
     print(f"sıcaklık T={temp}  ECE {ece_before:.3f} -> {ece_after:.3f}")
 
+    # Katdışı dev olasılıkları (Prompt 05 kademeli yönlendirici τ eğrisi için)
+    (HERE / "oof_dev.json").write_text(json.dumps({"classes": classes, "labels": yv, "texts": Xv, "probs": cal.round(6).tolist()}, ensure_ascii=False), encoding="utf-8")
+
     # 3) Eşikler (maliyet duyarlı, dev)
     best_cost, t1, t_info, t2, best_counts = float("inf"), 0.5, 0.5, 0.2, {}
     for a in np.arange(0.30, 0.96, 0.05):
