@@ -1,0 +1,187 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
+
+namespace HelpNestApp;
+
+public sealed record KnowledgeAnswer(bool Answered, string Text, double Probability, double Threshold, IReadOnlyList<KbCandidate> Candidates,
+    string Mode, string Reason, IReadOnlyList<string> Unsupported);
+
+/// <summary>
+/// Mağaza bilgi bankası: politika parçalarından cümle indeksi, hibrit arama, cevaplanabilirlik ve sadakat kontrolü.
+/// Cümle vektörleri bir kez hesaplanır ve hn.store_sentence_vectors tablosunda saklanır (PDF yüklenince arka planda).
+/// Embedding modeli yoksa BM25 + "bm25" cevaplanabilirlik değişkeniyle çalışır.
+/// </summary>
+public static class KnowledgeService
+{
+    public enum Mode { Strict, Agreement, Loose, Off }
+
+    static readonly ConcurrentDictionary<string, HybridRetriever> Indexes = new();
+
+    public static void EnsureSchema(SqliteConnection db)
+    {
+        using var c = db.CreateCommand();
+        c.CommandText = """
+            CREATE TABLE IF NOT EXISTS store_sentence_vectors (
+                store_id INTEGER NOT NULL,
+                sentence_hash TEXT NOT NULL,
+                model_version TEXT NOT NULL,
+                vector BLOB NOT NULL,
+                PRIMARY KEY (store_id, sentence_hash, model_version)
+            )
+            """;
+        c.ExecuteNonQuery();
+    }
+
+    /// <summary>GroundedAnswerer ile aynı cümle bölme kuralı (≥ 25 karakter, tekrarsız).</summary>
+    public static List<KbSentence> SplitSentences(IEnumerable<(string Title, int Page, string Text)> chunks)
+    {
+        var list = new List<KbSentence>();
+        var seen = new HashSet<string>();
+        foreach (var (title, page, text) in chunks)
+            foreach (var raw in Regex.Split(text, @"(?<=[.!?])\s+|\n+"))
+            {
+                string s = raw.Trim();
+                if (s.Length < 25 || !seen.Add(s)) continue;
+                list.Add(new KbSentence("s" + list.Count, title, s, page));
+            }
+        return list;
+    }
+
+    static List<(string, int, string)> Chunks(SqliteConnection db, long store)
+    {
+        var rows = new List<(string, int, string)>();
+        using var c = db.CreateCommand();
+        c.CommandText = "SELECT section_title, page_number, chunk_text FROM store_policy_chunks WHERE store_id=$s ORDER BY id";
+        c.Parameters.AddWithValue("$s", store);
+        using var r = c.ExecuteReader();
+        while (r.Read()) rows.Add((r.GetString(0), r.GetInt32(1), r.GetString(2)));
+        return rows;
+    }
+
+    static string Hash(string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s)))[..32];
+
+    static float[][]? Vectors(SqliteConnection db, long store, List<KbSentence> sentences, EmbeddingModel emb)
+    {
+        EnsureSchema(db);
+        var cached = new Dictionary<string, float[]>();
+        using (var c = db.CreateCommand())
+        {
+            c.CommandText = "SELECT sentence_hash, vector FROM store_sentence_vectors WHERE store_id=$s AND model_version=$v";
+            c.Parameters.AddWithValue("$s", store); c.Parameters.AddWithValue("$v", emb.Version);
+            using var r = c.ExecuteReader();
+            while (r.Read())
+            {
+                var bytes = (byte[])r[1];
+                var v = new float[bytes.Length / 4];
+                Buffer.BlockCopy(bytes, 0, v, 0, bytes.Length);
+                cached[r.GetString(0)] = v;
+            }
+        }
+        var missing = sentences.Where(s => !cached.ContainsKey(Hash(s.Text))).ToList();
+        if (missing.Count > 0)
+        {
+            var computed = emb.EmbedBatch(missing.Select(s => s.Text).ToList(), query: false);
+            using var tx = db.BeginTransaction();
+            for (int i = 0; i < missing.Count; i++)
+            {
+                string h = Hash(missing[i].Text);
+                cached[h] = computed[i];
+                var bytes = new byte[computed[i].Length * 4];
+                Buffer.BlockCopy(computed[i], 0, bytes, 0, bytes.Length);
+                using var ins = db.CreateCommand();
+                ins.Transaction = tx;
+                ins.CommandText = "INSERT OR REPLACE INTO store_sentence_vectors(store_id,sentence_hash,model_version,vector) VALUES($s,$h,$v,$b)";
+                ins.Parameters.AddWithValue("$s", store); ins.Parameters.AddWithValue("$h", h);
+                ins.Parameters.AddWithValue("$v", emb.Version); ins.Parameters.AddWithValue("$b", bytes);
+                ins.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+        return sentences.Select(s => cached[Hash(s.Text)]).ToArray();
+    }
+
+    /// <summary>Mağazanın güncel parçalarından indeks (içerik özetiyle önbelleklenir; belge değişince yeniden kurulur).</summary>
+    public static HybridRetriever? Index(SqliteConnection db, long store, string root, AnswerabilityModel? ans)
+    {
+        var chunks = Chunks(db, store);
+        if (chunks.Count == 0) return null;
+        return FromChunks(chunks, root, ans, $"{store}:" + Hash(string.Join("\n", chunks.Select(c => c.Item3))), db, store);
+    }
+
+    /// <summary>Taslak metinden geçici indeks ("yayımlamadan önce dene"): vektörler saklanmaz.</summary>
+    public static HybridRetriever? DraftIndex(string draftText, string root, AnswerabilityModel? ans) =>
+        string.IsNullOrWhiteSpace(draftText) ? null : FromChunks([("Taslak", 0, draftText)], root, ans, "draft:" + Hash(draftText), null, 0);
+
+    static HybridRetriever? FromChunks(List<(string, int, string)> chunks, string root, AnswerabilityModel? ans, string key, SqliteConnection? db, long store)
+    {
+        var emb = EmbeddingModel.TryLoad(root, out _);
+        key += emb == null ? ":bm25" : ":" + emb.Version;
+        if (Indexes.TryGetValue(key, out var hit)) return hit;
+        var sentences = SplitSentences(chunks);
+        if (sentences.Count == 0) return null;
+        float[][]? vectors = emb == null ? null : db != null ? Vectors(db, store, sentences, emb) : emb.EmbedBatch(sentences.Select(s => s.Text).ToList(), false).ToArray();
+        var r = new HybridRetriever(sentences, emb, vectors)
+        {
+            Fusion = ans?.Fusion ?? FusionMethod.Linear,
+            LinearWeight = ans?.LinearWeight ?? 0.5,
+        };
+        if (Indexes.Count > 200) Indexes.Clear();
+        Indexes[key] = r;
+        return r;
+    }
+
+    /// <summary>PDF yüklendikten sonra arka planda çağrılır: vektörleri hesaplayıp saklar.</summary>
+    public static void Warm(string helpnestDbPath, long store, string root)
+    {
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = helpnestDbPath }.ToString());
+        db.Open();
+        Index(db, store, root, AnswerabilityModel.TryLoad(root, out _));
+    }
+
+    /// <summary>
+    /// Soruya belgeden cevap. Strict: olasılık ≥ katı eşik. Agreement: katı eşiğin altında ama ürün eşiğinin (veto) üstündeyse,
+    /// yalnızca bağımsız ikinci arayıcının (GroundedAnswerer kavram eşleşmesi) seçtiği cümle hibrit ilk 3'teyse cevap.
+    /// Her durumda cevaptaki sayılar kaynakta geçmeli (sadakat).
+    /// </summary>
+    public static KnowledgeAnswer Answer(HybridRetriever? index, AnswerabilityModel? ans, string question, Mode mode, string? secondOpinion = null)
+    {
+        if (index == null) return new(false, "", 0, 0, [], "none", "mağaza belgesi yok", []);
+        var top = index.Search(question, 3);
+        if (top.Count == 0) return new(false, "", 0, 0, [], "none", "aday cümle yok", []);
+        bool full = index.UsesEmbedding;
+        double p = ans?.Probability(AnswerabilityModel.Features(question, top, index), full) ?? 1;
+        double strict = ans?.Threshold(full) ?? 0, veto = ans?.VetoThreshold(full) ?? 0;
+        string text = top[0].Sentence.Text;
+        string reason;
+        bool answered;
+        if (mode == Mode.Off || ans == null) { answered = true; reason = "cevaplanabilirlik kapalı"; }
+        else if (p >= strict) { answered = true; reason = "olasılık katı eşiğin üstünde"; }
+        else if (mode == Mode.Loose && (secondOpinion != null && top.Any(c => secondOpinion.Contains(c.Sentence.Text, StringComparison.Ordinal)) || secondOpinion == null && p >= veto))
+        {
+            var match = secondOpinion == null ? top[0] : top.First(c => secondOpinion.Contains(c.Sentence.Text, StringComparison.Ordinal));
+            text = match.Sentence.Text; answered = true;
+            reason = secondOpinion == null ? "olasılık ürün eşiğinin üstünde" : "iki bağımsız arama aynı cümlede birleşti";
+        }
+        else if (mode == Mode.Agreement && p >= veto && secondOpinion != null)
+        {
+            var match = top.FirstOrDefault(c => secondOpinion.Contains(c.Sentence.Text, StringComparison.Ordinal));
+            answered = match != null;
+            if (match != null) text = match.Sentence.Text;
+            reason = answered ? "iki bağımsız arama aynı cümlede birleşti" : "olasılık düşük ve aramalar uyuşmuyor";
+        }
+        else { answered = false; reason = p >= veto ? "olasılık katı eşiğin altında" : "olasılık ürün eşiğinin altında"; }
+        if (!answered) return new(false, "", p, strict, top, mode.ToString(), reason, []);
+        if (!Faithfulness.Check(text, top.Select(c => c.Sentence.Text), null, out var unsupported))
+            return new(false, "", p, strict, top, mode.ToString(), "sadakat kontrolü: kaynakta olmayan sayı", unsupported);
+        return new(true, text, p, strict, top, mode.ToString(), reason, []);
+    }
+
+    public static Mode ModeFromEnv() => (Environment.GetEnvironmentVariable("HELPNEST_KB_MODE") ?? "agreement").ToLowerInvariant() switch
+    {
+        // Varsayılan "loose": dev kümesinde uçtan uca en yüksek rota doğruluğu (ml/retrieval/MODEL_CARD.md).
+        "strict" => Mode.Strict, "off" => Mode.Off, "agreement" => Mode.Agreement, _ => Mode.Loose,
+    };
+}

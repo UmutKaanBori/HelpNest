@@ -283,6 +283,53 @@ public static class StoreApi
         IntentModel? intentModel = intentEngine == "rules" ? null : IntentModel.TryLoad(root, out intentStatus);
         app.Logger.LogInformation("Niyet modeli: {Status}", intentStatus);
 
+        // Bilgi bankası (Prompt 04): hibrit arama + cevaplanabilirlik + sadakat kontrolü.
+        var answerability = AnswerabilityModel.TryLoad(root, out var answerabilityStatus);
+        var kbMode = KnowledgeService.ModeFromEnv();
+        app.Logger.LogInformation("Cevaplanabilirlik modeli: {Status}; embedding: {Emb}", answerabilityStatus,
+            EmbeddingModel.TryLoad(root, out var embeddingStatus) != null ? "hazır" : embeddingStatus);
+
+        // Politika sorusu: belgede yoksa null değil, "devret" bayraklı cevap döner; uydurma yok.
+        GroundedReply? PolicyReply(StoreDb db, long uid, long store, string message, string hnPath, string rootDir, TurnTrace trace)
+        {
+            var grounded = GroundedAnswerer.AnswerPolicy(db, store, uid, message);
+            using var hnConn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = hnPath }.ToString());
+            hnConn.Open();
+            var index = KnowledgeService.Index(hnConn, store, rootDir, answerability);
+            if (index == null) return grounded;
+            var ka = KnowledgeService.Answer(index, answerability, message, kbMode, grounded?.Text);
+            trace.Kb = new { answered = ka.Answered, p = Math.Round(ka.Probability, 3), threshold = ka.Threshold, mode = ka.Mode, reason = ka.Reason,
+                embedding = index.UsesEmbedding, candidates = ka.Candidates.Select(c => new { c.Sentence.Text, bm25 = Math.Round(c.Bm25, 3), cos = Math.Round(c.Cosine, 3) }) };
+            if (!ka.Answered)
+                return new("Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem.", [], [], Escalate: true,
+                    EscalationReason: "Bilgi bankasında cevap yok (" + ka.Reason + ")", Kind: "policy_question");
+            // Kişiye özel hesaplanmış bilgi (iade son tarihi vb.) GroundedAnswerer'dan; aynı cümleyi seçtiyse onun cevabı kullanılır.
+            var reply = grounded != null && grounded.Text.Contains(ka.Text, StringComparison.Ordinal)
+                ? grounded
+                : new GroundedReply(ka.Text, [new AnswerSource(ka.Candidates[0].Sentence.Section, ka.Candidates[0].Sentence.Page, ka.Text)], ["Siparişlerim"], Kind: "policy_question");
+            // Sadakat: cevaptaki her sayı kaynak cümlelerde veya veritabanı değerlerinde geçmeli.
+            var sources = ka.Candidates.Select(c => c.Sentence.Text).Concat(reply.Sources.Select(s => s.Quote));
+            if (!Faithfulness.Check(reply.Text, sources, ComputedFacts(db, uid, store), out var unsupported))
+                return new("Bu soruya mağaza kayıtlarıyla doğrulayabildiğim bir cevap oluşturamadım; tahminde bulunmak istemem.", [], [], Escalate: true,
+                    EscalationReason: "Sadakat kontrolü: kaynakta olmayan değer (" + string.Join(", ", unsupported) + ")", Kind: "policy_question");
+            return reply;
+        }
+
+        // Veritabanından hesaplanan, cevapta geçmesine izin verilen değerler (sipariş no, tarih, tutar, mağaza ayarları).
+        IEnumerable<string> ComputedFacts(StoreDb db, long uid, long store)
+        {
+            var policy = CommerceTools.Policy(db, store);
+            var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+            yield return $"{policy.ReturnDays} {(policy.FreeShipping / 100m).ToString("N2", tr)} {(policy.Shipping / 100m).ToString("N2", tr)} {CommerceTools.Tl(CommerceTools.Balance(db, uid))}";
+            foreach (var o in db.Rows("SELECT id, tarih, toplam FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 ORDER BY id DESC LIMIT 5", uid, store))
+            {
+                yield return Convert.ToString(o["id"]) + " " + Convert.ToString(o["toplam"], System.Globalization.CultureInfo.InvariantCulture);
+                if (DateTime.TryParse(Convert.ToString(o["tarih"], System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.AssumeUniversal, out var d))
+                    for (int add = 0; add <= 60; add++) yield return d.AddDays(add).ToString("d MMMM yyyy", tr);
+            }
+        }
+
         void OfferHandoff(StoreDb db, long uid, long store, string ticket, string reason, string text)
         {
             agent.QueueHandoff(db, ticket, uid, store, reason);
@@ -342,7 +389,7 @@ public static class StoreApi
                 "product_price" or "product_availability" or "catalog_list" =>
                     GroundedAnswerer.AttributeQuestion(db, message) ?? IntentRouter.CatalogAnswer(db, d.Intent, message),
                 "order_status" => GroundedAnswerer.AnswerOrderStatus(db, store, uid, message),
-                "policy_question" => GroundedAnswerer.AnswerPolicy(db, store, uid, message),
+                "policy_question" => PolicyReply(db, uid, store, message, hnPath, rootDir, trace),
                 _ => null,
             };
             if (d.Intent == "balance")
@@ -1406,6 +1453,7 @@ public static class StoreApi
         public double? Confidence { get; set; }
         public bool Clarify { get; set; }
         public object? Candidates { get; set; }
+        public object? Kb { get; set; }
     }
 
     private static bool TryAnswerStoreCatalogQuery(StoreDb db, string asciiQuery, out string answer)
