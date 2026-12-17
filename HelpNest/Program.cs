@@ -413,7 +413,7 @@ string StrProp(JsonElement el, string name) =>
 app.MapGet("/health", () => Results.Ok(new
 {
     durum = "hazir",
-    platform = "HelpNest Platformu (C# ASP.NET Core .NET 11)",
+    platform = $"HelpNest Platformu (C# ASP.NET Core .NET {Environment.Version.Major})",
     offline = true
 }));
 
@@ -1143,6 +1143,23 @@ app.MapPost("/api/tickets/{ticketId}/reply", (string ticketId, JsonElement body,
     }
 
     return Results.Ok(new { ok = true });
+});
+
+// Temsilcinin niyet etiketi (veri çarkı): mesaj kişisel veriden arındırılarak intent_feedback tablosuna yazılır.
+app.MapPost("/api/tickets/{ticketId}/intent-feedback", (string ticketId, JsonElement body, HttpRequest req) =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return Results.Unauthorized();
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, auth.Value.UserId);
+    if (st == null) return Results.NotFound();
+    try
+    {
+        return IntentFeedback.Record(db, st.Value.StoreId, ticketId, StrProp(body, "intent"), auth.Value.UserId)
+            ? Results.Ok(new { ok = true })
+            : Results.NotFound(new { detail = "Talep bulunamadı." });
+    }
+    catch (StoreError e) { return Results.Json(new { detail = e.Message }, statusCode: e.Status); }
 });
 
 app.MapPost("/api/tickets/{ticketId}/close", (string ticketId, HttpRequest req) =>
