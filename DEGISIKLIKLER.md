@@ -82,3 +82,7 @@ $env:HELPNEST_SHOP_PORT=8010; dotnet run --project HelpNest/HelpNest.csproj -- -
 ```
 
 Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
+
+## Prompt 01 — Başlangıç ölçümü
+- `docs/baslangic-durumu.md` eklendi: 104 test doğrulaması, kod büyüklüğü (.cs 8.673, .js 2.504 satır), ML parçalarının kodla doğrulanması ve LLM kapalıyken 20 mesajlık canlı sohbet denemesi (14 doğru, 3 kısmen, 3 yanlış; yanlış işlem başlatma 0).
+- Kod değişikliği yok.
