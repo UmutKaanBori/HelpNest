@@ -116,3 +116,10 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 - Test (3 tekrar): makro F1 A 0,667 / B 0,887 / C 0,901 / E 0,907; yanlış işlem 7 / 2 / 2 / 6. McNemar: A–B p = 5e-11, C–B p = 1,0, E–B p = 0,63.
 - Karar: üretimde B (`docs/deney-raporu.md`). D (NestLM) ve ince ayarlı BERTurk ölçülmedi; ölçüm adımları raporda.
 - NestLM verisi 301 → 5.656 eğitim örneği (niyet verisinden; test kesişimi 0). Bilgi bankası varsayılan modu `loose` olarak düzeltildi.
+## Prompt 06 — Görsel iade modeli MLOps
+- Görsel modeller kayıt defterinde (`vision-produce`, yüz modelleri); SHA-256 uyuşmazsa model yüklenmez, iade temsilciye gider.
+- Sıcaklık ölçekleme C#'ta (`softmax(log p / T)`); T = 1, çünkü bağımsız doğrulama kümesi yok.
+- Kapsam dışı tespiti (kalite + en yüksek olasılık + entropi): güven 0, otomatik karar yok, müşteriye yeniden çekme önerisi.
+- Mağaza eşiği önerisi (≥ 30 temsilci kararı, maliyet oranı, otomatik uygulanmaz), gölge mod + etkinleştirme, aktif öğrenme kuyruğu ve etiketleme uç noktaları.
+- `ml/vision/evaluate.py` (metrikler, hatalı onay/ret, ECE, güvenilirlik diyagramı, kapsam dışı), `register.py`, `export_labels.py`, `DATA_CARD.md`, `MODEL_CARD.md`.
+- Karşılanmayan: bağımsız test kümesi ve eğitim verisi kaynağı yok; metrikler ve ECE ölçülmedi. Entegrasyon testleri 146 doğrulama.
