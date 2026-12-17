@@ -124,15 +124,15 @@ public static class IntentRouter
     /// <summary>Katalogdan fiyat/stok/liste cevabı; yalnızca veritabanındaki değerler.</summary>
     public static GroundedReply CatalogAnswer(StoreDb db, string intent, string message)
     {
-        var rows = db.Rows("SELECT id, ad, fiyat, stok, kategori FROM urunler WHERE fiyat > 0 ORDER BY id");
+        var rows = db.Rows("SELECT id, ad, fiyat_kurus, stok, kategori FROM urunler WHERE fiyat_kurus > 0 ORDER BY id");
         var tr = CultureInfo.GetCultureInfo("tr-TR");
-        string Money(object? v) => Convert.ToDecimal(v, CultureInfo.InvariantCulture).ToString("N2", tr) + " TL";
+        string Money(object? kurus) => (Convert.ToInt64(kurus, CultureInfo.InvariantCulture) / 100m).ToString("N2", tr) + " TL";
         var catalog = rows.Select(r => (Convert.ToInt64(r["id"]), Convert.ToString(r["ad"]) ?? "")).ToList();
         var matches = SlotExtractor.Products(catalog, message, out var ambiguous);
         var sources = new List<AnswerSource> { new("Ürün kataloğu", 0, "") };
         if (ambiguous.Length > 0)
             return new("Hangi ürünü kastettiniz: " + string.Join(" ya da ", ambiguous) + "?", sources, ambiguous, Kind: intent);
-        string list = string.Join(", ", rows.Select(r => $"{r["ad"]} ({Money(r["fiyat"])}/kg)"));
+        string list = string.Join(", ", rows.Select(r => $"{r["ad"]} ({Money(r["fiyat_kurus"])}/kg)"));
         if (intent == "catalog_list" || matches.Count == 0)
         {
             string head = intent == "catalog_list" ? "Şu an satıştaki ürünlerimiz: " : "Sorduğunuz ürünü kataloğumuzda bulamadım. Satıştaki ürünlerimiz: ";
@@ -144,8 +144,8 @@ public static class IntentRouter
             var r = rows.First(x => Convert.ToInt64(x["id"]) == m.Id);
             long stok = Convert.ToInt64(r["stok"] ?? 0);
             lines.Add(intent == "product_availability"
-                ? (stok > 0 ? $"{r["ad"]} stokta var ({stok} kg). Kilosu {Money(r["fiyat"])}." : $"{r["ad"]} şu an stokta yok.")
-                : $"{r["ad"]}: kilosu {Money(r["fiyat"])}");
+                ? (stok > 0 ? $"{r["ad"]} stokta var ({stok} kg). Kilosu {Money(r["fiyat_kurus"])}." : $"{r["ad"]} şu an stokta yok.")
+                : $"{r["ad"]}: kilosu {Money(r["fiyat_kurus"])}");
         }
         return new(string.Join("\n", lines) + "\nBilgiler mağazanın güncel ürün listesinden alınmıştır.", sources,
             ["Sipariş vermek istiyorum", "Kargo ücreti ne kadar?"], Kind: intent);

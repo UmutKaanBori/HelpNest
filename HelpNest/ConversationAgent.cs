@@ -215,7 +215,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         bool idle = state.Status != "AWAITING_CONFIRMATION" && (state.Status != "DRAFT" || string.IsNullOrEmpty(state.Intent));
         if (idle && Regex.IsMatch(folded, @"\b\w+(ersem|irsam|irsem|arsam|ursam|ursem|ersek|arsak)\b|\bne olur\b|\b\w+(ebilir|abilir)\s?(miyim|miyiz|mi|miyim)\b|\bmumkun mu\b|\bnasil\b|\bkac gun\b"))
             return new(false, "", "", null);
-        var products = db.Rows("SELECT id,ad,round(fiyat*100) kurus FROM urunler WHERE fiyat>0 ORDER BY id");
+        var products = db.Rows("SELECT id,ad,fiyat_kurus kurus FROM urunler WHERE fiyat_kurus>0 ORDER BY id");
         bool purchaseCue = Has(folded, "istiyorum", "istiyom", "almak", "alacagim", "alcam", "ekle", "siparis", "sepet", "olsun")
             || Number(folded) > 0 && Has(folded, "kilo", "adet") && !message.Contains('?');
         bool safePurchaseCue = purchaseCue && !message.Contains('?')

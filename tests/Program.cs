@@ -329,7 +329,7 @@ try
         await fastAgent.HandleAsync(agentDb,"typo-ticket",uid,1,"iki kilo değil bir kilo olsun",CancellationToken.None);
         Check(fastAgent.Load(agentDb,"typo-ticket",uid,1).Items.Single().adet==1,
             "spoken correction updates the existing order draft without model latency");
-        agentDb.Execute("INSERT INTO urunler(ad,emoji,kategori,fiyat) VALUES('Mut','🍐','Meyve',20)");
+        agentDb.Execute("INSERT INTO urunler(ad,emoji,kategori,fiyat_kurus) VALUES('Mut','🍐','Meyve',2000)");
         var uncertain=await fastAgent.HandleAsync(agentDb,"ambiguous-ticket",uid,1,"iki kilo mus istiyom",CancellationToken.None);
         Check(uncertain.Handled&&uncertain.Answer.Contains("Muz")&&uncertain.Answer.Contains("Mut")
             &&fastAgent.Load(agentDb,"ambiguous-ticket",uid,1).Items.Count==0,
@@ -419,6 +419,7 @@ try
     MlTests.Run(Directory.GetCurrentDirectory(), Check);
     VisionTests.Run(Directory.GetCurrentDirectory(), Check);
     IdentityTests.Run(Directory.GetCurrentDirectory(), Check);
+    MoneyTests.Run(Directory.GetCurrentDirectory(), store, hn, Check);
     await PanelTests.Run(Directory.GetCurrentDirectory(), hn, client, Check);
     var offline=new OllamaLlmProvider("test-model","http://127.0.0.1:19999");
     Check(await offline.CompleteAsync("system","user",[],CancellationToken.None)==null,"local LLM outage returns safe fallback signal");

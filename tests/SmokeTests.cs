@@ -31,6 +31,8 @@ static class SmokeTests
         byte[] policyBytes=pdf.Build();
         using var form=new MultipartFormDataContent();form.Add(new ByteArrayContent(policyBytes),"file","policy.pdf");
         using var upload=await http.PostAsync("/api/policies/pdf",form);var result=await upload.Content.ReadAsStringAsync();Check(upload.IsSuccessStatusCode,"PDF extraction and policy indexing: "+result);
+        string indexState="";for(int i=0;i<30&&indexState!="hazir"&&indexState!="hata";i++){if(i>0)await Task.Delay(1000);indexState=(await http.GetFromJsonAsync<JsonElement>("/api/knowledge/index-status")).GetProperty("state").GetString()!;}
+        Check(indexState=="hazir",$"background search index reports ready after PDF upload ({indexState})");
         var activated=await http.GetFromJsonAsync<JsonElement>("/api/auth/me");
         string widgetKey=activated.GetProperty("store").GetProperty("widgetKey").GetString()!;
         Check(widgetKey.StartsWith("HN-"),"policy upload activates integration key");

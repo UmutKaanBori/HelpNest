@@ -1389,6 +1389,16 @@ PanelApi.Map(app, projectRoot, OpenDb, req =>
     return st == null ? null : new PanelApi.Caller(st.Value.StoreId, a.Value.UserId, st.Value.StoreName);
 });
 
+// Bilgi bankası arama indeksi durumu (arka plan işi): panel PDF yüklendikten sonra "İndeksleniyor…" gösterir.
+app.MapGet("/api/knowledge/index-status", (HttpRequest req) =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return Results.Unauthorized();
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, auth.Value.UserId);
+    return st == null ? Results.NotFound() : Results.Ok(KnowledgeService.IndexStatus(st.Value.StoreId));
+});
+
 // Model sağlık ekranı: kayıt defterindeki her modelin özet doğrulaması.
 app.MapGet("/api/ml/health", (HttpRequest req) =>
 {

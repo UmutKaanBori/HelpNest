@@ -90,7 +90,7 @@ public static class GroundedAnswerer
         if (Regex.IsMatch(folded, @"\b(tesekkur|tesekkurler|sagol|sagolun|eyvallah)\b") && folded.Split(' ').Length <= 5)
             return new("Rica ederim. Başka bir sorunuz olursa buradayım.", [], ["Siparişlerim", "Bakiyem"], Kind: "thanks");
 
-        var products = db.Rows("SELECT id, ad, fiyat, kategori, stok FROM urunler WHERE fiyat > 0 ORDER BY id");
+        var products = db.Rows("SELECT id, ad, fiyat_kurus, kategori, stok FROM urunler WHERE fiyat_kurus > 0 ORDER BY id");
         var mentioned = products.Where(p => { var n = Fold(Convert.ToString(p["ad"]) ?? ""); return n.Length >= 3 && Regex.IsMatch(folded, $@"\b{Regex.Escape(n)}"); }).ToList();
 
         // Product facts nobody recorded (organic, origin…): say so instead of guessing.
@@ -106,7 +106,7 @@ public static class GroundedAnswerer
         bool asksPrice = Regex.IsMatch(folded, @"\b(fiyat\w*|kac (tl|lira|para)|ne kadar|kilosu|kg)\b");
         if (mentioned.Count > 0 && asksPrice)
         {
-            var lines = mentioned.Select(p => $"{p["ad"]}: kilosu {Money(Convert.ToDecimal(p["fiyat"]))}");
+            var lines = mentioned.Select(p => $"{p["ad"]}: kilosu {Money(Convert.ToInt64(p["fiyat_kurus"]) / 100m)}");
             return new(string.Join("\n", lines) + "\nFiyatlar mağazadaki güncel listeden alınmıştır.", [new("Ürün kataloğu", 0, "")],
                 ["Kargo ücreti ne kadar?", "Ürünleriniz neler?"], Kind: "product_price");
         }
@@ -114,7 +114,7 @@ public static class GroundedAnswerer
         if (Regex.IsMatch(folded, @"\b(urunler\w*|neler (var|satiyorsunuz)|katalog|urun listesi|ne satiyorsunuz)\b"))
         {
             var byCat = products.GroupBy(p => Convert.ToString(p["kategori"]) ?? "Diğer")
-                .Select(g => $"{g.Key}: " + string.Join(", ", g.Select(p => $"{p["ad"]} ({Money(Convert.ToDecimal(p["fiyat"]))}/kg)")));
+                .Select(g => $"{g.Key}: " + string.Join(", ", g.Select(p => $"{p["ad"]} ({Money(Convert.ToInt64(p["fiyat_kurus"]) / 100m)}/kg)")));
             return new("Şu an satıştaki ürünlerimiz:\n" + string.Join("\n", byCat), [new("Ürün kataloğu", 0, "")], ["Kargo ücreti ne kadar?"], Kind: "catalog_list");
         }
 
@@ -145,7 +145,7 @@ public static class GroundedAnswerer
         string folded = Fold(message);
         string? attribute = ProductAttributeWords.FirstOrDefault(a => (folded + " ").Contains(a));
         if (attribute == null) return null;
-        var products = db.Rows("SELECT ad FROM urunler WHERE fiyat > 0 ORDER BY id");
+        var products = db.Rows("SELECT ad FROM urunler WHERE fiyat_kurus > 0 ORDER BY id");
         var mentioned = products.Where(p => { var n = Fold(Convert.ToString(p["ad"]) ?? ""); return n.Length >= 3 && Regex.IsMatch(folded, $@"\b{Regex.Escape(n)}"); }).ToList();
         string what = mentioned.Count > 0 ? string.Join(", ", mentioned.Select(p => p["ad"])) + " için " : "Ürünlerimiz için ";
         return new($"{what}kayıtlarımızda \"{attribute.Trim()}\" bilgisi bulunmuyor, bu yüzden kesin bir şey söyleyemem.",
@@ -163,12 +163,12 @@ public static class GroundedAnswerer
 
     private static GroundedReply OrderStatus(StoreDb db, long store, long uid, string folded, List<string> words)
     {
-        var orders = db.Rows("SELECT id, durum, toplam, tarih FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 ORDER BY id DESC LIMIT 3", uid, store);
+        var orders = db.Rows("SELECT id, durum, toplam_kurus, tarih FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 ORDER BY id DESC LIMIT 3", uid, store);
         if (orders.Count == 0)
             return new("Hesabınızda henüz bir sipariş görünmüyor. Ürünler sayfasından sipariş verdiğinizde durumunu buradan sorabilirsiniz.", [], ["Ürünleriniz neler?"], Kind: "order_status");
 
         var lines = orders.Select(o =>
-            $"#{o["id"]} — {Day(ParseDb(o["tarih"]))}, {Money(Convert.ToDecimal(o["toplam"]))}: {StatusTr(Convert.ToString(o["durum"]) ?? "")}");
+            $"#{o["id"]} — {Day(ParseDb(o["tarih"]))}, {Money(Convert.ToInt64(o["toplam_kurus"]) / 100m)}: {StatusTr(Convert.ToString(o["durum"]) ?? "")}");
         string text = (orders.Count == 1 ? "Siparişinizin durumu:\n" : "Son siparişleriniz:\n") + string.Join("\n", lines);
 
         // Add the store's own dispatch rule if the policy document has one; never invent a delivery date.

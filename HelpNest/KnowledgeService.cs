@@ -136,6 +136,12 @@ public static class KnowledgeService
     static readonly System.Threading.Channels.Channel<(string Db, long Store, string Root)> WarmQueue =
         System.Threading.Channels.Channel.CreateUnbounded<(string, long, string)>();
     static int workerStarted;
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<long, (string State, DateTime At, string? Error)> IndexState = new();
+
+    /// <summary>Mağazanın arama indeksi durumu: sirada, indeksleniyor, hazir, hata (yoksa bilinmiyor). Panel "İndeksleniyor…" gösterir.</summary>
+    public static object IndexStatus(long store) => IndexState.TryGetValue(store, out var s)
+        ? new { state = s.State, at = s.At.ToString("O"), error = s.Error }
+        : new { state = "bilinmiyor", at = (string?)null, error = (string?)null };
 
     /// <summary>
     /// İndeksleme işini tek bir arka plan işçisine sıraya koyar: istek beklemez; işler sırayla, 2 sn gecikmeyle ve
@@ -143,6 +149,7 @@ public static class KnowledgeService
     /// </summary>
     public static void QueueWarm(string helpnestDbPath, long store, string root)
     {
+        IndexState[store] = ("sirada", DateTime.UtcNow, null);
         WarmQueue.Writer.TryWrite((helpnestDbPath, store, root));
         if (Interlocked.Exchange(ref workerStarted, 1) == 1) return;
         _ = Task.Run(async () =>
@@ -150,12 +157,17 @@ public static class KnowledgeService
             await foreach (var job in WarmQueue.Reader.ReadAllAsync())
             {
                 await Task.Delay(2000);
+                IndexState[job.Store] = ("indeksleniyor", DateTime.UtcNow, null);
+                string? error = "veritabanı kilitli kaldı (5 deneme)";
                 for (int attempt = 0; attempt < 5; attempt++)
                 {
-                    try { Warm(job.Db, job.Store, job.Root); break; }
+                    try { Warm(job.Db, job.Store, job.Root); error = null; break; }
                     catch (SqliteException e) when (e.SqliteErrorCode is 5 or 6) { await Task.Delay(1000 * (attempt + 1)); }
-                    catch (Exception e) { Console.Error.WriteLine($"Bilgi bankası indekslenemedi (mağaza {job.Store}): {e.Message}"); break; }
+                    catch (Exception e) { Console.Error.WriteLine($"Bilgi bankası indekslenemedi (mağaza {job.Store}): {e.Message}"); error = e.Message; break; }
                 }
+                // Aynı mağaza için sırada yeni iş varsa durum "sirada" kalır; sonraki iş bitince güncellenir.
+                if (IndexState.TryGetValue(job.Store, out var cur) && cur.State == "indeksleniyor")
+                    IndexState[job.Store] = (error == null ? "hazir" : "hata", DateTime.UtcNow, error);
             }
         });
     }

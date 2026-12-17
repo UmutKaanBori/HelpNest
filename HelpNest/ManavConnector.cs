@@ -61,8 +61,8 @@ public sealed class ManavConnector(Func<StoreDb> dbFactory) : IStoreConnector
         int safeLimit = Math.Clamp(limit, 1, 50);
         string term = (query ?? "").Trim();
         var rows = string.IsNullOrEmpty(term)
-            ? db.Rows("SELECT id,ad,emoji,kategori,round(fiyat*100) fiyat_kurus,stok FROM urunler ORDER BY id LIMIT $p0", safeLimit)
-            : db.Rows("SELECT id,ad,emoji,kategori,round(fiyat*100) fiyat_kurus,stok FROM urunler WHERE ad LIKE $p0 OR kategori LIKE $p0 ORDER BY id LIMIT $p1", $"%{term}%", safeLimit);
+            ? db.Rows("SELECT id,ad,emoji,kategori,fiyat_kurus,stok FROM urunler ORDER BY id LIMIT $p0", safeLimit)
+            : db.Rows("SELECT id,ad,emoji,kategori,fiyat_kurus,stok FROM urunler WHERE ad LIKE $p0 OR kategori LIKE $p0 ORDER BY id LIMIT $p1", $"%{term}%", safeLimit);
         return Task.FromResult<object>(new { storeId, query = term, count = rows.Count, products = rows });
     }
 
@@ -70,7 +70,7 @@ public sealed class ManavConnector(Func<StoreDb> dbFactory) : IStoreConnector
     {
         using var db = dbFactory();
         EnsureExtendedSchema(db);
-        var rows = db.Rows("SELECT id,ad,kategori,round(fiyat*100) fiyat_kurus,stok FROM urunler WHERE id=$p0", productId);
+        var rows = db.Rows("SELECT id,ad,kategori,fiyat_kurus,stok FROM urunler WHERE id=$p0", productId);
         if (rows.Count == 0) throw new StoreError(404, "Ürün bulunamadı.");
         var p = rows[0];
         long stok = Convert.ToInt64(p["stok"]);
@@ -161,7 +161,7 @@ public sealed class ManavConnector(Func<StoreDb> dbFactory) : IStoreConnector
         using var db = dbFactory();
         EnsureExtendedSchema(db);
         CommerceTools.RefreshOrderStatuses(db);
-        var orders = db.Rows("SELECT id,durum,toplam,tarih FROM siparisler WHERE id=$p0 AND kullanici_id=$p1", orderId, customerId);
+        var orders = db.Rows("SELECT id,durum,toplam_kurus,tarih FROM siparisler WHERE id=$p0 AND kullanici_id=$p1", orderId, customerId);
         if (orders.Count == 0) throw new StoreError(404, "Sipariş bulunamadı.");
         var items = db.Rows(
             "SELECT k.*,u.ad urun_ad,u.emoji,(SELECT karar FROM iadeler WHERE kalem_id=k.id ORDER BY id DESC LIMIT 1) iade_durumu FROM siparis_kalemleri k JOIN urunler u ON u.id=k.urun_id WHERE k.siparis_id=$p0",

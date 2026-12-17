@@ -70,11 +70,11 @@ public static class StoreApi
         long balanceKurus = CommerceTools.Balance(db, uid);
 
         var recentOrders = db.Rows(
-            "SELECT id, durum, toplam, tarih FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 ORDER BY id DESC LIMIT 3",
+            "SELECT id, durum, toplam_kurus, tarih FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 ORDER BY id DESC LIMIT 3",
             uid, store
         );
         string orderSummary = recentOrders.Count > 0
-            ? string.Join(", ", recentOrders.Select(o => $"#{o["id"]} ({o["durum"]}, {Convert.ToDecimal(o["toplam"]):0.00} TL)"))
+            ? string.Join(", ", recentOrders.Select(o => $"#{o["id"]} ({o["durum"]}, {CommerceTools.Tl(Convert.ToInt64(o["toplam_kurus"]))} TL)"))
             : "Sipariş yok";
 
         var recentReturns = db.Rows(
@@ -104,6 +104,16 @@ public static class StoreApi
         var file = Environment.GetEnvironmentVariable("MANAV_DB") ?? Path.Combine(root, "manav_v2.db");
         var uploads = Path.Combine(Path.GetDirectoryName(file)!, "uploads");
         Directory.CreateDirectory(uploads);
+        // İade fotoğrafları mağaza önekli depoda: uploads/{storeId}/iade/{ad}. Eski düz yerleşimdeki dosyalar okunmaya devam eder.
+        IFileStore files = new LocalFileStore(uploads, System.Text.Encoding.UTF8.GetBytes(
+            Environment.GetEnvironmentVariable("HELPNEST_FILE_SIGNING_KEY") ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(32))));
+        long PhotoStore(StoreDb db, string filename) => db.Number(
+            "SELECT s.store_id FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id WHERE i.foto_yolu=$p0", filename);
+        IResult Photo(long store, string name)
+        {
+            var stream = files.Open(store, "iade", name);
+            return stream == null ? Results.NotFound(new { detail = "Görsel bulunamadı." }) : Results.Stream(stream, "image/jpeg");
+        }
         StoreDb Open() => new(file, helpnest);
 
         EnsureHelpNestSchema(helpnest);
@@ -339,9 +349,9 @@ public static class StoreApi
             var policy = CommerceTools.Policy(db, store);
             var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
             yield return $"{policy.ReturnDays} {(policy.FreeShipping / 100m).ToString("N2", tr)} {(policy.Shipping / 100m).ToString("N2", tr)} {CommerceTools.Tl(CommerceTools.Balance(db, uid))}";
-            foreach (var o in db.Rows("SELECT id, tarih, toplam FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 ORDER BY id DESC LIMIT 5", uid, store))
+            foreach (var o in db.Rows("SELECT id, tarih, toplam_kurus FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 ORDER BY id DESC LIMIT 5", uid, store))
             {
-                yield return Convert.ToString(o["id"]) + " " + Convert.ToString(o["toplam"], System.Globalization.CultureInfo.InvariantCulture);
+                yield return Convert.ToString(o["id"]) + " " + CommerceTools.Tl(Convert.ToInt64(o["toplam_kurus"]));
                 if (DateTime.TryParse(Convert.ToString(o["tarih"], System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture,
                         System.Globalization.DateTimeStyles.AssumeUniversal, out var d))
                     for (int add = 0; add <= 60; add++) yield return d.AddDays(add).ToString("d MMMM yyyy", tr);
@@ -530,8 +540,8 @@ public static class StoreApi
             var credential = db.Text("SELECT sifre FROM kullanicilar WHERE id=$p0 AND rol='musteri'", uid);
             if (credential == "" || !StoreDb.Verify(password, credential))
                 throw new StoreError(403, "Şifre doğrulanamadı.");
-            var photos = db.Rows("SELECT i.foto_yolu FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id WHERE s.kullanici_id=$p0", uid)
-                .Select(row => Convert.ToString(row["foto_yolu"]) ?? "").ToArray();
+            var photos = db.Rows("SELECT i.foto_yolu, s.store_id FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id WHERE s.kullanici_id=$p0", uid)
+                .Select(row => (Name: Convert.ToString(row["foto_yolu"]) ?? "", Store: Convert.ToInt64(row["store_id"]))).ToArray();
             db.Begin();
             // Müşteriye ait sipariş, bakiye ve görüşme kayıtları birlikte temizlenir.
             db.Execute("DELETE FROM hn.ticket_messages WHERE ticket_id IN (SELECT ticket FROM customer_tickets WHERE uid=$p0)", uid);
@@ -548,8 +558,8 @@ public static class StoreApi
             db.Execute("DELETE FROM tool_requests WHERE uid=$p0", uid);
             db.Execute("DELETE FROM kullanicilar WHERE id=$p0", uid);
             db.Commit();
-            foreach (var photo in photos.Where(name => name != "" && Path.GetFileName(name) == name))
-                try { File.Delete(Path.Combine(uploads, photo)); } catch (IOException) { /* Veritabanı silme işlemi tamamlandı. */ }
+            foreach (var photo in photos.Where(p => p.Name != "" && Path.GetFileName(p.Name) == p.Name))
+                try { files.Delete(photo.Store, "iade", photo.Name); File.Delete(Path.Combine(uploads, photo.Name)); } catch (IOException) { /* Veritabanı silme işlemi tamamlandı; hem önekli hem eski düz yerleşim temizlenir. */ }
             using (var sdb = Open()) sdb.Execute("DELETE FROM customer_sessions WHERE uid=$p0", uid);
             return Results.Ok(new { ok = true });
         });
@@ -812,7 +822,7 @@ public static class StoreApi
                     RouteHint? hint = null;
                     if (decision is { Kind: RouteKind.Agent } && IntentModel.ActionIntents.Contains(decision.Intent))
                         hint = IntentRouter.HintFor(decision.Intent, message,
-                            db.Rows("SELECT id,ad FROM urunler WHERE fiyat>0 ORDER BY id").Select(r => (Convert.ToInt64(r["id"]), Convert.ToString(r["ad"]) ?? "")));
+                            db.Rows("SELECT id,ad FROM urunler WHERE fiyat_kurus>0 ORDER BY id").Select(r => (Convert.ToInt64(r["id"]), Convert.ToString(r["ad"]) ?? "")));
                     turn = await agent.HandleAsync(db, ticket, uid, store, message, req.HttpContext.RequestAborted, hint);
                 }
                 if (turn is { Handled: true })
@@ -936,9 +946,9 @@ public static class StoreApi
                 else if (!looksLikePolicyQuestion && ascii.Contains("siparis"))
                 {
                     suggestedTool = "orders"; trace.Intent = "order_status";
-                    var ords = db.Rows("SELECT id, durum, toplam FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 ORDER BY id DESC LIMIT 5", uid, store);
+                    var ords = db.Rows("SELECT id, durum, toplam_kurus FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 ORDER BY id DESC LIMIT 5", uid, store);
                     string text = ords.Count > 0
-                        ? "Siparişleriniz:\n" + string.Join("\n", ords.Select(o => $"#{o["id"]} — {Convert.ToDecimal(o["toplam"]).ToString("N2", TrCulture)} TL, {GroundedAnswerer.StatusTr(Convert.ToString(o["durum"]) ?? "")}"))
+                        ? "Siparişleriniz:\n" + string.Join("\n", ords.Select(o => $"#{o["id"]} — {CommerceTools.Tl(Convert.ToInt64(o["toplam_kurus"]))} TL, {GroundedAnswerer.StatusTr(Convert.ToString(o["durum"]) ?? "")}"))
                         : "Henüz siparişiniz bulunmuyor.";
                     Message(db, ticket, "NestAI", text);
                 }
@@ -1084,7 +1094,11 @@ public static class StoreApi
 
             // Re-encode image to remove metadata and reject non-image payloads.
             using (var image = VisionService.Decode(bytes))
-                await SixLabors.ImageSharp.ImageExtensions.SaveAsJpegAsync(image, Path.Combine(uploads, filename));
+            using (var jpeg = new MemoryStream())
+            {
+                await SixLabors.ImageSharp.ImageExtensions.SaveAsJpegAsync(image, jpeg);
+                await files.SaveAsync(store, "iade", filename, jpeg.ToArray());
+            }
 
             try
             {
@@ -1109,7 +1123,7 @@ public static class StoreApi
                 else ticket = Start(db, uid, store);
 
                 var decision = approved ? "ONAYLANDI" : "INCELEMEDE";
-                long amount = db.Number("SELECT round(birim_fiyat*100)*adet FROM siparis_kalemleri WHERE id=$p0", line);
+                long amount = db.Number("SELECT birim_fiyat_kurus*adet FROM siparis_kalemleri WHERE id=$p0", line);
                 string productName = Convert.ToString(rows[0]["urun_ad"]) ?? "Ürün";
                 string reason = approved
                     ? $"İadeniz onaylandı; {CommerceTools.Tl(amount)} TL bakiyenize aktarıldı."
@@ -1163,7 +1177,7 @@ public static class StoreApi
             }
             catch
             {
-                File.Delete(Path.Combine(uploads, filename));
+                files.Delete(store, "iade", filename);
                 throw;
             }
         }).DisableAntiforgery();
@@ -1174,7 +1188,7 @@ public static class StoreApi
             using var db = Open();
             if (Path.GetFileName(filename) != filename || db.Number("SELECT count(*) FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id WHERE i.foto_yolu=$p0 AND s.kullanici_id=$p1", filename, uid) == 0)
                 throw new StoreError(404, "Görsel bulunamadı.");
-            return Results.File(Path.Combine(uploads, filename), "image/jpeg");
+            return Photo(PhotoStore(db, filename), filename);
         });
 
         async Task<byte[]> ReadPhoto(HttpRequest req, string field)
@@ -1329,7 +1343,7 @@ public static class StoreApi
         {
             long store = ownerStore(req) ?? throw new StoreError(401, "Yetkili oturumu gerekli.");
             using var db = Open();
-            return Results.Ok(db.Rows("SELECT i.*,u.ad musteri,ur.ad urun_ad,s.id siparis_id,round(k.birim_fiyat*100)*k.adet tutar_kurus FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id JOIN kullanicilar u ON u.id=s.kullanici_id JOIN urunler ur ON ur.id=k.urun_id WHERE s.store_id=$p0 ORDER BY i.id DESC", store));
+            return Results.Ok(db.Rows("SELECT i.*,u.ad musteri,ur.ad urun_ad,s.id siparis_id,k.birim_fiyat_kurus*k.adet tutar_kurus FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id JOIN kullanicilar u ON u.id=s.kullanici_id JOIN urunler ur ON ur.id=k.urun_id WHERE s.store_id=$p0 ORDER BY i.id DESC", store));
         });
 
         app.MapGet("/api/merchant/orders", (HttpRequest req) =>
@@ -1340,7 +1354,7 @@ public static class StoreApi
             // Mağaza filtresi hem siparişte hem kalem sorgusunda korunur.
             var orders = db.Rows("""
                 SELECT s.id, s.kullanici_id, u.ad musteri, u.email, s.tarih, s.durum, s.hazir_tarihi, s.teslim_tarihi,
-                       s.adres, s.toplam, s.kargo_kurus,
+                       s.adres, s.toplam_kurus, s.kargo_kurus,
                        (SELECT COALESCE(SUM(kurus), 0) FROM ledger WHERE uid=s.kullanici_id AND ref='siparis:' || s.id) odeme_kurus
                 FROM siparisler s JOIN kullanicilar u ON u.id=s.kullanici_id
                 WHERE s.store_id=$p0 ORDER BY s.tarih DESC, s.id DESC LIMIT 100
@@ -1349,7 +1363,7 @@ public static class StoreApi
             {
                 order["iade_kurus"] = CommerceTools.Refunded(db, Convert.ToInt64(order["kullanici_id"]), Convert.ToInt64(order["id"]));
                 order["kalemler"] = db.Rows("""
-                    SELECT k.id, k.urun_id, u.ad urun_ad, k.adet, k.birim_fiyat,
+                    SELECT k.id, k.urun_id, u.ad urun_ad, k.adet, k.birim_fiyat_kurus,
                            (SELECT karar FROM iadeler WHERE kalem_id=k.id ORDER BY id DESC LIMIT 1) iade_durumu
                     FROM siparis_kalemleri k JOIN urunler u ON u.id=k.urun_id
                     JOIN siparisler s ON s.id=k.siparis_id
@@ -1448,7 +1462,7 @@ public static class StoreApi
             using var db = Open();
             var name = db.Text("SELECT foto_yolu FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id WHERE i.id=$p0 AND s.store_id=$p1", id, store);
             if (name == "" || Path.GetFileName(name) != name) throw new StoreError(404, "Görsel bulunamadı.");
-            return Results.File(Path.Combine(uploads, name), "image/jpeg");
+            return Photo(PhotoStore(db, name), name);
         });
 
         app.MapPost("/api/commerce/returns/{id:long}/review", (long id, JsonElement b, HttpRequest req) =>
@@ -1459,7 +1473,7 @@ public static class StoreApi
 
             using var db = Open();
             db.Begin();
-            var rows = db.Rows("SELECT i.*,s.kullanici_id,s.durum,s.id sid,round(k.birim_fiyat*100)*k.adet amount FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id WHERE i.id=$p0 AND s.store_id=$p1", id, store);
+            var rows = db.Rows("SELECT i.*,s.kullanici_id,s.durum,s.id sid,k.birim_fiyat_kurus*k.adet amount FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id WHERE i.id=$p0 AND s.store_id=$p1", id, store);
             if (rows.Count != 1 || !Equals(rows[0]["karar"], "INCELEMEDE") || Equals(rows[0]["durum"], "IPTAL"))
                 throw new StoreError(409, "İade incelemeye uygun değil.");
 
@@ -1559,7 +1573,7 @@ public static class StoreApi
     private static bool TryAnswerStoreCatalogQuery(StoreDb db, string asciiQuery, out string answer)
     {
         answer = "";
-        var products = db.Rows("SELECT ad, fiyat FROM urunler ORDER BY id");
+        var products = db.Rows("SELECT ad, fiyat_kurus FROM urunler ORDER BY id");
         if (products.Count == 0) return false;
 
         var matchedProducts = products
@@ -1573,13 +1587,13 @@ public static class StoreApi
         bool asksPriceOrAvailability = Regex.IsMatch(asciiQuery, @"\b(fiyat|fiyati|kac tl|kac lira|ne kadar|urunler|urunleriniz|katalog|stokta|satiliyor mu|neler var)\b");
         if (matchedProducts.Count > 0 && asksPriceOrAvailability)
         {
-            answer = "Mağaza ürün bilgisi: " + string.Join(", ", matchedProducts.Select(p => $"{p["ad"]}: {Convert.ToDecimal(p["fiyat"]):0.00} TL")) + ".";
+            answer = "Mağaza ürün bilgisi: " + string.Join(", ", matchedProducts.Select(p => $"{p["ad"]}: {CommerceTools.Tl(Convert.ToInt64(p["fiyat_kurus"]))} TL")) + ".";
             return true;
         }
 
         if (Regex.IsMatch(asciiQuery, @"\b(hangi urunler|urunleriniz neler|urun listesi|urun fiyatlari|neler satiyorsunuz)\b"))
         {
-            answer = "Mağazamızdaki güncel ürünler: " + string.Join(", ", products.Select(p => $"{p["ad"]} ({Convert.ToDecimal(p["fiyat"]):0.00} TL)")) + ".";
+            answer = "Mağazamızdaki güncel ürünler: " + string.Join(", ", products.Select(p => $"{p["ad"]} ({CommerceTools.Tl(Convert.ToInt64(p["fiyat_kurus"]))} TL)")) + ".";
             return true;
         }
 

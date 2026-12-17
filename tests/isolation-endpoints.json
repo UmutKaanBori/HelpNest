@@ -33,6 +33,7 @@
   "POST /api/merchant/orders/{id:long}/refund": "admin",
   "GET /api/merchant/widget-connection": "admin",
   "POST /api/merchant/widget-connection": "admin-self",
+  "GET /api/knowledge/index-status": "admin",
   "GET /api/ml/health": "admin",
   "GET /api/ml/overview": "admin",
   "POST /api/ml/vision/analyze": "admin-self",

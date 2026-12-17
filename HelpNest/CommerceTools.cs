@@ -48,9 +48,9 @@ public sealed class StoreDb : IDisposable
     {
         Execute("""
         CREATE TABLE IF NOT EXISTS kullanicilar(id INTEGER PRIMARY KEY,ad TEXT NOT NULL,email TEXT NOT NULL UNIQUE,sifre TEXT NOT NULL,rol TEXT NOT NULL DEFAULT 'musteri');
-        CREATE TABLE IF NOT EXISTS urunler(id INTEGER PRIMARY KEY,ad TEXT NOT NULL,emoji TEXT NOT NULL,kategori TEXT NOT NULL,fiyat REAL NOT NULL,sinif_anahtari TEXT NOT NULL DEFAULT '');
-        CREATE TABLE IF NOT EXISTS siparisler(id INTEGER PRIMARY KEY,kullanici_id INTEGER NOT NULL,toplam REAL NOT NULL,tarih TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS siparis_kalemleri(id INTEGER PRIMARY KEY,siparis_id INTEGER NOT NULL,urun_id INTEGER NOT NULL,adet INTEGER NOT NULL,birim_fiyat REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS urunler(id INTEGER PRIMARY KEY,ad TEXT NOT NULL,emoji TEXT NOT NULL,kategori TEXT NOT NULL,fiyat_kurus INTEGER NOT NULL,para_birimi TEXT NOT NULL DEFAULT 'TRY',sinif_anahtari TEXT NOT NULL DEFAULT '');
+        CREATE TABLE IF NOT EXISTS siparisler(id INTEGER PRIMARY KEY,kullanici_id INTEGER NOT NULL,toplam_kurus INTEGER NOT NULL,para_birimi TEXT NOT NULL DEFAULT 'TRY',tarih TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS siparis_kalemleri(id INTEGER PRIMARY KEY,siparis_id INTEGER NOT NULL,urun_id INTEGER NOT NULL,adet INTEGER NOT NULL,birim_fiyat_kurus INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS iadeler(id INTEGER PRIMARY KEY,kalem_id INTEGER NOT NULL,foto_yolu TEXT NOT NULL,ai_tahmin TEXT NOT NULL,guven REAL NOT NULL,karar TEXT NOT NULL,aciklama TEXT,tarih TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS magaza_ayarlari(anahtar TEXT PRIMARY KEY,deger TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS ledger(uid INTEGER NOT NULL,ref TEXT NOT NULL,kurus INTEGER NOT NULL,PRIMARY KEY(uid,ref));
@@ -59,6 +59,7 @@ public sealed class StoreDb : IDisposable
         CREATE TABLE IF NOT EXISTS customer_tickets(ticket TEXT PRIMARY KEY,uid INTEGER NOT NULL,store_id INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS commerce_policy(store_id INTEGER PRIMARY KEY,return_days INTEGER NOT NULL DEFAULT 2,threshold REAL NOT NULL DEFAULT 0.8,free_shipping INTEGER NOT NULL DEFAULT 25000,shipping INTEGER NOT NULL DEFAULT 4990,returns_enabled INTEGER NOT NULL DEFAULT 1);
         """);
+        MigrateMoneyToKurus();
         AddColumn("kullanicilar","adres","TEXT NOT NULL DEFAULT ''");
         AddColumn("urunler","stok","INTEGER NOT NULL DEFAULT 100");
         AddColumn("siparisler","durum","TEXT NOT NULL DEFAULT 'HAZIRLANIYOR'");
@@ -76,14 +77,38 @@ public sealed class StoreDb : IDisposable
         string[] emojis=["🍅","🥕","🥒","🥔","🍊","🍎","🍌"];
         string[] categories=["Sebze","Sebze","Sebze","Sebze","Meyve","Meyve","Meyve"];
         // 14.12.2026 İstanbul hal aralıkları ve perakende ilanları temel alınan demo kg fiyatları.
-        decimal[] prices=[69.95m,34.90m,89.90m,44.90m,39.95m,59.90m,79.90m];
+        long[] prices=[6995,3490,8990,4490,3995,5990,7990]; // kuruş
         if(Number("SELECT count(*) FROM urunler")==0)
-            for(int i=0;i<names.Length;i++) Execute("INSERT INTO urunler(ad,emoji,kategori,fiyat,sinif_anahtari) VALUES($p0,$p1,$p2,$p3,$p4)",names[i],emojis[i],categories[i],prices[i],labels[i]);
+            for(int i=0;i<names.Length;i++) Execute("INSERT INTO urunler(ad,emoji,kategori,fiyat_kurus,sinif_anahtari) VALUES($p0,$p1,$p2,$p3,$p4)",names[i],emojis[i],categories[i],prices[i],labels[i]);
         // Eski demo fiyatlarını yalnızca birebir eşleşiyorsa yükselt; elle düzenlenen fiyatlara dokunma.
-        int[] oldPrices=[45,25,30,20,30,35,60];
-        for(int i=0;i<labels.Length;i++) Execute("UPDATE urunler SET fiyat=$p0 WHERE sinif_anahtari=$p1 AND fiyat=$p2",prices[i],labels[i],oldPrices[i]);
+        long[] oldPrices=[4500,2500,3000,2000,3000,3500,6000];
+        for(int i=0;i<labels.Length;i++) Execute("UPDATE urunler SET fiyat_kurus=$p0 WHERE sinif_anahtari=$p1 AND fiyat_kurus=$p2",prices[i],labels[i],oldPrices[i]);
         // Older databases used one placeholder icon and a single category for every product.
         for(int i=0;i<labels.Length;i++) Execute("UPDATE urunler SET emoji=$p0,kategori=$p1 WHERE sinif_anahtari=$p2 AND emoji='🥬' AND kategori='Manav'",emojis[i],categories[i],labels[i]);
+    }
+    /// <summary>
+    /// Tek seferlik geçiş (Prompt 09): REAL TL alanları → INTEGER kuruş. Yuvarlama: round(x*100). Eski sütun yeni sütun doldurulduktan
+    /// sonra silinir; böylece hiçbir para alanı ondalıklı sayı olarak kalmaz. Tekrar çalıştırılabilir.
+    /// </summary>
+    void MigrateMoneyToKurus()
+    {
+        bool backedUp=false;
+        foreach(var (table,oldCol,newCol) in new[]{("urunler","fiyat","fiyat_kurus"),("siparisler","toplam","toplam_kurus"),("siparis_kalemleri","birim_fiyat","birim_fiyat_kurus")})
+        {
+            var cols=Rows($"PRAGMA table_info({table})").Select(x=>Convert.ToString(x["name"])).ToHashSet();
+            if(!cols.Contains(oldCol)) continue;
+            // Geçişten önce yedek: <veritabanı>.before-kurus-<zaman>.bak (VACUUM INTO tutarlı bir kopya üretir).
+            if(!backedUp && Rows("PRAGMA database_list").FirstOrDefault(r=>Equals(r["name"],"main"))?["file"] is string file && file.Length>0)
+            {
+                Execute($"VACUUM INTO '{(file+".before-kurus-"+DateTime.UtcNow.ToString("yyyyMMddHHmmss")+".bak").Replace("'","''")}'");
+                backedUp=true;
+            }
+            if(!cols.Contains(newCol)) Execute($"ALTER TABLE {table} ADD COLUMN {newCol} INTEGER NOT NULL DEFAULT 0");
+            Execute($"UPDATE {table} SET {newCol}=CAST(round({oldCol}*100) AS INTEGER)");
+            Execute($"ALTER TABLE {table} DROP COLUMN {oldCol}");
+        }
+        AddColumn("urunler","para_birimi","TEXT NOT NULL DEFAULT 'TRY'");
+        AddColumn("siparisler","para_birimi","TEXT NOT NULL DEFAULT 'TRY'");
     }
     void AddColumn(string table,string column,string type)
     {
@@ -129,9 +154,9 @@ public static long Balance(StoreDb db,long uid) => db.Number("SELECT coalesce(su
         var items=b.TryGetProperty("kalemler",out var a)?JsonSerializer.Deserialize<List<CartItem>>(a.GetRawText()):null;
         if(items==null||items.Count==0||items.Count>100||items.Any(x=>x.adet<1||x.adet>1000)||items.Select(x=>x.urun_id).Distinct().Count()!=items.Count) throw new StoreError(400,"Geçerli ürün ve adet seçin.");
         long subtotal=0;
-        foreach(var item in items) { var price=db.Number("SELECT round(fiyat*100) FROM urunler WHERE id=$p0",item.urun_id); if(price<=0) throw new StoreError(400,"Ürün bulunamadı."); subtotal=checked(subtotal+price*item.adet); }
+        foreach(var item in items) { var price=db.Number("SELECT fiyat_kurus FROM urunler WHERE id=$p0",item.urun_id); if(price<=0) throw new StoreError(400,"Ürün bulunamadı."); subtotal=checked(subtotal+price*item.adet); }
         long remaining=Math.Max(0,p.FreeShipping-subtotal);
-        var suggestions=remaining==0?[]:db.Rows("SELECT id,ad,round(fiyat*100) kurus FROM urunler WHERE fiyat>0 ORDER BY fiyat").Select(r=>new {urun_id=r["id"],ad=r["ad"],adet=(long)Math.Ceiling((decimal)remaining/Convert.ToInt64(r["kurus"])),ek_tutar_kurus=(long)Math.Ceiling((decimal)remaining/Convert.ToInt64(r["kurus"]))*Convert.ToInt64(r["kurus"])}).Where(x=>x.adet<=1000).OrderBy(x=>x.ek_tutar_kurus).Take(3).Cast<object>().ToArray();
+        var suggestions=remaining==0?[]:db.Rows("SELECT id,ad,fiyat_kurus kurus FROM urunler WHERE fiyat_kurus>0 ORDER BY fiyat_kurus").Select(r=>new {urun_id=r["id"],ad=r["ad"],adet=(long)Math.Ceiling((decimal)remaining/Convert.ToInt64(r["kurus"])),ek_tutar_kurus=(long)Math.Ceiling((decimal)remaining/Convert.ToInt64(r["kurus"]))*Convert.ToInt64(r["kurus"])}).Where(x=>x.adet<=1000).OrderBy(x=>x.ek_tutar_kurus).Take(3).Cast<object>().ToArray();
         return(items,subtotal,remaining>0?p.Shipping:0,suggestions);
     }
     /// <summary>Kuruş → "1.234,50" (Turkish money format for customer-facing messages).</summary>
@@ -164,8 +189,8 @@ public static long Balance(StoreDb db,long uid) => db.Number("SELECT coalesce(su
                 if(Balance(db,uid)<total) throw new StoreError(400,$"Yetersiz bakiye. Gerekli: {CommerceTools.Tl(total)} TL; bakiye: {CommerceTools.Tl(Balance(db,uid))} TL.");
                 var address=db.Text("SELECT adres FROM kullanicilar WHERE id=$p0",uid);
                 if(address.Length<10) throw new StoreError(400,"Önce teslimat adresinizi kaydedin (en az 10 karakter).");
-                var sid=db.Number("INSERT INTO siparisler(kullanici_id,toplam,tarih,adres,store_id,kargo_kurus) VALUES($p0,$p1/100.0,datetime('now'),$p2,$p3,$p4); SELECT last_insert_rowid()",uid,total,address,store,q.Shipping);
-                foreach(var item in q.Items) db.Execute("INSERT INTO siparis_kalemleri(siparis_id,urun_id,adet,birim_fiyat) SELECT $p0,id,$p1,fiyat FROM urunler WHERE id=$p2",sid,item.adet,item.urun_id);
+                var sid=db.Number("INSERT INTO siparisler(kullanici_id,toplam_kurus,tarih,adres,store_id,kargo_kurus) VALUES($p0,$p1,datetime('now'),$p2,$p3,$p4); SELECT last_insert_rowid()",uid,total,address,store,q.Shipping);
+                foreach(var item in q.Items) db.Execute("INSERT INTO siparis_kalemleri(siparis_id,urun_id,adet,birim_fiyat_kurus) SELECT $p0,id,$p1,fiyat_kurus FROM urunler WHERE id=$p2",sid,item.adet,item.urun_id);
                 db.Execute("INSERT INTO ledger VALUES($p0,$p1,$p2)",uid,"siparis:"+sid,-total);
                 result=new {siparis_id=sid,kurus=Balance(db,uid),message=$"Sipariş #{sid} oluşturuldu; {CommerceTools.Tl(total)} TL bakiyenizden düşüldü."};
             }

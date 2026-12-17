@@ -225,6 +225,21 @@ $("#hn-proposals").onclick = async (e) => {
   } catch (err) { toast(err.message, true); }
 };
 
+// Arama indeksi arka planda kurulur; bitene kadar düğmede durum gösterilir (en fazla ~2 dk).
+async function watchIndex(btn) {
+  for (let i = 0; i < 60; i++) {
+    let s;
+    try { s = await hnApi("/api/knowledge/index-status"); } catch { return; }
+    if (s.state === "hazir") { toast("Bilgi bankası arama indeksi hazır."); return; }
+    if (s.state === "hata") { toast("Arama indeksi kurulamadı: " + (s.error || "bilinmeyen hata"), true); return; }
+    if (s.state === "bilinmiyor") return;
+    btn.disabled = true;
+    btn.textContent = s.state === "sirada" ? "İndeksleme sırada…" : "İndeksleniyor…";
+    await new Promise((r) => setTimeout(r, 2000));
+    btn.disabled = false;
+    btn.textContent = "PDF yükle ve indeksle";
+  }
+}
 $("#policy-pdf-form").onsubmit = async (e) => {
   e.preventDefault();
   const fd = new FormData();
@@ -237,6 +252,7 @@ $("#policy-pdf-form").onsubmit = async (e) => {
     const r = await hnApi("/api/policies/pdf", { method: "POST", body: fd });
     toast(r.detail);
     $("#policy-pdf-form").reset();
+    watchIndex(btn);
     await loadDashboard(true);
     await loadProposals();
   } catch (err) { toast(err.message, true); }

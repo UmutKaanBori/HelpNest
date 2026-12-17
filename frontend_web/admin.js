@@ -21,7 +21,7 @@ function refundForm(o) {
   return `<form id="refund-form" class="refund-form" data-order="${o.id}" novalidate>
     <h3>Para iadesi · Sipariş #${o.id}</h3>
     <div class="refund-summary"><div>Ödenen<strong>${tl(paid / 100)}</strong></div><div>İade edilen<strong>${tl(done / 100)}</strong></div><div>İade edilebilir<strong>${tl(max / 100)}</strong></div></div>
-    <fieldset><legend class="small muted">Kalem seçin (isteğe bağlı)</legend>${o.kalemler.map((k) => { const amount = kurusOf(k.birim_fiyat * k.adet); const returned = k.iade_durumu === "ONAYLANDI"; return `<label class="check"><input type="checkbox" data-item-kurus="${amount}" ${returned ? "disabled" : ""} /> ${esc(k.urun_ad)} × ${k.adet} · ${tl(amount / 100)}${returned ? ` <span class="small muted">(kalem iadesi yapıldı)</span>` : ""}</label>`; }).join("")}</fieldset>
+    <fieldset><legend class="small muted">Kalem seçin (isteğe bağlı)</legend>${o.kalemler.map((k) => { const amount = (Number(k.birim_fiyat_kurus) * k.adet); const returned = k.iade_durumu === "ONAYLANDI"; return `<label class="check"><input type="checkbox" data-item-kurus="${amount}" ${returned ? "disabled" : ""} /> ${esc(k.urun_ad)} × ${k.adet} · ${tl(amount / 100)}${returned ? ` <span class="small muted">(kalem iadesi yapıldı)</span>` : ""}</label>`; }).join("")}</fieldset>
     <label>İade tutarı (TL)<div class="amount-row"><input id="refund-amount" inputmode="decimal" autocomplete="off" value="${tlInput(max)}" /><button type="button" data-refund-fill="${max}">Tamamı</button>${ship > 0 && ship <= max ? `<button type="button" data-refund-fill="${ship}">Kargo ücreti</button>` : ""}</div></label>
     <label>Açıklama (müşteriye görünür, isteğe bağlı)<textarea id="refund-reason" maxlength="300" placeholder="Örn. Eksik teslim edilen ürün için iade"></textarea></label>
     <div class="preview small" id="refund-preview"></div>
@@ -87,18 +87,18 @@ function render() {
       <div class="card stat">Toplam görüşme<strong>${dashboard.stats.totalTickets}</strong></div>
       <div class="card stat">Sipariş<strong>${orders.length}</strong></div>
       <div class="card stat">Bekleyen iade<strong>${returns.filter((r) => r.karar === "INCELEMEDE").length}</strong></div>
-    </div><div class="card section"><h2>Son işlemler</h2><div class="stack">${orders.slice(0, 5).map((o) => `<div class="row"><span>Sipariş #${o.id} · ${esc(o.musteri)}</span><span>${orderWhen(o.tarih)} · ${tl(o.toplam)}</span></div>`).join("") || "Henüz sipariş yok."}</div></div>`;
+    </div><div class="card section"><h2>Son işlemler</h2><div class="stack">${orders.slice(0, 5).map((o) => `<div class="row"><span>Sipariş #${o.id} · ${esc(o.musteri)}</span><span>${orderWhen(o.tarih)} · ${tl(Number(o.toplam_kurus) / 100)}</span></div>`).join("") || "Henüz sipariş yok."}</div></div>`;
   }
   if (state.tab === "tickets") renderTickets();
   if (state.tab === "orders") {
     $("#orders").innerHTML = orders.length ? orders.map((o) => `<article class="card order">
       <div class="row"><strong>Sipariş #${o.id} · ${esc(o.musteri)}</strong><span class="pill">${esc(orderStatus(o.durum))}</span></div>
       <div class="small muted">${orderWhen(o.tarih)} · ${esc(o.email)} · Müşteri #${o.kullanici_id}</div>
-      <ul class="items">${o.kalemler.map((k) => `<li>${esc(k.urun_ad)} × ${k.adet} · ${tl(k.birim_fiyat * k.adet)}${k.iade_durumu ? ` · İade: ${esc(k.iade_durumu)}` : ""}</li>`).join("")}</ul>
+      <ul class="items">${o.kalemler.map((k) => `<li>${esc(k.urun_ad)} × ${k.adet} · ${tl((Number(k.birim_fiyat_kurus) * k.adet) / 100)}${k.iade_durumu ? ` · İade: ${esc(k.iade_durumu)}` : ""}</li>`).join("")}</ul>
       <div class="small">Teslimat: ${esc(o.adres || "Belirtilmedi")}</div>
       ${o.hazir_tarihi ? `<div class="small muted">Hazırlandı: ${orderWhen(o.hazir_tarihi)}</div>` : ""}
       ${o.teslim_tarihi ? `<div class="small muted">Teslim edildi: ${orderWhen(o.teslim_tarihi)}</div>` : ""}
-      <div class="row"><span>Ödeme kaydı: ${tl(-Number(o.odeme_kurus) / 100)} · Kargo: ${tl(Number(o.kargo_kurus) / 100)}${Number(o.iade_kurus) > 0 ? ` · İade edilen: ${tl(Number(o.iade_kurus) / 100)}` : ""}</span><strong>Toplam: ${tl(o.toplam)}</strong></div>
+      <div class="row"><span>Ödeme kaydı: ${tl(-Number(o.odeme_kurus) / 100)} · Kargo: ${tl(Number(o.kargo_kurus) / 100)}${Number(o.iade_kurus) > 0 ? ` · İade edilen: ${tl(Number(o.iade_kurus) / 100)}` : ""}</span><strong>Toplam: ${tl(Number(o.toplam_kurus) / 100)}</strong></div>
       ${o.durum === "HAZIRLANIYOR" ? `<div class="actions"><button data-address="${o.id}" type="button">Adresi düzelt</button><button class="danger" data-cancel-order="${o.id}" type="button">Siparişi iptal et</button></div>` : ""}
       ${o.durum === "HAZIR" || refundable(o) > 0 ? `<div class="actions">${o.durum === "HAZIR" ? `<button class="primary" data-deliver="${o.id}" type="button">Teslimatı onayla</button>` : ""}${refundable(o) > 0 && String(state.refundOpen) !== String(o.id) ? `<button data-refund="${o.id}" type="button">Para iadesi yap</button>` : ""}</div>` : ""}
       ${String(state.refundOpen) === String(o.id) && refundable(o) > 0 ? refundForm(o) : ""}

@@ -138,3 +138,10 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 - İzolasyon test takımı (`--isolation`): 101 uç nokta keşfedildi, hepsi sınıflandırıldı, 145 denetim geçti. CI'da tam sunucu smoke + izolasyon adımı.
 - Arka plan indeksleme tek işçili kuyruğa alındı (eşzamanlı kayıtta "database is locked" hatası düzeltildi).
 - Açık: demo mağaza tablolarına `store_id` eklenmedi; dosya önekleri Prompt 09'a kaldı. Entegrasyon testleri 171 doğrulama.
+## Prompt 09 — Kuruş cinsinden para, dosya deposu, arka plan durumu, yedekleme
+- Tüm para alanları `INTEGER` kuruş + `para_birimi='TRY'`. Eski REAL veritabanı açılışta yedek alınarak yerinde taşınıyor (`CommerceTools.MigrateMoneyToKurus`). Para testleri: 0,1 + 0,2 = 30 kuruş, kalemler + kargo = toplam = ledger, iade ödeneni aşmıyor, REAL sütun kalmadı.
+- `IFileStore` + `LocalFileStore` (`FileStore.cs`): mağaza önekli yol, yol geçişi reddi, süreli HMAC imza, eski düz `uploads/` okumaya devam. İade fotoğrafları bu depoda; hesap silme fotoğrafları iki yerleşimden de siliyor. S3/MinIO yazılmadı (Docker yok).
+- Arka plan indeksleme durumu: `GET /api/knowledge/index-status` ve panelde "İndeksleniyor…". Smoke testi durumun `hazir` olduğunu doğruluyor. Kuyruk hâlâ süreç içi (`Channel`), kalıcı değil.
+- Yedekleme: `scripts/yedek.py` (`VACUUM INTO` + SHA-256 + integrity_check + satır sayısı). Geri yükleme bir kez denendi, adımlar ve sonuç `docs/yedekleme.md`.
+- Yapılmadı: PostgreSQL, migration aracı, RLS, Testcontainers (Docker/PostgreSQL kurulu değil), modüler bölme (`Program.cs` 2052 satır). Tasarım ve sıra `docs/altyapi-plani.md`.
+- Entegrasyon testleri 183 doğrulama; smoke geçti; izolasyon 147 denetim geçti (102 uç nokta sınıflandırıldı).

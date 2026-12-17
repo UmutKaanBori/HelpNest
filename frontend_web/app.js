@@ -153,8 +153,8 @@ function renderProducts() {
   let list = state.products.filter((p) =>
     (state.category === "Hepsi" || p.kategori === state.category) &&
     (!q || p.ad.toLocaleLowerCase("tr").includes(q) || p.kategori.toLocaleLowerCase("tr").includes(q)));
-  if (state.sort === "price-asc") list = [...list].sort((a, b) => a.fiyat - b.fiyat);
-  if (state.sort === "price-desc") list = [...list].sort((a, b) => b.fiyat - a.fiyat);
+  if (state.sort === "price-asc") list = [...list].sort((a, b) => a.fiyat_kurus - b.fiyat_kurus);
+  if (state.sort === "price-desc") list = [...list].sort((a, b) => b.fiyat_kurus - a.fiyat_kurus);
   if (state.sort === "name") list = [...list].sort((a, b) => a.ad.localeCompare(b.ad, "tr"));
 
   const grid = $("#product-grid");
@@ -171,7 +171,7 @@ function renderProducts() {
       <div class="product-body">
         <div class="product-name">${esc(p.ad)}</div>
         <div class="product-meta">${esc(p.kategori)}</div>
-        <div class="price mt-1">${formatTL(p.fiyat)} <small>/ kg</small></div>
+        <div class="price mt-1">${formatTL(p.fiyat_kurus / 100)} <small>/ kg</small></div>
         <div class="product-actions">
           <div class="stepper">
             <button type="button" data-qty-dec="${p.id}" aria-label="Azalt">−</button>
@@ -217,7 +217,7 @@ function renderCart() {
           <button class="btn btn-ghost btn-xs" type="button" data-remove-cart="${uid}">Kaldır</button>
         </div>
       </div>
-      <span class="price">${formatTL(p.fiyat * qty)}</span>
+      <span class="price">${formatTL((p.fiyat_kurus * qty) / 100)}</span>
     </div>`;
   }).join("");
   updateCartSummary();
@@ -229,7 +229,7 @@ function updateCartSummary() {
   let total = 0;
   for (const [uid, qty] of Object.entries(state.cart)) {
     const p = map.get(String(uid));
-    if (p) total += p.fiyat * qty;
+    if (p) total += p.fiyat_kurus * qty; // kuruş
   }
   $("#cart-total").textContent = formatTL(total);
   const remaining = state.walletKurus / 100 - total;
@@ -371,14 +371,14 @@ async function loadOrders(silent = false) {
           <div class="meta"><strong>Sipariş #${s.id}</strong><span class="muted small">${esc(shortDate(s.tarih))}</span>${statusBadge(s.durum)}</div>
           <div class="row" style="gap:12px">
             ${s.durum === "HAZIRLANIYOR" ? `<button class="btn btn-ghost btn-xs" type="button" data-cancel-order="${s.id}">Siparişi iptal et</button>` : ""}
-            <strong class="price">${formatTL(s.toplam)}</strong>
+            <strong class="price">${formatTL(s.toplam_kurus / 100)}</strong>
           </div>
         </div>
         <div class="order-lines">
           ${s.kalemler.map((k) => `
             <div class="order-line">
               <span class="row" style="gap:10px">${productImg(productByName(k.urun_ad) || { ad: k.urun_ad, emoji: k.emoji }, "thumb-sm")}<span>${esc(k.urun_ad)} <span class="muted">× ${k.adet} kg</span></span></span>
-              <span class="row" style="gap:8px">${k.iade_durumu ? `<span class="tiny muted">İade</span>${statusBadge(k.iade_durumu)}` : `<span class="muted small">${formatTL(k.birim_fiyat * k.adet)}</span>`}</span>
+              <span class="row" style="gap:8px">${k.iade_durumu ? `<span class="tiny muted">İade</span>${statusBadge(k.iade_durumu)}` : `<span class="muted small">${formatTL((k.birim_fiyat_kurus * k.adet) / 100)}</span>`}</span>
             </div>`).join("")}
         </div>
         ${s.adres ? `<div class="order-foot"><span>Teslimat: <strong>${esc(s.adres)}</strong></span></div>` : ""}
