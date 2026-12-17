@@ -22,7 +22,8 @@ public sealed class ConversationState
     public string PausedStatus { get; set; } = "";
 }
 
-public sealed record AgentTurn(bool Handled, string Answer = "", string SuggestedTool = "", string? EscalationReason = null);
+public sealed record AgentTurn(bool Handled, string Answer = "", string SuggestedTool = "", string? EscalationReason = null,
+    string Intent = "", bool Clarify = false);
 
 public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, string? knowledgeDbPath = null)
 {
@@ -189,7 +190,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
                 state.PendingHandoffReason = "";
                 state.Status = "COMPLETED";
                 Save(db, ticket, uid, store, state);
-                return new(true, "Onayınızla görüşmenizi müşteri temsilcisine aktarıyorum.", EscalationReason: reason);
+                return new(true, "Onayınızla görüşmenizi müşteri temsilcisine aktarıyorum.", EscalationReason: reason, Intent: "human_request");
             }
             if (No(folded))
             {
@@ -200,9 +201,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
                 state.PausedIntent = "";
                 state.PausedStatus = "";
                 Save(db, ticket, uid, store, state);
-                return new(true, "Aktarımı iptal ettim. Buradan yardımcı olmaya devam edebilirim.");
+                return new(true, "Aktarımı iptal ettim. Buradan yardımcı olmaya devam edebilirim.", Intent: "human_request");
             }
-            return new(true, "Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.");
+            return new(true, "Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", Intent: "human_request", Clarify: true);
         }
         // "İptal edersem ne olur?", "Adresimi değiştirebilir miyim?" ask about a rule, not for an action:
         // leave them to the policy answerer instead of opening a money/address operation.
@@ -272,24 +273,44 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             }
         }
 
+        string turnIntent = "";
+        bool clarify = false;
+        bool hadDraft = state.Intent == "create_order" && state.Items.Count > 0 && state.Status is "DRAFT" or "AWAITING_CONFIRMATION";
+        // Ölçüm için: bu turda hangi niyete göre davranıldığı (yalnızca geliştirme ortamında yanıta yazılır).
+        string IntentOf()
+        {
+            if (turnIntent != "") return turnIntent;
+            return state.Intent switch
+            {
+                "handoff" => state.PendingHandoffReason.StartsWith("Hesap silme", StringComparison.Ordinal) ? "account_delete" : "human_request",
+                "create_order" => hadDraft ? "cart_change" : "create_order",
+                "" => "out_of_scope",
+                var other => other
+            };
+        }
+
         AgentTurn Finish(string answer, string tool = "", string? escalation = null)
         {
             state.Summary = (state.Summary + " | Müşteri: " + message + " | Yanıt: " + answer);
             if (state.Summary.Length > 700) state.Summary = state.Summary[^700..];
             Save(db, ticket, uid, store, state);
-            return new(true, answer, tool, escalation);
+            return new(true, answer, tool, escalation, IntentOf(), clarify);
         }
 
         if (ambiguousProducts.Length > 0 && safePurchaseCue)
         {
             state.Intent = "create_order"; state.Status = "DRAFT"; state.Missing = "product";
             state.ApprovalKey = "";
+            turnIntent = "create_order"; clarify = true;
             return Finish("Hangi ürünü kastettiniz: " + string.Join(" veya ", ambiguousProducts) + "?");
         }
 
         // Koşullu sorular işlem onayı değildir; modelin iptal niyeti tahmini taslağı değiştiremez.
         if (message.Contains('?') && Has(folded, "iptal") && Has(folded, "edersem", "olursa", "ne olur"))
+        {
+            turnIntent = "policy_question";
             return Finish("Hazırlık aşamasındaki siparişi iptal ederseniz ödediğiniz tutar bakiyenize geri aktarılır. İptal işlemi için ayrıca açık onayınız gerekir.");
+        }
 
         if (action == "human" || Has(folded, "temsilci", "canli destek", "insanla gorus"))
         {
@@ -363,6 +384,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         {
             state.Status = "CANCELLED";
             state.ApprovalKey = "";
+            turnIntent = "cart_change";
             return Finish("İşlem taslağını iptal ettim. Herhangi bir sipariş veya bakiye hareketi oluşmadı.");
         }
 

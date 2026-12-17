@@ -274,15 +274,18 @@ public static class StoreApi
             );
         }
 
-        object Chat(StoreDb db, string ticket, string suggestedTool = "") => new
+        // Niyet/güven/kaynak bilgisi yalnızca geliştirme ortamında yanıta eklenir (değerlendirme için); üretimde hiç yazılmaz.
+        bool debugTrace = app.Environment.IsDevelopment();
+        object Chat(StoreDb db, string ticket, string suggestedTool = "", TurnTrace? trace = null)
         {
-            ticketId = ticket,
-            suggestedTool,
-            state = db.Text("SELECT state FROM hn.tickets WHERE id=$p0", ticket),
-            conversation = db.Rows("SELECT uid,store_id FROM customer_tickets WHERE ticket=$p0", ticket) is var owners && owners.Count == 1
-                ? agent.Load(db, ticket, Convert.ToInt64(owners[0]["uid"]), Convert.ToInt64(owners[0]["store_id"])) : null,
-            messages = db.Rows("SELECT sender,message,meta FROM hn.ticket_messages WHERE ticket_id=$p0 ORDER BY id", ticket)
-        };
+            var state = db.Text("SELECT state FROM hn.tickets WHERE id=$p0", ticket);
+            var conversation = db.Rows("SELECT uid,store_id FROM customer_tickets WHERE ticket=$p0", ticket) is var owners && owners.Count == 1
+                ? agent.Load(db, ticket, Convert.ToInt64(owners[0]["uid"]), Convert.ToInt64(owners[0]["store_id"])) : null;
+            var messages = db.Rows("SELECT sender,message,meta FROM hn.ticket_messages WHERE ticket_id=$p0 ORDER BY id", ticket);
+            if (debugTrace && trace != null)
+                return new { ticketId = ticket, suggestedTool, state, conversation, messages, debug = trace };
+            return new { ticketId = ticket, suggestedTool, state, conversation, messages };
+        }
 
         app.MapGet("/saglik", () => Results.Ok(new
         {
@@ -598,6 +601,7 @@ public static class StoreApi
             OwnTicket(db, uid, ticket, store);
             string message = CommerceTools.S(b, "message");
             string suggestedTool = "";
+            var trace = new TurnTrace();
 
             if (message.Length > 4000) throw new StoreError(400, "Mesaj çok uzun.");
             if (message != "" && db.Text("SELECT state FROM hn.tickets WHERE id=$p0", ticket) is "COZULDU" or "KAPATILDI")
@@ -616,11 +620,12 @@ public static class StoreApi
                 if (turn.Handled)
                 {
                     suggestedTool = turn.SuggestedTool;
+                    trace.Intent = turn.Intent; trace.Clarify = turn.Clarify; trace.Source = "agent";
                     if (turn.EscalationReason is { } reason)
                         EscalateToRepresentative(db, uid, store, ticket, reason, message, turn.Answer, confirmed: true);
                     else
                         Message(db, ticket, "NestAI", turn.Answer);
-                    return Results.Ok(Chat(db, ticket, suggestedTool));
+                    return Results.Ok(Chat(db, ticket, suggestedTool, trace));
                 }
 
                 string lower = message.ToLower(TrCulture);
@@ -636,6 +641,7 @@ public static class StoreApi
                 // 1. Stuck order process: customer asks to cancel or change address of an already shipped order
                 if (!looksLikePolicyQuestion && mentionsShippedState && (ascii.Contains("iptal") || ascii.Contains("adres")))
                 {
+                    trace.Intent = "incident";
                     EscalateToRepresentative(
                         db, uid, store, ticket,
                         "Kargoya çıkmış sipariş için iptal/adres değişikliği talebi (otomatik araç sınırı)",
@@ -646,6 +652,7 @@ public static class StoreApi
                 // 2. Incident/dispute cues that tools & static policies cannot solve
                 else if (PdfKnowledgeService.ContainsIncidentEscalationCue(message))
                 {
+                    trace.Intent = "incident";
                     EscalateToRepresentative(
                         db, uid, store, ticket,
                         "Otomatik araçlarla çözülemeyen teslimat/ödeme/operasyon sorunu",
@@ -656,16 +663,17 @@ public static class StoreApi
                 // 3. Explicit C# tool actions (when not asking a general policy question)
                 else if (!looksLikePolicyQuestion && ascii.Contains("iade") && (ascii.Contains("vazgec") || ascii.Contains("geri cek") || ascii.Contains("talebimi iptal")))
                 {
-                    suggestedTool = "cancel_return";
+                    suggestedTool = "cancel_return"; trace.Intent = "cancel_return";
                     Message(db, ticket, "NestAI", "İncelemedeki iade talebinizden vazgeçmek için aşağıda açılan 'İadeden vazgeç' aracından ilgili talebi seçip onaylayabilirsiniz.");
                 }
                 else if (!looksLikePolicyQuestion && ascii.Contains("iade") && (ascii.Contains("yapmak") || ascii.Contains("etmek") || ascii.Contains("olustur") || ascii.Contains("baslat") || ascii.Contains("istiyorum") || ascii.Contains("talebi") || ascii == "iade"))
                 {
-                    suggestedTool = "create_return";
+                    suggestedTool = "create_return"; trace.Intent = "create_return";
                     Message(db, ticket, "NestAI", "Fotoğraflı iade işlemi için aşağıda açılan araçtan sipariş kalemini seçin, açıklamanızı yazın ve ürün görselini yükleyin.");
                 }
                 else if (!looksLikePolicyQuestion && ascii.Contains("siparis") && ascii.Contains("iptal"))
                 {
+                    trace.Intent = "cancel_order";
                     long prepCount = db.Number("SELECT count(*) FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 AND durum='HAZIRLANIYOR'", uid, store);
                     long shippedCount = db.Number("SELECT count(*) FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 AND durum='KARGODA'", uid, store);
                     if (prepCount == 0 && shippedCount > 0)
@@ -685,24 +693,24 @@ public static class StoreApi
                 }
                 else if (!looksLikePolicyQuestion && (ascii.Contains("siparis") || ascii.Contains("sepet")) && (ascii.Contains("ver") || ascii.Contains("olustur") || ascii.Contains("tamamla") || ascii.Contains("satin al")))
                 {
-                    suggestedTool = "create_order";
+                    suggestedTool = "create_order"; trace.Intent = "create_order";
                     Message(db, ticket, "NestAI", "Sepetinizdeki ürünlerle sipariş oluşturmak ve kargo tamamlama önerilerini görmek için aşağıda açılan sipariş aracını onaylayın.");
                 }
                 else if (!looksLikePolicyQuestion && ascii.Contains("adres") && (ascii.Contains("degistir") || ascii.Contains("guncelle") || ascii.Contains("kaydet") || ascii.Split(' ').Length <= 3))
                 {
-                    suggestedTool = "change_address";
+                    suggestedTool = "change_address"; trace.Intent = "change_address";
                     Message(db, ticket, "NestAI", "Teslimat adresinizi güncellemek için aşağıda açılan adres değişikliği aracını kullanabilirsiniz.");
                 }
                 else if (ascii.Contains("bakiye") || ascii.Contains("cuzdan") || (!looksLikePolicyQuestion && ascii.Contains("hesap")))
                 {
-                    suggestedTool = "account";
+                    suggestedTool = "account"; trace.Intent = "balance";
                     string addr = db.Text("SELECT adres FROM kullanicilar WHERE id=$p0", uid);
                     Message(db, ticket, "NestAI",
                         $"Güncel cüzdan bakiyeniz: {CommerceTools.Tl(CommerceTools.Balance(db, uid))} TL. Kayıtlı adresiniz: {(string.IsNullOrWhiteSpace(addr) ? "Henüz kayıtlı değil" : addr)}.");
                 }
                 else if (!looksLikePolicyQuestion && ascii.Contains("iadelerim"))
                 {
-                    suggestedTool = "returns";
+                    suggestedTool = "returns"; trace.Intent = "order_status";
                     var rets = db.Rows(
                         "SELECT i.id, u.ad, i.karar FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id JOIN urunler u ON u.id=k.urun_id WHERE s.kullanici_id=$p0 AND s.store_id=$p1 ORDER BY i.id DESC LIMIT 5",
                         uid, store
@@ -716,6 +724,7 @@ public static class StoreApi
                 else if (GroundedAnswerer.TryAnswer(db, store, uid, message) is { } grounded)
                 {
                     var meta = new { sources = grounded.Sources, suggestions = grounded.Suggestions };
+                    trace.Intent = grounded.Kind;
                     if (grounded.Escalate)
                         EscalateToRepresentative(db, uid, store, ticket, grounded.EscalationReason, message, grounded.Text);
                     else
@@ -723,7 +732,7 @@ public static class StoreApi
                 }
                 else if (!looksLikePolicyQuestion && ascii.Contains("siparis"))
                 {
-                    suggestedTool = "orders";
+                    suggestedTool = "orders"; trace.Intent = "order_status";
                     var ords = db.Rows("SELECT id, durum, toplam FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 ORDER BY id DESC LIMIT 5", uid, store);
                     string text = ords.Count > 0
                         ? "Siparişleriniz:\n" + string.Join("\n", ords.Select(o => $"#{o["id"]} — {Convert.ToDecimal(o["toplam"]).ToString("N2", TrCulture)} TL, {GroundedAnswerer.StatusTr(Convert.ToString(o["durum"]) ?? "")}"))
@@ -733,6 +742,7 @@ public static class StoreApi
                 // 4. Grounded Store Product Catalog inquiry ("mağaza verileri")
                 else if (TryAnswerStoreCatalogQuery(db, ascii, out string catalogAnswer))
                 {
+                    trace.Intent = "product_price";
                     Message(db, ticket, "NestAI", catalogAnswer);
                 }
                 // 5. Store PDF Policy Knowledge Base & Vector Store retrieval (strictly grounded in store's PDF & FAQs!)
@@ -744,6 +754,8 @@ public static class StoreApi
                     using var hnConn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = helpnest }.ToString());
                     hnConn.Open();
                     var prediction = PdfKnowledgeService.AnswerFromStoreKnowledge(hnConn, store, storeName, model, message);
+                    trace.Intent = prediction.Escalate ? "out_of_scope" : "policy_question";
+                    trace.Source = "policy_model";
 
                     if (!prediction.Escalate)
                     {
@@ -782,7 +794,7 @@ public static class StoreApi
             if (rating >= 1 && rating <= 5)
                 db.Execute("UPDATE hn.tickets SET rating=$p0 WHERE id=$p1", rating, ticket);
 
-            return Results.Ok(Chat(db, ticket, suggestedTool));
+            return Results.Ok(Chat(db, ticket, suggestedTool, message == "" ? null : trace));
         });
 
         app.MapGet("/magaza/widget/tools", (HttpRequest req) =>
@@ -1251,6 +1263,16 @@ public static class StoreApi
             "request_account_deletion" => await connector.RequestAccountDeletionAsync(storeId, customerId, body, idem, ct),
             _ => throw new StoreError(404, $"Bilinmeyen araç: {toolName}")
         };
+    }
+
+    /// <summary>Bir sohbet turunda sistemin hangi niyete göre davrandığı. Yalnızca geliştirme ortamında yanıta eklenir.</summary>
+    public sealed class TurnTrace
+    {
+        public string Intent { get; set; } = "";
+        public string Source { get; set; } = "rule";
+        public double? Confidence { get; set; }
+        public bool Clarify { get; set; }
+        public object? Candidates { get; set; }
     }
 
     private static bool TryAnswerStoreCatalogQuery(StoreDb db, string asciiQuery, out string answer)

@@ -14,7 +14,8 @@ public sealed record GroundedReply(
     IReadOnlyList<AnswerSource> Sources,
     IReadOnlyList<string> Suggestions,
     bool Escalate = false,
-    string EscalationReason = "");
+    string EscalationReason = "",
+    string Kind = "");
 
 /// <summary>
 /// Offline, no-hallucination answer layer for the store chat.
@@ -87,7 +88,7 @@ public static class GroundedAnswerer
             return Greeting(db, store);
 
         if (Regex.IsMatch(folded, @"\b(tesekkur|tesekkurler|sagol|sagolun|eyvallah)\b") && folded.Split(' ').Length <= 5)
-            return new("Rica ederim. Başka bir sorunuz olursa buradayım.", [], ["Siparişlerim", "Bakiyem"]);
+            return new("Rica ederim. Başka bir sorunuz olursa buradayım.", [], ["Siparişlerim", "Bakiyem"], Kind: "thanks");
 
         var products = db.Rows("SELECT id, ad, fiyat, kategori, stok FROM urunler WHERE fiyat > 0 ORDER BY id");
         var mentioned = products.Where(p => { var n = Fold(Convert.ToString(p["ad"]) ?? ""); return n.Length >= 3 && Regex.IsMatch(folded, $@"\b{Regex.Escape(n)}"); }).ToList();
@@ -99,7 +100,7 @@ public static class GroundedAnswerer
             string what = mentioned.Count > 0 ? string.Join(", ", mentioned.Select(p => p["ad"])) + " için " : "Ürünlerimiz için ";
             return new(
                 $"{what}kayıtlarımızda \"{attribute.Trim()}\" bilgisi bulunmuyor, bu yüzden kesin bir şey söyleyemem. Sorunuzu doğru bilgiyle yanıtlayabilmesi için bir müşteri temsilcisine iletiyorum.",
-                [], [], Escalate: true, EscalationReason: $"Ürün kayıtlarında olmayan bir özellik soruldu ({attribute.Trim()}).");
+                [], [], Escalate: true, EscalationReason: $"Ürün kayıtlarında olmayan bir özellik soruldu ({attribute.Trim()}).", Kind: "product_availability");
         }
 
         bool asksPrice = Regex.IsMatch(folded, @"\b(fiyat\w*|kac (tl|lira|para)|ne kadar|kilosu|kg)\b");
@@ -107,14 +108,14 @@ public static class GroundedAnswerer
         {
             var lines = mentioned.Select(p => $"{p["ad"]}: kilosu {Money(Convert.ToDecimal(p["fiyat"]))}");
             return new(string.Join("\n", lines) + "\nFiyatlar mağazadaki güncel listeden alınmıştır.", [new("Ürün kataloğu", 0, "")],
-                ["Kargo ücreti ne kadar?", "Ürünleriniz neler?"]);
+                ["Kargo ücreti ne kadar?", "Ürünleriniz neler?"], Kind: "product_price");
         }
 
         if (Regex.IsMatch(folded, @"\b(urunler\w*|neler (var|satiyorsunuz)|katalog|urun listesi|ne satiyorsunuz)\b"))
         {
             var byCat = products.GroupBy(p => Convert.ToString(p["kategori"]) ?? "Diğer")
                 .Select(g => $"{g.Key}: " + string.Join(", ", g.Select(p => $"{p["ad"]} ({Money(Convert.ToDecimal(p["fiyat"]))}/kg)")));
-            return new("Şu an satıştaki ürünlerimiz:\n" + string.Join("\n", byCat), [new("Ürün kataloğu", 0, "")], ["Kargo ücreti ne kadar?"]);
+            return new("Şu an satıştaki ürünlerimiz:\n" + string.Join("\n", byCat), [new("Ürün kataloğu", 0, "")], ["Kargo ücreti ne kadar?"], Kind: "catalog_list");
         }
 
         bool aboutMyOrder = Regex.IsMatch(folded, @"\b(siparis\w*|kargom\w*|paketim\w*)\b") &&
@@ -130,14 +131,14 @@ public static class GroundedAnswerer
         return new(
             $"Merhaba, {storeName} destek asistanıyım. Siparişlerinizin durumu, iade, kargo ve ödeme kuralları, ürün fiyatları gibi konularda yardımcı olabilirim. " +
             "Cevaplarımı yalnızca mağazanın kendi kayıtlarından veririm; bilmediğim bir şey olursa sizi bir temsilciye aktarırım.",
-            [], ["Siparişim ne zaman gelir?", "İade süresi kaç gün?", "Kargo ücreti ne kadar?"]);
+            [], ["Siparişim ne zaman gelir?", "İade süresi kaç gün?", "Kargo ücreti ne kadar?"], Kind: "greeting");
     }
 
     private static GroundedReply OrderStatus(StoreDb db, long store, long uid, string folded, List<string> words)
     {
         var orders = db.Rows("SELECT id, durum, toplam, tarih FROM siparisler WHERE kullanici_id=$p0 AND store_id=$p1 ORDER BY id DESC LIMIT 3", uid, store);
         if (orders.Count == 0)
-            return new("Hesabınızda henüz bir sipariş görünmüyor. Ürünler sayfasından sipariş verdiğinizde durumunu buradan sorabilirsiniz.", [], ["Ürünleriniz neler?"]);
+            return new("Hesabınızda henüz bir sipariş görünmüyor. Ürünler sayfasından sipariş verdiğinizde durumunu buradan sorabilirsiniz.", [], ["Ürünleriniz neler?"], Kind: "order_status");
 
         var lines = orders.Select(o =>
             $"#{o["id"]} — {Day(ParseDb(o["tarih"]))}, {Money(Convert.ToDecimal(o["toplam"]))}: {StatusTr(Convert.ToString(o["durum"]) ?? "")}");
@@ -156,7 +157,7 @@ public static class GroundedAnswerer
             text += "\n\nMağazanın belgelerinde gönderim saati bilgisi olmadığı için tahmini bir teslim tarihi veremiyorum.";
         }
         bool cancellable = orders.Any(o => Equals(o["durum"], "HAZIRLANIYOR"));
-        return new(text, sources, cancellable ? ["Siparişimi iptal etmek istiyorum", "Adresimi değiştir"] : ["İade süresi kaç gün?"]);
+        return new(text, sources, cancellable ? ["Siparişimi iptal etmek istiyorum", "Adresimi değiştir"] : ["İade süresi kaç gün?"], Kind: "order_status");
     }
 
     private static string SectionText(StoreDb db, long store, string title) =>
@@ -216,7 +217,7 @@ public static class GroundedAnswerer
         if (matchedConcepts.Contains("adres")) suggestions.Add("Adresimi değiştir");
         if (suggestions.Count == 0) suggestions.Add("Siparişlerim");
 
-        return new(text, chosen.Select(h => new AnswerSource(h.Title, h.Page, h.Text)).ToList(), suggestions.Distinct().Take(3).ToList());
+        return new(text, chosen.Select(h => new AnswerSource(h.Title, h.Page, h.Text)).ToList(), suggestions.Distinct().Take(3).ToList(), Kind: "policy_question");
     }
 
     /// <summary>
