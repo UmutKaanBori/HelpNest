@@ -133,11 +133,39 @@ public static class KnowledgeService
         return r;
     }
 
+    static readonly System.Threading.Channels.Channel<(string Db, long Store, string Root)> WarmQueue =
+        System.Threading.Channels.Channel.CreateUnbounded<(string, long, string)>();
+    static int workerStarted;
+
+    /// <summary>
+    /// İndeksleme işini tek bir arka plan işçisine sıraya koyar: istek beklemez; işler sırayla, 2 sn gecikmeyle ve
+    /// "database is locked" durumunda artan beklemeyle yeniden denenerek çalışır (kayıt isteğiyle yazma çakışmasını önler).
+    /// </summary>
+    public static void QueueWarm(string helpnestDbPath, long store, string root)
+    {
+        WarmQueue.Writer.TryWrite((helpnestDbPath, store, root));
+        if (Interlocked.Exchange(ref workerStarted, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            await foreach (var job in WarmQueue.Reader.ReadAllAsync())
+            {
+                await Task.Delay(2000);
+                for (int attempt = 0; attempt < 5; attempt++)
+                {
+                    try { Warm(job.Db, job.Store, job.Root); break; }
+                    catch (SqliteException e) when (e.SqliteErrorCode is 5 or 6) { await Task.Delay(1000 * (attempt + 1)); }
+                    catch (Exception e) { Console.Error.WriteLine($"Bilgi bankası indekslenemedi (mağaza {job.Store}): {e.Message}"); break; }
+                }
+            }
+        });
+    }
+
     /// <summary>PDF yüklendikten sonra arka planda çağrılır: vektörleri hesaplayıp saklar.</summary>
     public static void Warm(string helpnestDbPath, long store, string root)
     {
-        using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = helpnestDbPath }.ToString());
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = helpnestDbPath, DefaultTimeout = 30 }.ToString());
         db.Open();
+        using (var p = db.CreateCommand()) { p.CommandText = "PRAGMA busy_timeout=10000;"; p.ExecuteNonQuery(); }
         Index(db, store, root, AnswerabilityModel.TryLoad(root, out _));
     }
 

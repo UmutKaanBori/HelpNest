@@ -27,9 +27,62 @@ builder.Services.AddCors(opts =>
         .AllowAnyHeader()
         .AllowAnyMethod());
 });
+// Hız sınırlama (IP başına, sabit pencere): giriş/kayıt 10/dk, sohbet 60/dk, işlem araçları 30/dk. Ortam değişkeniyle ayarlanabilir.
+int RateFromEnv(string name, int fallback) => int.TryParse(Environment.GetEnvironmentVariable(name), out var v) && v > 0 ? v : fallback;
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = 429;
+    o.OnRejected = async (ctx, ct) => await ctx.HttpContext.Response.WriteAsJsonAsync(new { detail = "Çok fazla istek. Lütfen biraz sonra yeniden deneyin." }, ct);
+    o.GlobalLimiter = System.Threading.RateLimiting.PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+    {
+        string p = ctx.Request.Path.Value ?? "";
+        string ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
+        (string Key, int Limit)? bucket = p switch
+        {
+            "/api/auth/login" or "/api/auth/register" or "/api/auth/face-login" or "/api/auth/accept-invite" or "/kayit" or "/giris"
+                => ("auth:" + ip, RateFromEnv("HELPNEST_RATE_AUTH", 10)),
+            "/api/widget/chat" or "/magaza/widget/chat" => ("chat:" + ip, RateFromEnv("HELPNEST_RATE_CHAT", 60)),
+            _ when p.StartsWith("/magaza/widget/tools/", StringComparison.Ordinal) => ("tools:" + ip, RateFromEnv("HELPNEST_RATE_TOOLS", 30)),
+            _ => null,
+        };
+        return bucket is { } b
+            ? System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(b.Key, _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                { PermitLimit = b.Limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
+            : System.Threading.RateLimiting.RateLimitPartition.GetNoLimiter("none");
+    });
+});
 
 var app = builder.Build();
 app.UseCors();
+app.UseRateLimiter();
+// Rol denetimi: geçerli bir yönetim oturumu taşıyan /api istekleri RolePolicy'ye göre sınırlandırılır
+// (izleyici yazamaz, temsilci ayar değiştiremez). Oturum yoksa uç noktanın kendi kimlik denetimi uygulanır.
+app.Use(async (context, next) =>
+{
+    string path = context.Request.Path.Value ?? "";
+    string header = context.Request.Headers.Authorization.ToString();
+    if (path.StartsWith("/api/", StringComparison.Ordinal) && !path.StartsWith("/api/auth/", StringComparison.Ordinal)
+        && !path.StartsWith("/api/widget/", StringComparison.Ordinal) && header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+    {
+        using var con = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Environment.GetEnvironmentVariable("HELPNEST_DB") ?? Path.Combine(Directory.GetParent(resolvedHelpNestDir)!.FullName, "helpnest_v1.db") }.ToString());
+        con.Open();
+        using (var pragma = con.CreateCommand()) { pragma.CommandText = "PRAGMA busy_timeout=5000;"; pragma.ExecuteNonQuery(); }
+        Identity.EnsureSchema(con);
+        var session = Identity.Validate(con, header[7..].Trim());
+        if (session != null)
+        {
+            string role = Identity.MembershipOf(con, session.Value.UserId)?.Role ?? "viewer";
+            string required = RolePolicy.Required(context.Request.Method, path);
+            if (Identity.Rank(role) < Identity.Rank(required))
+            {
+                context.Response.StatusCode = 403;
+                await context.Response.WriteAsJsonAsync(new { detail = $"Bu işlem için '{required}' rolü gerekir (sizin rolünüz: {role})." });
+                return;
+            }
+        }
+    }
+    await next(context);
+});
 app.Use(async (context, next) =>
 {
     try { await next(context); }
@@ -71,7 +124,8 @@ var modelsDir = Environment.GetEnvironmentVariable("HELPNEST_MODELS_DIR")
 
 Directory.CreateDirectory(modelsDir);
 
-var sessions = new ConcurrentDictionary<string, (long UserId, string AuthMethod, DateTime ExpiresUtc)>();
+// Oturumlar kalıcıdır (auth_sessions, SHA-256 özetli); sunucu yeniden başlayınca düşmez. Bkz. Identity.cs.
+var loginThrottle = new LoginThrottle();
 var modelCache = new ConcurrentDictionary<long, TrainedStoreModel>();
 
 SqliteConnection OpenDb()
@@ -217,6 +271,7 @@ void InitDatabase()
 
     PdfKnowledgeService.EnsureSchema(db);
     PolicyRuleProposalService.EnsureSchema(db);
+    Identity.EnsureSchema(db);
 }
 
 void SelectLocalDemoStoreIfUnset(long storeId)
@@ -314,11 +369,7 @@ TrainedStoreModel TrainAndPersistStoreModel(SqliteConnection db, long storeId, s
     up.Parameters.AddWithValue("$id", storeId);
     up.ExecuteNonQuery();
     // Bilgi bankası cümle vektörleri arka planda hesaplanır; istek beklemez. Embedding yoksa yalnızca BM25 indeksi kurulur.
-    _ = Task.Run(() =>
-    {
-        try { KnowledgeService.Warm(dbPath, storeId, projectRoot); }
-        catch (Exception e) { Console.Error.WriteLine($"Bilgi bankası indekslenemedi (mağaza {storeId}): {e.Message}"); }
-    });
+    KnowledgeService.QueueWarm(dbPath, storeId, projectRoot);
     return trained;
 }
 
@@ -339,23 +390,24 @@ object? BuildUserSessionPayload(SqliteConnection db, long userId, string authMet
     using var cmd = db.CreateCommand();
     cmd.CommandText = """
         SELECT u.id, u.full_name, u.username, u.face_trained, u.face_samples, u.face_trained_at,
-               s.id, s.store_name, s.widget_key, s.model_trained_at, s.model_accuracy, s.model_samples
+               s.id, s.store_name, s.widget_key, s.model_trained_at, s.model_accuracy, s.model_samples, m.role
         FROM users u
-        JOIN stores s ON s.owner_id = u.id
+        JOIN store_members m ON m.user_id = u.id
+        JOIN stores s ON s.id = m.store_id
         WHERE u.id = $id
+        ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'agent' THEN 1 ELSE 2 END, s.id
+        LIMIT 1
         """;
     cmd.Parameters.AddWithValue("$id", userId);
     using var r = cmd.ExecuteReader();
     if (!r.Read()) return null;
-
-    string token = existingToken ?? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
-        .Replace("+", "-").Replace("/", "_").TrimEnd('=');
-    sessions[token] = (userId, authMethod, DateTime.UtcNow.AddHours(8));
-
+    string role = r.GetString(12);
+    string token = existingToken ?? Identity.CreateSession(db, userId, authMethod, "");
     return new
     {
         token,
         authMethod,
+        role,
         user = new
         {
             id = r.GetInt64(0),
@@ -382,23 +434,16 @@ object? BuildUserSessionPayload(SqliteConnection db, long userId, string authMet
     string header = req.Headers.Authorization.ToString();
     if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return null;
     string token = header["Bearer ".Length..].Trim();
-    if (!sessions.TryGetValue(token, out var entry)) return null;
-    if (entry.ExpiresUtc < DateTime.UtcNow)
-    {
-        sessions.TryRemove(token, out _);
-        return null;
-    }
-    return (entry.UserId, entry.AuthMethod, token);
+    using var db = OpenDb();
+    var s = Identity.Validate(db, token);
+    return s == null ? null : (s.Value.UserId, s.Value.Method, token);
 }
 
-(long StoreId, string StoreName, string WidgetKey)? GetStoreByOwner(SqliteConnection db, long ownerId)
+// Mağaza bağlamı yalnızca doğrulanmış üyelikten türetilir (sahip, temsilci veya izleyici). Rol denetimi ara katmandadır.
+(long StoreId, string StoreName, string WidgetKey)? GetStoreByOwner(SqliteConnection db, long userId)
 {
-    using var cmd = db.CreateCommand();
-    cmd.CommandText = "SELECT id, store_name, widget_key FROM stores WHERE owner_id=$u";
-    cmd.Parameters.AddWithValue("$u", ownerId);
-    using var r = cmd.ExecuteReader();
-    if (!r.Read()) return null;
-    return (r.GetInt64(0), r.GetString(1), r.GetString(2));
+    var m = Identity.MembershipOf(db, userId);
+    return m == null ? null : (m.StoreId, m.StoreName, m.WidgetKey);
 }
 
 (long StoreId, string StoreName, string ModelTrainedAt, double ModelAccuracy)? GetStoreByKey(SqliteConnection db, string widgetKey)
@@ -568,6 +613,14 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
             insStore.Parameters.AddWithValue("$k", widgetKey);
             storeId = Convert.ToInt64(insStore.ExecuteScalar());
         }
+        using (var insMember = db.CreateCommand())
+        {
+            insMember.CommandText = "INSERT OR IGNORE INTO store_members(store_id,user_id,role,created_at) VALUES($s,$u,'owner',$n)";
+            insMember.Parameters.AddWithValue("$s", storeId);
+            insMember.Parameters.AddWithValue("$u", userId);
+            insMember.Parameters.AddWithValue("$n", DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"));
+            insMember.ExecuteNonQuery();
+        }
 
         // Save already validated faces on the same connection as the account.
         foreach (var face in preparedFaces)
@@ -637,11 +690,14 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
     return Results.Ok(payload);
 }).DisableAntiforgery();
 
-app.MapPost("/api/auth/login", (JsonElement body) =>
+app.MapPost("/api/auth/login", (JsonElement body, HttpRequest req) =>
 {
     string username = StrProp(body, "username").Trim().ToLowerInvariant();
     string password = StrProp(body, "password");
-
+    string ipKey = "ip:" + (req.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "?"), userKey = "u:" + username;
+    // Başarısız girişlerde artan bekleme (kullanıcı adı ve IP için ayrı).
+    if ((loginThrottle.Blocked(userKey) ?? loginThrottle.Blocked(ipKey)) is { } wait)
+        return Results.Json(new { detail = $"Çok fazla hatalı deneme. {Math.Ceiling(wait.TotalSeconds)} sn sonra yeniden deneyin." }, statusCode: 429);
     using var db = OpenDb();
     using var cmd = db.CreateCommand();
     cmd.CommandText = "SELECT id, password_hash FROM users WHERE username=$u";
@@ -655,8 +711,17 @@ app.MapPost("/api/auth/login", (JsonElement body) =>
     r.Close();
 
     if (!VerifyPassword(password, hash))
+    {
+        loginThrottle.Fail(userKey); loginThrottle.Fail(ipKey);
         return Results.Json(new { detail = "Kullanıcı adı veya şifre hatalı." }, statusCode: 401);
-
+    }
+    // İki adımlı doğrulama açıksa geçerli TOTP kodu gerekir.
+    if (Identity.EnabledTotpSecret(db, uid) is { } totpSecret && !Identity.VerifyTotp(totpSecret, StrProp(body, "totp").Trim()))
+    {
+        loginThrottle.Fail(userKey);
+        return Results.Json(new { detail = "İki adımlı doğrulama kodu gerekli veya hatalı.", totpRequired = true }, statusCode: 401);
+    }
+    loginThrottle.Succeed(userKey); loginThrottle.Succeed(ipKey);
     return Results.Ok(BuildUserSessionPayload(db, uid, "password"));
 });
 
@@ -685,7 +750,7 @@ app.MapGet("/api/auth/me", (HttpRequest req) =>
 app.MapPost("/api/auth/logout", (HttpRequest req) =>
 {
     var auth = RequireAuth(req);
-    if (auth != null) sessions.TryRemove(auth.Value.Token, out _);
+    if (auth != null) { using var db = OpenDb(); Identity.Revoke(db, auth.Value.Token); }
     return Results.Ok(new { ok = true });
 });
 
@@ -1179,6 +1244,139 @@ app.MapPost("/api/knowledge/preview", (JsonElement body, HttpRequest req) =>
         answer = result.Answered ? result.Text : "Bu sorunun cevabını belgede bulamadım; müşteriye temsilciye aktarım önerilir.",
         reason = result.Reason,
     });
+});
+
+// ================= EKİP: davet, rol, üyelikten çıkarma, oturum iptali (yalnızca sahip; RolePolicy) =================
+app.MapPost("/api/team/invites", (JsonElement body, HttpRequest req) =>
+{
+    var a = RequireAuth(req); if (a == null) return Results.Unauthorized();
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, a.Value.UserId); if (st == null) return Results.NotFound();
+    string role = StrProp(body, "role");
+    string token = Identity.CreateInvite(db, st.Value.StoreId, role, a.Value.UserId);
+    // E-posta servisi seçilmediği için bağlantı panelde gösterilir (Prompt 11'de e-posta servisi kararı).
+    return Results.Ok(new { inviteToken = token, inviteUrl = $"{req.Scheme}://{req.Host}/#davet={token}", role, expiresInDays = 7 });
+});
+app.MapPost("/api/auth/accept-invite", (JsonElement body) =>
+{
+    string token = StrProp(body, "token"), fullName = StrProp(body, "fullName").Trim(), username = StrProp(body, "username").Trim().ToLowerInvariant(), password = StrProp(body, "password");
+    if (fullName.Length < 2 || username.Length < 3 || password.Length < 8)
+        return Results.BadRequest(new { detail = "Ad, kullanıcı adı (≥ 3) ve şifre (≥ 8) gerekli." });
+    using var db = OpenDb();
+    using var tx = db.BeginTransaction();
+    long userId;
+    using (var ins = db.CreateCommand())
+    {
+        ins.Transaction = tx;
+        ins.CommandText = "INSERT INTO users(full_name, username, password_hash, created_at) VALUES($f,$u,$p,$c); SELECT last_insert_rowid();";
+        ins.Parameters.AddWithValue("$f", fullName); ins.Parameters.AddWithValue("$u", username);
+        ins.Parameters.AddWithValue("$p", HashPassword(password)); ins.Parameters.AddWithValue("$c", NowStr());
+        try { userId = Convert.ToInt64(ins.ExecuteScalar()); }
+        catch (SqliteException) { return Results.Conflict(new { detail = "Bu kullanıcı adı kullanılıyor." }); }
+    }
+    try { Identity.AcceptInvite(db, token, userId); }
+    catch (StoreError e) { tx.Rollback(); return Results.Json(new { detail = e.Message }, statusCode: e.Status); }
+    tx.Commit();
+    return Results.Ok(BuildUserSessionPayload(db, userId, "password"));
+});
+app.MapGet("/api/team/members", (HttpRequest req) =>
+{
+    var a = RequireAuth(req); if (a == null) return Results.Unauthorized();
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, a.Value.UserId); if (st == null) return Results.NotFound();
+    using var c = db.CreateCommand();
+    c.CommandText = """
+        SELECT u.id, u.full_name, u.username, m.role, m.created_at,
+          (SELECT count(*) FROM auth_sessions s WHERE s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at > datetime('now')) active_sessions,
+          EXISTS(SELECT 1 FROM user_totp t WHERE t.user_id=u.id AND t.enabled=1) totp
+        FROM store_members m JOIN users u ON u.id=m.user_id WHERE m.store_id=$s ORDER BY m.created_at
+        """;
+    c.Parameters.AddWithValue("$s", st.Value.StoreId);
+    using var r = c.ExecuteReader();
+    var list = new List<object>();
+    while (r.Read()) list.Add(new { userId = r.GetInt64(0), name = r.GetString(1), username = r.GetString(2), role = r.GetString(3), since = r.GetString(4), activeSessions = r.GetInt64(5), totp = r.GetInt64(6) == 1 });
+    return Results.Ok(list);
+});
+IResult? MemberGuard(SqliteConnection db, long storeId, long targetUser, out string currentRole)
+{
+    currentRole = "";
+    using var c = db.CreateCommand();
+    c.CommandText = "SELECT role FROM store_members WHERE store_id=$s AND user_id=$u";
+    c.Parameters.AddWithValue("$s", storeId); c.Parameters.AddWithValue("$u", targetUser);
+    if (c.ExecuteScalar() is not string role) return Results.NotFound(new { detail = "Üye bulunamadı." });
+    currentRole = role;
+    return null;
+}
+long OwnerCount(SqliteConnection db, long storeId)
+{
+    using var c = db.CreateCommand();
+    c.CommandText = "SELECT count(*) FROM store_members WHERE store_id=$s AND role='owner'";
+    c.Parameters.AddWithValue("$s", storeId);
+    return (long)c.ExecuteScalar()!;
+}
+app.MapPut("/api/team/members/{userId:long}", (long userId, JsonElement body, HttpRequest req) =>
+{
+    var a = RequireAuth(req); if (a == null) return Results.Unauthorized();
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, a.Value.UserId); if (st == null) return Results.NotFound();
+    if (MemberGuard(db, st.Value.StoreId, userId, out var current) is { } miss) return miss;
+    string role = StrProp(body, "role");
+    if (Identity.Rank(role) < 0) return Results.BadRequest(new { detail = "Geçersiz rol." });
+    if (current == "owner" && role != "owner" && OwnerCount(db, st.Value.StoreId) <= 1) return Results.Conflict(new { detail = "Mağazanın en az bir sahibi kalmalı." });
+    using var c = db.CreateCommand();
+    c.CommandText = "UPDATE store_members SET role=$r WHERE store_id=$s AND user_id=$u";
+    c.Parameters.AddWithValue("$r", role); c.Parameters.AddWithValue("$s", st.Value.StoreId); c.Parameters.AddWithValue("$u", userId);
+    c.ExecuteNonQuery();
+    return Results.Ok(new { ok = true });
+});
+app.MapDelete("/api/team/members/{userId:long}", (long userId, HttpRequest req) =>
+{
+    var a = RequireAuth(req); if (a == null) return Results.Unauthorized();
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, a.Value.UserId); if (st == null) return Results.NotFound();
+    if (MemberGuard(db, st.Value.StoreId, userId, out var current) is { } miss) return miss;
+    if (current == "owner" && OwnerCount(db, st.Value.StoreId) <= 1) return Results.Conflict(new { detail = "Mağazanın en az bir sahibi kalmalı." });
+    using var c = db.CreateCommand();
+    c.CommandText = "DELETE FROM store_members WHERE store_id=$s AND user_id=$u";
+    c.Parameters.AddWithValue("$s", st.Value.StoreId); c.Parameters.AddWithValue("$u", userId);
+    c.ExecuteNonQuery();
+    Identity.RevokeAll(db, userId);
+    return Results.Ok(new { ok = true });
+});
+app.MapPost("/api/team/members/{userId:long}/revoke-sessions", (long userId, HttpRequest req) =>
+{
+    var a = RequireAuth(req); if (a == null) return Results.Unauthorized();
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, a.Value.UserId); if (st == null) return Results.NotFound();
+    if (MemberGuard(db, st.Value.StoreId, userId, out _) is { } miss) return miss;
+    return Results.Ok(new { revoked = Identity.RevokeAll(db, userId) });
+});
+// İki adımlı doğrulama (TOTP, isteğe bağlı): kur → kodla doğrula → açık.
+app.MapPost("/api/auth/totp/setup", (HttpRequest req) =>
+{
+    var a = RequireAuth(req); if (a == null) return Results.Unauthorized();
+    using var db = OpenDb();
+    string secret = Identity.NewTotpSecret();
+    using var c = db.CreateCommand();
+    c.CommandText = "INSERT OR REPLACE INTO user_totp(user_id,secret,enabled,created_at) VALUES($u,$s,0,$n)";
+    c.Parameters.AddWithValue("$u", a.Value.UserId); c.Parameters.AddWithValue("$s", secret); c.Parameters.AddWithValue("$n", NowStr());
+    c.ExecuteNonQuery();
+    return Results.Ok(new { secret, otpauth = $"otpauth://totp/HelpNest:{a.Value.UserId}?secret={secret}&issuer=HelpNest" });
+});
+app.MapPost("/api/auth/totp/enable", (JsonElement body, HttpRequest req) =>
+{
+    var a = RequireAuth(req); if (a == null) return Results.Unauthorized();
+    using var db = OpenDb();
+    using var c = db.CreateCommand();
+    c.CommandText = "SELECT secret FROM user_totp WHERE user_id=$u";
+    c.Parameters.AddWithValue("$u", a.Value.UserId);
+    if (c.ExecuteScalar() is not string secret) return Results.BadRequest(new { detail = "Önce kurulum yapın." });
+    if (!Identity.VerifyTotp(secret, StrProp(body, "code").Trim())) return Results.BadRequest(new { detail = "Kod hatalı." });
+    using var u = db.CreateCommand();
+    u.CommandText = "UPDATE user_totp SET enabled=1 WHERE user_id=$u";
+    u.Parameters.AddWithValue("$u", a.Value.UserId);
+    u.ExecuteNonQuery();
+    return Results.Ok(new { enabled = true });
 });
 
 // Tek HelpNest paneli (Gelen Kutusu, kurulum, ekip, raporlar, modeller): mağaza yalnızca oturumdan türetilir.
@@ -1809,6 +2007,8 @@ StoreApi.Map(app, projectRoot, dbPath, req =>
 
 app.MapPost("/api/merchant/demo-session", (HttpRequest req) =>
 {
+    // Yerel demo kolaylığı yalnızca Development ortamında (baslat.bat ASPNETCORE_ENVIRONMENT=Development ayarlar).
+    if (!app.Environment.IsDevelopment()) return Results.NotFound();
     int shopPort = int.TryParse(Environment.GetEnvironmentVariable("HELPNEST_SHOP_PORT"), out var configuredShopPort)
         ? configuredShopPort : 8000;
     string host = req.Host.Host;
@@ -1833,4 +2033,10 @@ app.MapPost("/api/merchant/demo-session", (HttpRequest req) =>
     return Results.Ok(BuildUserSessionPayload(db, ownerId, "local_demo"));
 });
 
+// İzolasyon test takımı için uç nokta listesi (yalnızca Development). Yeni uç nokta tests/isolation-endpoints.json'da yoksa test kırılır.
+if (app.Environment.IsDevelopment())
+    app.MapGet("/api/_endpoints", (Microsoft.AspNetCore.Routing.EndpointDataSource source) => Results.Ok(source.Endpoints
+        .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+        .SelectMany(e => (e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.IHttpMethodMetadata>()?.HttpMethods ?? ["*"]).Select(m => new { method = m, pattern = "/" + e.RoutePattern.RawText!.TrimStart('/') }))
+        .Distinct().OrderBy(e => e.pattern).ThenBy(e => e.method)));
 app.Run();

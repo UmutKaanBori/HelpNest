@@ -123,7 +123,11 @@ public static class StoreApi
         var vision = new VisionService(root);
         var agent = new ConversationAgent(Open, llmProvider ?? new OllamaLlmProvider(), helpnest);
         app.Lifetime.ApplicationStopped.Register(vision.Dispose);
-        var sessions = new ConcurrentDictionary<string, (long Id, DateTime Expiry)>();
+        // Müşteri oturumları kalıcı: customer_sessions tablosu, anahtarın SHA-256 özeti saklanır (Prompt 08).
+        using (var sdb = Open()) sdb.Execute("""
+            CREATE TABLE IF NOT EXISTS customer_sessions(token_hash TEXT PRIMARY KEY, uid INTEGER NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+            CREATE INDEX IF NOT EXISTS idx_customer_sessions_uid ON customer_sessions(uid);
+            """);
 
         var widgetSigningKey = System.Text.Encoding.UTF8.GetBytes(
             Environment.GetEnvironmentVariable("WIDGET_SESSION_SECRET")
@@ -211,15 +215,17 @@ public static class StoreApi
             if (TryValidateWidgetSessionToken(rawToken, expectedStoreId, out long widgetUid, out _))
                 return widgetUid;
 
-            if (!sessions.TryGetValue(rawToken, out var session) || session.Expiry < DateTime.UtcNow)
-                throw new StoreError(401, "Oturum açın.");
-
-            return session.Id;
+            using (var sdb = Open())
+            {
+                long id = sdb.Number("SELECT uid FROM customer_sessions WHERE token_hash=$p0 AND expires_at > datetime('now')", Identity.Hash(rawToken));
+                if (id <= 0) throw new StoreError(401, "Oturum açın.");
+                return id;
+            }
         }
         object Session(StoreDb db, long uid)
         {
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-            sessions[token] = (uid, DateTime.UtcNow.AddHours(8));
+            db.Execute("INSERT INTO customer_sessions(token_hash,uid,expires_at) VALUES($p0,$p1,datetime('now','+8 hours'))", Identity.Hash(token), uid);
             var user = db.Rows("SELECT id,ad,email,rol,adres FROM kullanicilar WHERE id=$p0", uid).Single();
             user["token"] = token;
             return user;
@@ -544,14 +550,13 @@ public static class StoreApi
             db.Commit();
             foreach (var photo in photos.Where(name => name != "" && Path.GetFileName(name) == name))
                 try { File.Delete(Path.Combine(uploads, photo)); } catch (IOException) { /* Veritabanı silme işlemi tamamlandı. */ }
-            foreach (var session in sessions.Where(entry => entry.Value.Id == uid).ToArray())
-                sessions.TryRemove(session.Key, out _);
+            using (var sdb = Open()) sdb.Execute("DELETE FROM customer_sessions WHERE uid=$p0", uid);
             return Results.Ok(new { ok = true });
         });
 
         app.MapPost("/cikis", (HttpRequest req) =>
         {
-            sessions.TryRemove(req.Headers.Authorization.ToString().Replace("Bearer ", ""), out _);
+            using (var sdb = Open()) sdb.Execute("DELETE FROM customer_sessions WHERE token_hash=$p0", Identity.Hash(req.Headers.Authorization.ToString().Replace("Bearer ", "")));
             return Results.Ok(new { ok = true });
         });
 

@@ -3,6 +3,8 @@ chcp 65001 >nul
 cd /d "%~dp0"
 set DOTNET_CLI_TELEMETRY_OPTOUT=1
 set DOTNET_NOLOGO=1
+rem Yerel demo kolayliklari (otomatik magaza paneli oturumu, gelistirme izleri) yalnizca Development ortaminda acilir.
+if not defined ASPNETCORE_ENVIRONMENT set "ASPNETCORE_ENVIRONMENT=Development"
 rem Yerel NestLM sunucusu (pencere-2-yerel-model.bat) aciksa otomatik baglanir; kapaliysa kural/politika akisina duser.
 if not defined HELPNEST_LLM_BACKEND set "HELPNEST_LLM_BACKEND=llamacpp"
 if not defined HELPNEST_LLM_URL set "HELPNEST_LLM_URL=http://127.0.0.1:8080"
