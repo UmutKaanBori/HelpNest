@@ -4,6 +4,79 @@ using HelpNestApp;
 /// <summary>Niyet modeli, varlık çıkarımı, karar politikası ve kayıt defteri testleri (Prompt 03).</summary>
 static class MlTests
 {
+    static void KnowledgeTests(string root, Action<bool, string> check)
+    {
+        // Sadakat kontrolü
+        string src = "Standart kargo ücreti 49,90 TL'dir. 250 TL ve üzeri siparişlerde kargo ücretsizdir.";
+        check(Faithfulness.Check("Kargo ücreti 49,90 TL, 250 TL üzeri ücretsiz.", [src], null, out _), "faithfulness: numbers present in the source pass");
+        check(!Faithfulness.Check("Kargo ücreti 39,90 TL.", [src], null, out var bad) && bad.SequenceEqual(["39.9"]), "faithfulness: an invented amount is rejected");
+        check(!Faithfulness.Check("İade süresi 14 gündür.", ["İade süresi 48 saattir."], null, out _), "faithfulness: an invented duration is rejected");
+        check(Faithfulness.Check("#42 numaralı siparişinizde iade talebini 19 Aralık 2026 tarihine kadar açabilirsiniz.", ["Teslimden itibaren 48 saat içinde iade."],
+            ["42", "19 Aralık 2026"], out _), "faithfulness: computed database values (order no, date) are allowed");
+        check(Faithfulness.Check("Toplam 1.000,50 TL.", ["tutar 1000,5 TL"], null, out _), "faithfulness: Turkish thousand/decimal separators are normalised");
+
+        // Embedding olmadan arama çalışır (BM25), ve aynı arayıcı embedding ile hibrit olur
+        var sentences = new List<KbSentence>
+        {
+            new("a", "Ödeme", "Tüm ödemeler cüzdan bakiyesi üzerinden yapılır."),
+            new("b", "Kargo", "Standart kargo ücreti 49,90 TL'dir."),
+            new("c", "İade", "Teslimden itibaren 48 saat içinde fotoğraflı iade talebi oluşturulabilir."),
+        };
+        var bm25Only = new HybridRetriever(sentences, null);
+        check(!bm25Only.UsesEmbedding && bm25Only.Search("kargo ücreti ne kadar")[0].Sentence.Id == "b", "retrieval works without the embedding model (BM25 only)");
+        var ans = AnswerabilityModel.TryLoad(root, out var ansStatus);
+        check(ans != null, $"answerability model loads from registry ({ansStatus})");
+        var noEmb = KnowledgeService.Answer(bm25Only, ans, "taksit var mı", KnowledgeService.Mode.Strict);
+        check(!noEmb.Answered, "BM25-only answerability declines an unanswerable question");
+
+        // Cevaplanabilirlik Python ↔ C#
+        if (ans != null)
+        {
+            double maxDiff = 0; int n = 0;
+            foreach (var line in File.ReadAllLines(Path.Combine(root, "ml", "retrieval", "data", "answerability_parity.jsonl")))
+            {
+                var row = JsonSerializer.Deserialize<JsonElement>(line);
+                var f = row.GetProperty("features").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetDouble());
+                double p = ans.Probability(f, row.GetProperty("variant").GetString() == "full");
+                maxDiff = Math.Max(maxDiff, Math.Abs(p - row.GetProperty("prob").GetDouble())); n++;
+            }
+            check(n > 0 && maxDiff < 1e-6, $"answerability Python ↔ C# parity on {n} rows (max diff {maxDiff:E1})");
+        }
+
+        var emb = EmbeddingModel.TryLoad(root, out var embStatus);
+        if (emb == null) { Console.WriteLine($"SKIP embedding testleri: {embStatus} (python ml/retrieval/download_model.py)"); return; }
+        int same = 0, total = 0;
+        var tokFile = new HelpNestApp.UnigramTokenizer(Path.Combine(root, "model", "embedding", "multilingual-e5-small", "tokenizer.json"));
+        foreach (var line in File.ReadAllLines(Path.Combine(root, "ml", "retrieval", "data", "tokenizer_parity.jsonl")))
+        {
+            var row = JsonSerializer.Deserialize<JsonElement>(line);
+            var expected = row.GetProperty("ids").EnumerateArray().Select(x => x.GetInt32()).ToList();
+            if (tokFile.Encode(row.GetProperty("text").GetString()!).SequenceEqual(expected)) same++;
+            total++;
+        }
+        check(same >= total - 2, $"Unigram tokenizer matches Python tokenizers on {same}/{total} texts");
+        double minCos = 1;
+        foreach (var line in File.ReadAllLines(Path.Combine(root, "ml", "retrieval", "data", "embedding_parity.jsonl")))
+        {
+            var row = JsonSerializer.Deserialize<JsonElement>(line);
+            var expected = row.GetProperty("vector").EnumerateArray().Select(x => (float)x.GetDouble()).ToArray();
+            minCos = Math.Min(minCos, EmbeddingModel.Cosine(emb.EmbedRaw(row.GetProperty("text").GetString()!), expected));
+        }
+        // int8 nicemli modelde ONNX Runtime sürümleri (C# 1.20, Python 1.32) farklı çekirdek kullanır; tam eşitlik beklenmez.
+        check(minCos > 0.995, $"C# ONNX embedding matches Python onnxruntime (min cosine {minCos:0.00000}, int8, different ORT versions)");
+        var hybrid = new HybridRetriever(sentences, emb);
+        check(hybrid.UsesEmbedding && hybrid.Search("kapıda ödeme yapabilir miyim")[0].Sentence.Id == "a",
+            "hybrid search finds the wallet-payment sentence for 'kapıda ödeme' without word overlap on 'cüzdan'");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var big = Enumerable.Range(0, 500).Select(i => new KbSentence("x" + i, "Bölüm", $"Politika cümlesi numara {i}: kargo, iade ve ödeme kuralları {i % 17}.")).ToList();
+        var vecs = Enumerable.Range(0, 500).Select(i => Enumerable.Range(0, 384).Select(d => (float)Math.Sin(i * 0.1 + d)).ToArray()).ToArray();
+        var bigIndex = new HybridRetriever(big, emb, vecs);
+        var lat = new List<double>();
+        for (int i = 0; i < 40; i++) { sw.Restart(); bigIndex.Search("kargo ücreti ne kadar " + i, 3); lat.Add(sw.Elapsed.TotalMilliseconds); }
+        lat.Sort();
+        check(lat[(int)(0.95 * (lat.Count - 1))] < 150, $"hybrid search p95 {lat[(int)(0.95 * (lat.Count - 1))]:0.0} ms < 150 ms over 500 sentences");
+    }
+
     public static void Run(string root, Action<bool, string> check)
     {
         var model = IntentModel.TryLoad(root, out var status);
@@ -97,6 +170,8 @@ static class MlTests
             try { IntentFeedback.Record(fb, 1, "t1", "bedava_para", 9); check(false, "invalid label rejected"); }
             catch (StoreError e) { check(e.Status == 400, "intent feedback rejects labels outside the fixed list"); }
         }
+
+        KnowledgeTests(root, check);
 
         // Kayıt defteri: özet uyuşmazsa model yüklenmez
         var entry = ModelRegistry.Load(root).Active("intent-lr")!;

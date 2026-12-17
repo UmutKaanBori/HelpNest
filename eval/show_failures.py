@@ -17,3 +17,6 @@ for r in data["results"]:
     }[kind]
     if hit:
         print(f"{r['id']}#{r['turn']} [{r['expected_intent']}/{r['expected_route']} -> {r['predicted_intent']}/{r['predicted_route']} {r['confidence']}] {r['message']} || {r['answer'][:90]}")
+        if r.get("kb") and "--kb" in sys.argv:
+            kb = json.loads(r["kb"])
+            print(f"      kb p={kb['p']} thr={kb['threshold']} {kb['reason']} | " + " || ".join((c.get("Text") or c.get("text"))[:60] for c in kb["candidates"]))

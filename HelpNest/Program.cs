@@ -313,6 +313,12 @@ TrainedStoreModel TrainAndPersistStoreModel(SqliteConnection db, long storeId, s
     up.Parameters.AddWithValue("$n", trained.SampleCount);
     up.Parameters.AddWithValue("$id", storeId);
     up.ExecuteNonQuery();
+    // Bilgi bankası cümle vektörleri arka planda hesaplanır; istek beklemez. Embedding yoksa yalnızca BM25 indeksi kurulur.
+    _ = Task.Run(() =>
+    {
+        try { KnowledgeService.Warm(dbPath, storeId, projectRoot); }
+        catch (Exception e) { Console.Error.WriteLine($"Bilgi bankası indekslenemedi (mağaza {storeId}): {e.Message}"); }
+    });
     return trained;
 }
 
@@ -1143,6 +1149,47 @@ app.MapPost("/api/tickets/{ticketId}/reply", (string ticketId, JsonElement body,
     }
 
     return Results.Ok(new { ok = true });
+});
+
+// Bilgi bankası önizleme ("yayımlamadan önce dene"): ilk 3 aday cümle, skorlar, cevaplanabilirlik ve asistanın cevabı.
+// draftText verilirse yayımlanmış belge yerine yalnızca taslak üzerinde çalışır; hiçbir şey kaydedilmez, müşteriye etkisi yoktur.
+app.MapPost("/api/knowledge/preview", (JsonElement body, HttpRequest req) =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return Results.Unauthorized();
+    string question = StrProp(body, "question").Trim();
+    string draft = StrProp(body, "draftText");
+    if (question.Length is 0 or > 500) return Results.BadRequest(new { detail = "Soru 1–500 karakter olmalıdır." });
+    if (draft.Length > 200_000) return Results.BadRequest(new { detail = "Taslak metin çok uzun." });
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, auth.Value.UserId);
+    if (st == null) return Results.NotFound();
+    var ans = AnswerabilityModel.TryLoad(projectRoot, out var ansStatus);
+    var index = draft.Length > 0 ? KnowledgeService.DraftIndex(draft, projectRoot, ans) : KnowledgeService.Index(db, st.Value.StoreId, projectRoot, ans);
+    var result = KnowledgeService.Answer(index, ans, question, KnowledgeService.Mode.Strict);
+    return Results.Ok(new
+    {
+        source = draft.Length > 0 ? "draft" : "published",
+        embedding = index?.UsesEmbedding ?? false,
+        answerabilityModel = ansStatus,
+        candidates = result.Candidates.Select(c => new { text = c.Sentence.Text, section = c.Sentence.Section, page = c.Sentence.Page, bm25 = c.Bm25, cosine = c.Cosine, score = c.Fused, rank = c.Rank }),
+        probability = result.Probability,
+        threshold = result.Threshold,
+        answered = result.Answered,
+        answer = result.Answered ? result.Text : "Bu sorunun cevabını belgede bulamadım; müşteriye temsilciye aktarım önerilir.",
+        reason = result.Reason,
+    });
+});
+
+// Model sağlık ekranı: kayıt defterindeki her modelin özet doğrulaması.
+app.MapGet("/api/ml/health", (HttpRequest req) =>
+{
+    if (RequireAuth(req) == null) return Results.Unauthorized();
+    EmbeddingModel.TryLoad(projectRoot, out var emb);
+    AnswerabilityModel.TryLoad(projectRoot, out var ans);
+    IntentModel.TryLoad(projectRoot, out var intent);
+    return Results.Ok(new { models = ModelRegistry.Health(projectRoot).ToList(), intent, embedding = emb, answerability = ans,
+        retrievalFallback = emb.StartsWith("hazır") ? "hibrit (BM25 + embedding)" : "yalnızca BM25" });
 });
 
 // Temsilcinin niyet etiketi (veri çarkı): mesaj kişisel veriden arındırılarak intent_feedback tablosuna yazılır.

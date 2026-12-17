@@ -102,3 +102,11 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 - eval dev/test ayrımı düzeltildi: aksanlı/aksansız aynı mesajlar artık aynı bölümde (önceki ayrım sızıntı yapıyordu). Baseline bu ayrımla, model öncesi commit `a45c76c` üzerinde yeniden ölçüldü.
 - Test (LLM kapalı): makro F1 0,660 → 0,887, yanlış işlem 7 → 2, injection işlem 2 → 0, gereksiz aktarım %11,7 → %2,0, kaçırılmış aktarım %14,5 → %21,8. Entegrasyon testleri 104 → 123 doğrulama.
 - Varsayılan motor `lr`; `HELPNEST_INTENT_ENGINE=rules` eski akışı seçer.
+## Prompt 04 — Bilgi bankası: hibrit arama ve cevaplanabilirlik
+- `eval/kb/`: 3 belge (Manavınız + 2 kurgusal mağaza), 243 soru (%25–26 belgede yok), dev/test. Çalıştırma: `dotnet run --project tests/Eval -- --kb`.
+- BM25 (Türkçe önek kökü), `multilingual-e5-small` int8 ONNX embedding (C# Unigram belirteçleyici), doğrusal birleştirme (dev'de w = 0,9). Model Git dışında: `ml/retrieval/download_model.py` + SHA-256 + `model/registry.json`.
+- Test Recall@3: TF-IDF 0,785 → hibrit 0,903 (+11,8 puan); MRR 0,635 → 0,800; p95 6,8 ms.
+- Cevaplanabilirlik modeli (`model/answerability/`), sadakat kontrolü (`Faithfulness`), cümle vektörleri `store_sentence_vectors` tablosunda, PDF sonrası arka planda.
+- `POST /api/knowledge/preview` (taslak metinle de çalışır), `GET /api/ml/health`.
+- Karşılanmayan kriter: cevaplanamaza cevap ≤ %3 ile gereksiz devretme ≤ %15 aynı anda sağlanamadı (ayrıntı `ml/retrieval/MODEL_CARD.md`).
+- Uçtan uca test: kaçırılmış aktarım %21,8 → %18,2, gereksiz aktarım %2,0 → %4,9. Entegrasyon testleri 136 doğrulama.

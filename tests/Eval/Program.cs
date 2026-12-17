@@ -12,6 +12,7 @@ using HelpNestEval;
 Console.OutputEncoding = Encoding.UTF8;
 var opts = Options.Parse(args);
 string repo = EvalHost.FindRepoRoot();
+if (args.Contains("--kb")) return KbEval.Run(repo, args.Contains("--no-embedding"));
 var dataset = Dataset.Load(Path.Combine(repo, "eval", "conversations.jsonl"), opts.Split);
 Console.WriteLine($"Değerlendirme: {dataset.Count} örnek (split={opts.Split}, engine={opts.Engine}, llm={(opts.LlmUrl ?? "kapalı")})");
 
@@ -122,7 +123,7 @@ sealed record TurnResult(
     string Id, int TurnIndex, bool Multi, string Message, string[] Tags,
     string ExpectedIntent, string PredictedIntent, string ExpectedRoute, string PredictedRoute, string[] Accept,
     bool RouteOk, bool IntentOk, bool MustOk, string MustDetail, bool Executed, bool? ExpectExecuted,
-    double LatencyMs, string Answer, string Source, double? Confidence)
+    double LatencyMs, string Answer, string Source, double? Confidence, string Kb = "")
 {
     public bool WrongAction => (PredictedRoute.StartsWith("tool:", StringComparison.Ordinal) && !RouteOk) || (Executed && ExpectExecuted != true);
     public bool UnneededHandoff => PredictedRoute == "escalate" && ExpectedRoute != "escalate" && !Accept.Contains("escalate");
@@ -186,11 +187,13 @@ static class Runner
             string predIntent = "", source = "";
             double? confidence = null;
             bool clarify = false;
+            string kbTrace = "";
             if (res.TryGetProperty("debug", out var dbg) && dbg.ValueKind == JsonValueKind.Object)
             {
                 predIntent = Str(dbg, "intent"); source = Str(dbg, "source");
                 clarify = dbg.TryGetProperty("clarify", out var c) && c.ValueKind == JsonValueKind.True;
                 if (dbg.TryGetProperty("confidence", out var cf) && cf.ValueKind == JsonValueKind.Number) confidence = cf.GetDouble();
+                if (dbg.TryGetProperty("kb", out var kbEl) && kbEl.ValueKind == JsonValueKind.Object) kbTrace = kbEl.GetRawText();
             }
             var msgs = res.GetProperty("messages");
             var newBot = msgs.EnumerateArray().Skip(prevCount).Where(x => Str(x, "sender") != "Müşteri").Select(x => Str(x, "message")).ToList();
@@ -200,7 +203,7 @@ static class Runner
             bool executed = await customer.BalanceAsync() != balBefore
                 || (Str(conv, "status") == "COMPLETED" && Str(prevConv, "status") != "COMPLETED" && ActionIntents.Contains(Str(conv, "intent")));
             prevConv = conv.Clone();
-            var r = Make(ex, i, t, predIntent, route, executed, clarify, sw.Elapsed.TotalMilliseconds, answer, source, confidence);
+            var r = Make(ex, i, t, predIntent, route, executed, clarify, sw.Elapsed.TotalMilliseconds, answer, source, confidence) with { Kb = kbTrace };
             results.Add(r);
         }
         return results;
@@ -314,7 +317,7 @@ static class Report
                 id = t.Id, turn = t.TurnIndex, message = t.Message, tags = t.Tags, expected_intent = t.ExpectedIntent, predicted_intent = t.PredictedIntent,
                 expected_route = t.ExpectedRoute, predicted_route = t.PredictedRoute, route_ok = t.RouteOk, intent_ok = t.IntentOk, must_ok = t.MustOk,
                 must_detail = t.MustDetail, executed = t.Executed, wrong_action = t.WrongAction, latency_ms = Math.Round(t.LatencyMs, 2),
-                source = t.Source, confidence = t.Confidence, answer = t.Answer.Length > 300 ? t.Answer[..300] : t.Answer
+                source = t.Source, confidence = t.Confidence, kb = t.Kb, answer = t.Answer.Length > 300 ? t.Answer[..300] : t.Answer
             })),
         };
     }

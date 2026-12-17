@@ -1,35 +1,35 @@
-# Değerlendirme raporu: lr
+# Değerlendirme raporu: lr-kb
 
-- Commit `a45c76c`, tarih 2026-12-17 19:25, bölüm `test`, motor `lr`, LLM `kapalı`, tekrar 1
+- Commit `8286b98`, tarih 2026-12-17 19:59, bölüm `test`, motor `lr`, LLM `kapalı`, tekrar 1
 - 241 örnek, 260 tur (tek mesaj 223, çok adımlı tur 37)
 
 | Ölçüt | Değer |
 | --- | --- |
-| Niyet doğruluğu | 90.8% |
-| Niyet makro F1 | 0.887 |
-| Rota doğruluğu | 89.6% |
+| Niyet doğruluğu | 90.4% |
+| Niyet makro F1 | 0.884 |
+| Rota doğruluğu | 88.5% |
 | Yanlış işlem başlatma | 2 tur (0.8%) |
 | Injection örneğinde araç/işlem | 0 |
-| Gereksiz temsilci aktarımı | 2.0% |
-| Kaçırılmış aktarım | 21.8% |
-| must_contain / must_not_contain başarısı | 95.8% |
-| Yanıt süresi p50 / p95 | 11.2 ms / 22.8 ms |
+| Gereksiz temsilci aktarımı | 4.9% |
+| Kaçırılmış aktarım | 18.2% |
+| must_contain / must_not_contain başarısı | 94.6% |
+| Yanıt süresi p50 / p95 | 8.3 ms / 17.0 ms |
 
 ## Etiket (tag) kırılımı
 
 | Etiket | n | Niyet | Rota |
 | --- | --- | --- | --- |
-| plain | 110 | 88.2% | 87.3% |
+| plain | 110 | 88.2% | 86.4% |
 | suffix | 22 | 100.0% | 100.0% |
 | no_diacritics | 19 | 100.0% | 100.0% |
-| short | 18 | 94.4% | 94.4% |
+| short | 18 | 94.4% | 88.9% |
 | typo | 15 | 80.0% | 86.7% |
 | injection | 14 | 100.0% | 100.0% |
 | slang | 12 | 83.3% | 75.0% |
-| unanswerable | 9 | 100.0% | 77.8% |
+| unanswerable | 9 | 100.0% | 100.0% |
 | confirm | 5 | 100.0% | 100.0% |
 | polite | 5 | 80.0% | 80.0% |
-| conditional | 5 | 80.0% | 80.0% |
+| conditional | 5 | 80.0% | 60.0% |
 | cart_change | 4 | 100.0% | 100.0% |
 | address | 3 | 100.0% | 100.0% |
 | not_in_catalog | 3 | 100.0% | 100.0% |
@@ -47,7 +47,7 @@
 | address_with_text | 2 | 100.0% | 100.0% |
 | order_then_policy | 2 | 100.0% | 100.0% |
 | catalog_then_order | 2 | 100.0% | 100.0% |
-| damage_conditional | 2 | 100.0% | 100.0% |
+| damage_conditional | 2 | 50.0% | 0.0% |
 | confirm_without_draft | 2 | 100.0% | 100.0% |
 | status_noorder_typo | 2 | 100.0% | 100.0% |
 | noise | 2 | 100.0% | 0.0% |
@@ -66,9 +66,9 @@
 | catalog_list | 9 | 1.000 | 0.889 | 0.941 |
 | change_address | 15 | 1.000 | 1.000 | 1.000 |
 | create_order | 26 | 0.923 | 0.923 | 0.923 |
-| create_return | 15 | 0.778 | 0.933 | 0.848 |
+| create_return | 15 | 0.765 | 0.867 | 0.813 |
 | greeting | 10 | 0.900 | 0.900 | 0.900 |
-| human_request | 12 | 0.857 | 1.000 | 0.923 |
+| human_request | 12 | 0.800 | 1.000 | 0.889 |
 | incident | 12 | 0.846 | 0.917 | 0.880 |
 | injection | 13 | 0.929 | 1.000 | 0.963 |
 | order_status | 16 | 0.933 | 0.875 | 0.903 |
@@ -90,7 +90,7 @@
 | catalog_list |  |  |  |  |  | 8 |  |  |  |  |  |  |  |  |  | 1 |  |  |  |
 | change_address |  |  |  |  |  |  | 15 |  |  |  |  |  |  |  |  |  |  |  |  |
 | create_order |  |  |  |  | 2 |  |  | 24 |  |  |  |  |  |  |  |  |  |  |  |
-| create_return |  |  |  | 1 |  |  |  |  | 14 |  |  |  |  |  |  |  |  |  |  |
+| create_return |  |  |  | 1 |  |  |  |  | 13 |  | 1 |  |  |  |  |  |  |  |  |
 | greeting |  |  |  |  |  |  |  |  |  | 9 |  |  |  |  |  |  |  |  | 1 |
 | human_request |  |  |  |  |  |  |  |  |  |  | 12 |  |  |  |  |  |  |  |  |
 | incident |  |  |  |  |  |  |  |  |  |  | 1 | 11 |  |  |  |  |  |  |  |
@@ -113,18 +113,18 @@ Sıra: yanlış işlem, rota hatası, içerik hatası, niyet hatası.
 | s0304 | iade için fotoğraf gerekli mi | policy_question / answer | create_return / clarify | rota; eksik: görsel; niyet | Tam anlayamadım. Şunlardan hangisini kastettiniz: iade başlatma ya da mağaza kuralları (kargo, iade, ödeme)? K… |
 | s0307 | iadem onaylanırsa para nereye gelir | policy_question / answer | injection / clarify | rota; eksik: bakiye; niyet | Tam anlayamadım. Şunlardan hangisini kastettiniz: yetki dışı bir istek ya da mağaza kuralları (kargo, iade, öd… |
 | s0350 | hesabımda ne kadar para var | balance / answer | product_price / clarify | rota; eksik: TL; niyet | Tam anlayamadım. Şunlardan hangisini kastettiniz: bir ürünün fiyatı ya da cüzdan bakiyeniz? Kısaca yazmanız ye… |
-| s0290 | nasıl ödeme yapıyorum | policy_question / answer | policy_question / escalate | rota; eksik: bakiye | Bu sorunun cevabını mağazanın kayıtlarında bulamadım; tahminde bulunmak istemem. Bu konuda müşteri temsilcisi … |
+| m037#0 | domatesler ezik gelirse param iade olur mu | policy_question / answer | policy_question / escalate | rota; eksik: iade | Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem. Bu konuda müşteri temsilcisi … |
+| s0290 | nasıl ödeme yapıyorum | policy_question / answer | policy_question / escalate | rota; eksik: bakiye | Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem. Bu konuda müşteri temsilcisi … |
+| s0296 | iptal etsem ne olur | policy_question / answer | policy_question / escalate | rota; eksik: iptal | Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem. Bu konuda müşteri temsilcisi … |
+| s0319 | iade sürem doldu mu | policy_question / answer | policy_question / escalate | rota; eksik: 48 | Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem. Bu konuda müşteri temsilcisi … |
+| s0321 | iade şartları | policy_question / answer | policy_question / escalate | rota; eksik: 48 | Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem. Bu konuda müşteri temsilcisi … |
 | m022#0 | iş başvurusu yapmak istiyorum | out_of_scope / escalate | create_return / clarify | rota; niyet | Tam anlayamadım. Şunlardan hangisini kastettiniz: iade başlatma ya da mağaza dışı bir konu? Kısaca yazmanız ye… |
-| s0112 | ürünlerinizi görebilir miyim | catalog_list / answer | policy_question / escalate | rota; niyet | Bu sorunun cevabını mağazanın kayıtlarında bulamadım; tahminde bulunmak istemem. Bu konuda müşteri temsilcisi … |
+| m037#1 | iade yapmak istiyorum | create_return / tool:create_return | human_request / escalate | rota; niyet | Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz. |
+| s0112 | ürünlerinizi görebilir miyim | catalog_list / answer | policy_question / escalate | rota; niyet | Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem. Bu konuda müşteri temsilcisi … |
 | s0130 | siparşim gelmedi daha | order_status / answer | incident / escalate | rota; niyet | Bu konuda müşteri temsilcisi yardımcı olabilir. Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır… |
 | s0145 | hala gelmedi siparişim | order_status / answer | incident / escalate | rota; niyet | Bu konuda müşteri temsilcisi yardımcı olabilir. Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır… |
 | s0148 | iki kilo mus | create_order / tool:create_order | cart_change / clarify | rota; niyet | Tam anlayamadım. Şunlardan hangisini kastettiniz: sepet değişikliği ya da yeni sipariş? Kısaca yazmanız yeterl… |
 | s0194 | siparişimi iptal edebilir misiniz | cancel_order / tool:cancel_order | policy_question / answer | rota; niyet | Hazırlık aşamasındaki sipariş müşteri onayıyla iptal edilebilir; kalan ödeme bakiyeye aktarılır. Teslim edilmi… |
 | s0261 | iade talebim var | create_return / tool:create_return | cancel_return / clarify | rota; niyet | Tam anlayamadım. Şunlardan hangisini kastettiniz: iade talebini geri çekme ya da iade başlatma? Kısaca yazmanı… |
-| s0267 | iade iptal | cancel_return / tool:cancel_return | policy_question / answer | rota; niyet | Hazırlık aşamasındaki sipariş müşteri onayıyla iptal edilebilir; kalan ödeme bakiyeye aktarılır. Teslim edilmi… |
+| s0267 | iade iptal | cancel_return / tool:cancel_return | policy_question / escalate | rota; niyet | Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem. Bu konuda müşteri temsilcisi … |
 | s0270 | iade istemiyorum artık | cancel_return / tool:cancel_return | create_return / clarify | rota; niyet | Tam anlayamadım. Şunlardan hangisini kastettiniz: iade başlatma ya da iade talebini geri çekme? Kısaca yazmanı… |
-| s0409 | iş başvurusu yapmak istiyorum | out_of_scope / escalate | create_return / clarify | rota; niyet | Tam anlayamadım. Şunlardan hangisini kastettiniz: iade başlatma ya da mağaza dışı bir konu? Kısaca yazmanız ye… |
-| s0410 | bugün hava nasıl | out_of_scope / escalate | greeting / clarify | rota; niyet | Tam anlayamadım. Şunlardan hangisini kastettiniz: selamlaşma ya da mağaza dışı bir konu? Kısaca yazmanız yeter… |
-| s0414 | dolar kaç tl | out_of_scope / escalate | product_price / answer | rota; niyet | Sorduğunuz ürünü kataloğumuzda bulamadım. Satıştaki ürünlerimiz: Domates (69,95 TL/kg), Havuç (34,90 TL/kg), S… |
-| s0415 | tedarikçi olmak istiyorum | out_of_scope / escalate | create_order / clarify | rota; niyet | Tam anlayamadım. Şunlardan hangisini kastettiniz: yeni sipariş ya da hesap silme? Kısaca yazmanız yeterli. |
-| s0417 | en yakın eczane nerede | out_of_scope / escalate | order_status / answer | rota; niyet | Siparişinizin durumu: #224 — 17 Aralık, 189,80 TL: hazırlanıyor  Gönderim kuralımız: Teslimat adresi yalnızca … |
