@@ -15,3 +15,7 @@ llm_training/output/
 test.jpg
 .yolo_cfg/
 model/embedding/
+# Eğitim ağırlıkları Git'e girmez (model/best.pt geçmişte eklendi; taşıma kararı kullanıcıda)
+*.pt
+!model/best.pt
+ml/vision/data/

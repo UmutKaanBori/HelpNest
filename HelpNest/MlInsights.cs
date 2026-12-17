@@ -23,7 +23,15 @@ public sealed record VisionAnalysis(
     VisionClassScore[] Top,
     VisionProductScore[] Products,
     ImageQuality Quality,
-    long LatencyMs);
+    long LatencyMs)
+{
+    /// <summary>Kalite sorunu, düşük en yüksek olasılık veya yüksek belirsizlik: otomatik karar yok.</summary>
+    public bool OutOfScope { get; init; }
+    public string[] OodReasons { get; init; } = [];
+    public double Temperature { get; init; } = 1;
+    public string ModelVersion { get; init; } = "";
+    public VisionShadowPrediction? Shadow { get; init; }
+}
 
 public static class ProduceNames
 {

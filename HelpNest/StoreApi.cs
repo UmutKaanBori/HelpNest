@@ -111,6 +111,7 @@ public static class StoreApi
         {
             db.Initialize();
             ConversationAgent.EnsureSchema(db);
+            VisionMlOps.EnsureSchema(db);
             var legacyStore = CommerceTools.Store(db);
             if (legacyStore > 0)
             {
@@ -1061,7 +1062,7 @@ public static class StoreApi
             var bytes = memory.ToArray();
             VisionAnalysis? detail = analyzer == null ? vision.Analyze(bytes) : null;
             (string Label, double Confidence) analysis = detail != null
-                ? (detail.ModelOk ? (detail.Label, detail.Confidence) : (detail.Message + " Temsilci incelemesi gerekli.", 0d))
+                ? VisionMlOps.DecisionInput(detail)
                 : analyzer!.Classify(bytes);
             // Güvenilir biçimde başka bir ürün tanınırsa yanlış ürün için iade kaydı açılmaz.
             var expectedClass = Convert.ToString(rows[0]["sinif_anahtari"]) ?? "";
@@ -1109,6 +1110,7 @@ public static class StoreApi
                     JsonSerializer.Serialize(new { policy, inWindow, paid }),
                     ReturnExplainer.Serialize(checks, detail)
                 );
+                VisionMlOps.AfterReturn(db, db.Number("SELECT last_insert_rowid()"), detail, analysis, policy.Threshold);
 
                 Message(db, ticket, "Müşteri", $"[Görselli İade Talebi - {productName}] {description}");
 
@@ -1130,7 +1132,8 @@ public static class StoreApi
                         escalationWhy, ctx, ticket
                     );
                     Message(db, ticket, "NestAI",
-                        $"{reason} Analiz: {analysis.Label}; güven: %{analysis.Confidence * 100:0.0} (otomatik onay eşiği: %{policy.Threshold * 100:0}). Konuşmanız ürün görseli ve tüm sipariş bağlamıyla otomatik olarak canlı müşteri temsilcimize aktarıldı.");
+                        $"{reason} Analiz: {analysis.Label}; güven: %{analysis.Confidence * 100:0.0} (otomatik onay eşiği: %{policy.Threshold * 100:0}). Konuşmanız ürün görseli ve tüm sipariş bağlamıyla otomatik olarak canlı müşteri temsilcimize aktarıldı."
+                        + (detail is { OutOfScope: true } ? " " + VisionMlOps.RetakeHint : ""));
                 }
 
                 db.Commit();
@@ -1206,6 +1209,81 @@ public static class StoreApi
             var bytes = await ReadPhoto(req, "foto");
             return Results.Ok(vision.Analyze(bytes));
         }).DisableAntiforgery();
+
+        // Temsilci kararlarından mağaza eşiği önerisi. Otomatik uygulanmaz; sahip PUT /api/commerce/policy ile onaylar.
+        app.MapGet("/api/ml/vision/threshold-suggestion", (double? costRatio, HttpRequest req) =>
+        {
+            long store = ownerStore(req) ?? throw new StoreError(401, "Mağaza sahibi oturumu gerekli.");
+            double ratio = Math.Clamp(costRatio ?? 5, 0.1, 100);
+            using var db = Open();
+            var decisions = db.Rows("""
+                SELECT i.guven, i.karar FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id
+                WHERE s.store_id=$p0 AND i.aciklama='Temsilci tarafından incelendi.' AND i.karar IN ('ONAYLANDI','REDDEDILDI')
+                """, store).Select(r => (Convert.ToDouble(r["guven"]), Equals(r["karar"], "ONAYLANDI"))).ToList();
+            return Results.Ok(VisionMlOps.Suggest(decisions, ratio, CommerceTools.Policy(db, store).Threshold));
+        });
+
+        // Gölge model karşılaştırması: aynı iadelerde etkin ve aday modelin uyumu, temsilci kararına göre doğrulukları.
+        app.MapGet("/api/ml/vision/shadow", (HttpRequest req) =>
+        {
+            long store = ownerStore(req) ?? throw new StoreError(401, "Mağaza sahibi oturumu gerekli.");
+            using var db = Open();
+            var rows = db.Rows("""
+                SELECT p.active_label, p.active_confidence, p.shadow_version, p.shadow_label, p.shadow_confidence, i.karar,
+                       i.aciklama='Temsilci tarafından incelendi.' reviewed, u.sinif_anahtari expected
+                FROM vision_shadow_predictions p JOIN iadeler i ON i.id=p.iade_id JOIN siparis_kalemleri k ON k.id=i.kalem_id
+                JOIN siparisler s ON s.id=k.siparis_id JOIN urunler u ON u.id=k.urun_id WHERE s.store_id=$p0
+                """, store);
+            bool RottenExpected(object? label, object? expected) => Equals(label, "rotten" + expected);
+            var reviewed = rows.Where(r => Convert.ToInt64(r["reviewed"]) == 1).ToList();
+            double Acc(string col) => reviewed.Count == 0 ? double.NaN
+                : reviewed.Count(r => RottenExpected(r[col], r["expected"]) == Equals(r["karar"], "ONAYLANDI")) / (double)reviewed.Count;
+            var shadow = ModelRegistry.Load(root).Shadow("vision-produce");
+            return Results.Ok(new
+            {
+                shadowModel = shadow == null ? null : new { shadow.Version, shadow.File },
+                predictions = rows.Count,
+                agreement = rows.Count == 0 ? (double?)null : rows.Count(r => Equals(r["active_label"], r["shadow_label"])) / (double)rows.Count,
+                reviewed = reviewed.Count,
+                activeAccuracyVsAgent = reviewed.Count == 0 ? (double?)null : Acc("active_label"),
+                shadowAccuracyVsAgent = reviewed.Count == 0 ? (double?)null : Acc("shadow_label"),
+            });
+        });
+
+        // Aday modeli etkinleştir: yalnızca mağaza sahibi (Prompt 08'de platform yöneticisine daraltılacak). Özet doğrulanmadan değişmez.
+        app.MapPost("/api/ml/vision/promote", (HttpRequest req) =>
+        {
+            if (ownerStore(req) == null) throw new StoreError(401, "Mağaza sahibi oturumu gerekli.");
+            var promoted = ModelRegistry.Promote(root, "vision-produce");
+            return Results.Ok(new { active = promoted.Version, file = promoted.File });
+        });
+
+        // Aktif öğrenme kuyruğu: eşiğe yakın veya kapsam dışı fotoğraflar; temsilci gerçek sınıfı etiketler.
+        app.MapGet("/api/ml/vision/label-queue", (HttpRequest req) =>
+        {
+            long store = ownerStore(req) ?? throw new StoreError(401, "Mağaza sahibi oturumu gerekli.");
+            using var db = Open();
+            return Results.Ok(db.Rows("""
+                SELECT q.id, q.iade_id, q.reason, q.model_label, q.model_confidence, q.label, q.labeled_at, u.ad urun_ad
+                FROM vision_label_queue q JOIN iadeler i ON i.id=q.iade_id JOIN siparis_kalemleri k ON k.id=i.kalem_id
+                JOIN siparisler s ON s.id=k.siparis_id JOIN urunler u ON u.id=k.urun_id WHERE s.store_id=$p0 ORDER BY q.label IS NOT NULL, q.id DESC LIMIT 200
+                """, store));
+        });
+        app.MapPost("/api/ml/vision/label-queue/{id:long}", (long id, JsonElement b, HttpRequest req) =>
+        {
+            long store = ownerStore(req) ?? throw new StoreError(401, "Mağaza sahibi oturumu gerekli.");
+            string label = CommerceTools.S(b, "label");
+            var classes = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(root, "model", "best_classes.json")))!.Values;
+            if (!classes.Contains(label) && label != "out_of_scope") throw new StoreError(400, "Geçersiz sınıf etiketi.");
+            using var db = Open();
+            long n = db.Number("""
+                SELECT count(*) FROM vision_label_queue q JOIN iadeler i ON i.id=q.iade_id JOIN siparis_kalemleri k ON k.id=i.kalem_id
+                JOIN siparisler s ON s.id=k.siparis_id WHERE q.id=$p0 AND s.store_id=$p1
+                """, id, store);
+            if (n != 1) throw new StoreError(404, "Kuyruk kaydı bulunamadı.");
+            db.Execute("UPDATE vision_label_queue SET label=$p0, labeled_at=datetime('now') WHERE id=$p1", label, id);
+            return Results.Ok(new { ok = true });
+        });
 
         // Data for the threshold calibration lab: every return with the model's confidence and, where an agent
         // reviewed it, the human decision that serves as ground truth.

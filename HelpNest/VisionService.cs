@@ -12,9 +12,48 @@ public sealed class VisionService(string root) : IDisposable, IProductAnalyzer
 {
     readonly Dictionary<string,InferenceSession> sessions = new();
     readonly object gate = new();
+    // Kayıt defteri adları; dosya → ad eşlemesi. Kayıt varsa SHA-256 doğrulanmadan model yüklenmez.
+    static readonly Dictionary<string,string> RegistryNames = new()
+    {
+        ["best.onnx"]="vision-produce", ["face_detection_yunet_2023mar.onnx"]="vision-face-detect", ["face_recognition_sface_2021dec.onnx"]="vision-face-embed",
+    };
     InferenceSession Session(string name)
     {
-        lock(gate) { if(sessions.TryGetValue(name,out var s)) return s; var path=Path.Combine(root,"model",name); if(!File.Exists(path)) throw new StoreError(503,$"{name} modeli yüklü değil."); return sessions[name]=new InferenceSession(path,new Microsoft.ML.OnnxRuntime.SessionOptions {LogSeverityLevel=OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR}); }
+        var entry = RegistryNames.TryGetValue(name, out var regName) ? ModelRegistry.Load(root).Active(regName) : null;
+        string path = entry != null ? Path.Combine(root, entry.File) : Path.Combine(root, "model", name);
+        return SessionAt(path, entry);
+    }
+    InferenceSession SessionAt(string path, RegistryEntry? entry)
+    {
+        if (entry != null && !ModelRegistry.Verify(root, entry, out var status)) throw new StoreError(503, $"{entry.Name} yüklenmedi: {status}");
+        lock(gate) { if(sessions.TryGetValue(path,out var s)) return s; if(!File.Exists(path)) throw new StoreError(503,$"{Path.GetFileName(path)} modeli yüklü değil."); return sessions[path]=new InferenceSession(path,new Microsoft.ML.OnnxRuntime.SessionOptions {LogSeverityLevel=OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR}); }
+    }
+    static double Temperature(RegistryEntry? e) =>
+        e?.Calibration is { ValueKind: JsonValueKind.Object } cal && cal.TryGetProperty("temperature", out var t) && t.ValueKind == JsonValueKind.Number ? t.GetDouble() : 1.0;
+    float[] InferAt(string path, RegistryEntry? entry, Image<Rgb24> source, int size)
+    {
+        var session = SessionAt(path, entry);
+        using var image=source.Clone(c=>c.Resize(new ResizeOptions { Size=new Size(size,size),Mode=ResizeMode.Crop }));
+        var input=new DenseTensor<float>(new[]{1,3,size,size});
+        for(int y=0;y<size;y++) for(int x=0;x<size;x++) { var p=image[x,y]; input[0,0,y,x]=p.R/255f; input[0,1,y,x]=p.G/255f; input[0,2,y,x]=p.B/255f; }
+        using var output=session.Run(new[]{NamedOnnxValue.CreateFromTensor(session.InputMetadata.Keys.First(),input)});
+        return output.First().AsEnumerable<float>().ToArray();
+    }
+    /// <summary>Gölge (aday) model: kararı etkilemez, yalnızca kaydedilir. Hata olursa sessizce atlanır.</summary>
+    VisionShadowPrediction? ShadowPredict(Image<Rgb24> image, Dictionary<string,string> labels)
+    {
+        var shadow = ModelRegistry.Load(root).Shadow("vision-produce");
+        if (shadow == null) return null;
+        try
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var raw = InferAt(Path.Combine(root, shadow.File), shadow, image, 224);
+            if (raw.Length != labels.Count) return null;
+            var p = VisionMlOps.ApplyTemperature(raw, Temperature(shadow));
+            int i = Array.IndexOf(p, p.Max());
+            return new(shadow.Version, labels[i.ToString()], Math.Round(p[i], 4), sw.ElapsedMilliseconds);
+        }
+        catch (Exception e) when (e is StoreError or OnnxRuntimeException or IOException) { return null; }
     }
     public static Image<Rgb24> Decode(byte[] bytes)
     {
@@ -32,21 +71,8 @@ public sealed class VisionService(string root) : IDisposable, IProductAnalyzer
         using var output=session.Run(new[]{NamedOnnxValue.CreateFromTensor(session.InputMetadata.Keys.First(),input)});
         return output.First().AsEnumerable<float>().ToArray();
     }
-    public (string Label,double Confidence) Classify(byte[] bytes)
-    {
-        using var image=Decode(bytes);
-        try
-        {
-            var scores=Infer("best.onnx",image,224);
-            var labels=JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(Path.Combine(root,"model","best_classes.json")))!;
-            if(scores.Length!=labels.Count||scores.Any(x=>!float.IsFinite(x)||x<0||x>1)||Math.Abs(scores.Sum()-1)>0.02) return("Model çıktısı doğrulanamadı",0);
-            var idx=Array.IndexOf(scores,scores.Max()); return(labels[idx.ToString()],scores[idx]);
-        }
-        catch(StoreError) { return("Görsel modeli kullanılamıyor; temsilci incelemesi gerekli",0); }
-        catch(OnnxRuntimeException) { return("Görsel çıkarımı başarısız; temsilci incelemesi gerekli",0); }
-        catch(IOException) { return("Görsel model dosyaları okunamadı; temsilci incelemesi gerekli",0); }
-        catch(JsonException) { return("Model sınıf bilgileri okunamadı; temsilci incelemesi gerekli",0); }
-    }
+    /// <summary>İade kararına giren etiket ve kalibre güven; kapsam dışı fotoğrafta güven 0.</summary>
+    public (string Label,double Confidence) Classify(byte[] bytes) => VisionMlOps.DecisionInput(Analyze(bytes));
     /// <summary>Full, explainable analysis: softmax over 24 classes folded into product match and spoilage.</summary>
     public VisionAnalysis Analyze(byte[] bytes)
     {
@@ -55,10 +81,14 @@ public sealed class VisionService(string root) : IDisposable, IProductAnalyzer
         var quality = Quality(image);
         try
         {
-            var scores = Infer("best.onnx", image, 224);
+            var entry = ModelRegistry.Load(root).Active("vision-produce");
+            var raw = InferAt(entry != null ? Path.Combine(root, entry.File) : Path.Combine(root, "model", "best.onnx"), entry, image, 224);
             var labels = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(root, "model", "best_classes.json")))!;
-            if (scores.Length != labels.Count || scores.Any(x => !float.IsFinite(x) || x < 0 || x > 1) || Math.Abs(scores.Sum() - 1) > 0.02)
+            if (raw.Length != labels.Count || raw.Any(x => !float.IsFinite(x) || x < 0 || x > 1) || Math.Abs(raw.Sum() - 1) > 0.02)
                 return Failed("Model çıktısı doğrulanamadı.", quality, watch.ElapsedMilliseconds);
+            double temperature = Temperature(entry);
+            var scores = VisionMlOps.ApplyTemperature(raw, temperature);
+            var shadow = ShadowPredict(image, labels);
             var classes = scores.Select((p, i) =>
             {
                 var label = labels[i.ToString()];
@@ -71,9 +101,13 @@ public sealed class VisionService(string root) : IDisposable, IProductAnalyzer
                 .OrderByDescending(p => p.P).ToArray();
             double entropy = -scores.Where(p => p > 0).Sum(p => p * Math.Log(p)) / Math.Log(scores.Length);
             var best = classes[0];
+            var ood = VisionMlOps.OutOfScopeReasons(quality, best.P, entropy);
             return new VisionAnalysis(true, "", best.Label, best.P, best.Product, best.ProductTr, best.Rotten,
                 Math.Round(classes.Where(c => c.Rotten).Sum(c => c.P), 4), Math.Round(entropy, 4),
-                classes.Take(5).ToArray(), products.Take(5).ToArray(), quality, watch.ElapsedMilliseconds);
+                classes.Take(5).ToArray(), products.Take(5).ToArray(), quality, watch.ElapsedMilliseconds)
+            {
+                OutOfScope = ood.Length > 0, OodReasons = ood, Temperature = temperature, ModelVersion = entry?.Version ?? "kayıtsız", Shadow = shadow,
+            };
         }
         catch (StoreError) { return Failed("Görsel modeli yüklü değil.", quality, watch.ElapsedMilliseconds); }
         catch (OnnxRuntimeException) { return Failed("Görsel çıkarımı başarısız.", quality, watch.ElapsedMilliseconds); }

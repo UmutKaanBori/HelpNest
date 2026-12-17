@@ -15,9 +15,9 @@ public sealed class RegistryEntry
     [JsonPropertyName("size_bytes")] public long SizeBytes { get; set; }
     [JsonPropertyName("input")] public string Input { get; set; } = "";
     [JsonPropertyName("classes")] public List<string> Classes { get; set; } = [];
-    [JsonPropertyName("calibration")] public JsonElement Calibration { get; set; }
-    [JsonPropertyName("thresholds")] public JsonElement Thresholds { get; set; }
-    [JsonPropertyName("metrics")] public JsonElement Metrics { get; set; }
+    [JsonPropertyName("calibration")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? Calibration { get; set; }
+    [JsonPropertyName("thresholds")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? Thresholds { get; set; }
+    [JsonPropertyName("metrics")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? Metrics { get; set; }
     [JsonPropertyName("data_card")] public string DataCard { get; set; } = "";
     [JsonPropertyName("model_card")] public string ModelCard { get; set; } = "";
     [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = "";
@@ -70,6 +70,23 @@ public sealed class ModelRegistry
         status = ok ? "özet doğrulandı" : $"özet uyuşmuyor (kayıt {entry.Sha256[..Math.Min(12, entry.Sha256.Length)]}…, dosya {actual[..12]}…)";
         lock (Gate) VerifyCache[key] = (stamp, ok, status);
         return ok;
+    }
+
+    /// <summary>Gölge (shadow) modeli etkinleştirir: önceki etkin model "retired" olur. Aday özeti doğrulanmadan değişiklik yapılmaz.</summary>
+    public static RegistryEntry Promote(string root, string name)
+    {
+        lock (Gate)
+        {
+            string path = PathOf(root);
+            var reg = JsonSerializer.Deserialize<ModelRegistry>(File.ReadAllText(path)) ?? new();
+            var shadow = reg.Shadow(name) ?? throw new StoreError(404, "Etkinleştirilecek aday (shadow) model yok.");
+            if (!Verify(root, shadow, out var status)) throw new StoreError(409, "Aday model doğrulanamadı: " + status);
+            foreach (var m in reg.Models.Where(m => m.Name == name && m.Status == "active")) m.Status = "retired";
+            shadow.Status = "active";
+            File.WriteAllText(path, JsonSerializer.Serialize(reg, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+            Cache.Remove(path);
+            return shadow;
+        }
     }
 
     /// <summary>Sağlık ekranı için her modelin durumu.</summary>
