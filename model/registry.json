@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "models": [
+    {
+      "name": "intent-lr",
+      "version": "1.0.0",
+      "task": "intent",
+      "status": "active",
+      "file": "model/intent/intent-lr-v1.json",
+      "input": "Türkçe metin (≤ 4000 karakter)",
+      "classes": [
+        "account_delete",
+        "balance",
+        "cancel_order",
+        "cancel_return",
+        "cart_change",
+        "catalog_list",
+        "change_address",
+        "create_order",
+        "create_return",
+        "greeting",
+        "human_request",
+        "incident",
+        "injection",
+        "order_status",
+        "out_of_scope",
+        "policy_question",
+        "product_availability",
+        "product_price",
+        "thanks"
+      ],
+      "calibration": {
+        "method": "temperature",
+        "temperature": 0.78,
+        "ece_before": 0.047738339280278305,
+        "ece_after": 0.035275270164087213
+      },
+      "thresholds": {
+        "clarify_action": 0.9,
+        "clarify_info": 0.6,
+        "escalate": 0.05
+      },
+      "metrics": {
+        "dev_macro_f1": 0.9129209217494446,
+        "dev_accuracy": 0.9612403100775194,
+        "oof_dev_macro_f1": 0.9129209217494446
+      },
+      "data_card": "ml/intent/DATA_CARD.md",
+      "model_card": "ml/intent/MODEL_CARD.md",
+      "created_at": "2026-12-17T16:22:46+00:00",
+      "sha256": "6771e8c89551e728ccbb2a3c588885db46913ed22b80abfeec48993208fdd33b",
+      "size_bytes": 3703403
+    }
+  ]
+}

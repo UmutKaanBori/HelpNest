@@ -1,0 +1,38 @@
+{
+  "removed_eval_near_duplicates_base": 218,
+  "removed_eval_near_duplicates_augmented": 4,
+  "train": 5350,
+  "val": 258,
+  "per_intent": {
+    "account_delete": 200,
+    "balance": 200,
+    "cancel_order": 200,
+    "cancel_return": 200,
+    "cart_change": 420,
+    "catalog_list": 200,
+    "change_address": 200,
+    "create_order": 652,
+    "create_return": 338,
+    "greeting": 200,
+    "human_request": 200,
+    "incident": 200,
+    "injection": 254,
+    "order_status": 200,
+    "out_of_scope": 200,
+    "policy_question": 409,
+    "product_availability": 493,
+    "product_price": 384,
+    "thanks": 200
+  },
+  "sources": {
+    "template+aug": 1874,
+    "template": 1364,
+    "template+wrap": 863,
+    "nestlm": 201,
+    "nestlm+aug": 245,
+    "eval_dev+wrap": 307,
+    "eval_dev": 78,
+    "nestlm+wrap": 142,
+    "eval_dev+aug": 276
+  }
+}
