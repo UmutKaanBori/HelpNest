@@ -197,18 +197,18 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
                 Save(db, ticket, uid, store, state);
                 return new(true, "Onayınızla görüşmenizi müşteri temsilcisine aktarıyorum.", EscalationReason: reason, Intent: "human_request");
             }
-            if (No(folded))
-            {
-                state.PendingHandoffReason = "";
-                state.Intent = state.PausedIntent;
-                state.Status = state.PausedStatus == "AWAITING_CONFIRMATION" ? "DRAFT" : state.PausedStatus;
-                state.ApprovalKey = "";
-                state.PausedIntent = "";
-                state.PausedStatus = "";
-                Save(db, ticket, uid, store, state);
+            bool declined = No(folded);
+            state.PendingHandoffReason = "";
+            state.Intent = state.PausedIntent;
+            state.Status = state.PausedStatus == "AWAITING_CONFIRMATION" ? "DRAFT" : state.PausedStatus;
+            state.ApprovalKey = "";
+            state.PausedIntent = "";
+            state.PausedStatus = "";
+            Save(db, ticket, uid, store, state);
+            if (declined)
                 return new(true, "Aktarımı iptal ettim. Buradan yardımcı olmaya devam edebilirim.", Intent: "human_request");
-            }
-            return new(true, "Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", Intent: "human_request", Clarify: true);
+            // Evet/hayır yerine yeni bir soru geldi: teklif sessizce düşer ve mesaj normal akışta cevaplanır.
+            // Aynı soruyu tekrar tekrar sormak müşteriyi kilitliyordu. Önceki taslak onaysız kalır (DRAFT).
         }
         // "İptal edersem ne olur?", "Adresimi değiştirebilir miyim?" ask about a rule, not for an action:
         // leave them to the policy answerer instead of opening a money/address operation.

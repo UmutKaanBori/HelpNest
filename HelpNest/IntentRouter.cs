@@ -33,7 +33,7 @@ public static class IntentRouter
 
     static readonly Regex Conditional = new(
         @"\b\w+(ersem|irsam|irsem|arsam|ursam|ursem|ersek|arsak|ursa|irse|erse|arsa|ilirse|ulursa)\b|\bne olur\b|\b\w+(ebilir|abilir)\s?(miyim|miyiz|mi|misiniz|im)\b|" +
-        @"\bmumkun mu\b|\bnasil\b|\b(edilir|edilebilir|olur|yapilir|yapilabilir|iptal edilebiliyor|degistirilebilir) mi\b|\bkac (gun|saat)\b|\bhakki\w* var mi\b|\bkosul\w*|\bsart\w*",
+        @"\bmumkun mu\b|\bnasil\b|\b(edilir|edilebilir|olur|yapilir|yapilabilir|iptal edilebiliyor|degistirilebilir) m[iu]\b|\bkac (gun|saat)\b|\bhakki\w* var mi\b|\bkosul\w*|\bsart\w*",
         RegexOptions.Compiled);
     static readonly Regex ExplicitActionCue = new(
         @"\b(siparis\w* iptal|iptal et\w* siparis\w*|iade (etmek|yapmak|istiyorum|talebi olustur|baslat)|curuk geldi|bozuk geldi|ezik geldi|" +
@@ -41,6 +41,7 @@ public static class IntentRouter
         @"(\d+|bir|bi|iki|uc|dort|bes) (kilo|kg|adet) \w+ (istiyorum|istiyom|ekle|alacagim|alcam|alicam|alayim))",
         RegexOptions.Compiled);
 
+    static readonly Regex DamageCue = new(@"\b(curuk|bozuk|ezik|hasarli|kirik) geldi\b", RegexOptions.Compiled);
     static readonly Regex QuestionForm = new(@"\b(mi|mu|misin|musun|misiniz|musunuz|miyim|muyum|miyiz)\b|\bqq\b", RegexOptions.Compiled);
     static readonly Regex ShippedCue = new(@"\b(kargoda\w*|kargodaki|kargoya (cik|veril|teslim)\w*|kuryede|sevk edil\w*)", RegexOptions.Compiled);
 
@@ -105,7 +106,12 @@ public static class IntentRouter
         // İstisna: model güvenle olay/insan/hesap silme diyorsa (ör. "kargodaki siparişi iptal etmek istiyorum") aktarım önceliklidir.
         bool escalationIntent = p.Intent is "human_request" or "incident" or "account_delete";
         if (explicitAction && !(escalationIntent && p.Confidence >= model.ClarifyInfo))
-            return new(RouteKind.Agent, p.IsAction ? p.Intent : "", Reason: "açık işlem kalıbı (kural)");
+        {
+            // "Ezik geldi, ne yapmalıyım" gibi hasar bildiriminde model işlem niyeti vermezse fotoğraflı iade aracı açılır;
+            // boş niyetle eski kural zincirine düşüp temsilci teklifine gitmesin.
+            string intent = p.IsAction ? p.Intent : DamageCue.IsMatch(folded) ? "create_return" : "";
+            return new(RouteKind.Agent, intent, Reason: "açık işlem kalıbı (kural)");
+        }
 
         if (!model.Confident(p))
         {

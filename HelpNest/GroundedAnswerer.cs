@@ -34,7 +34,9 @@ public static class GroundedAnswerer
         ["teslimat"] = ["teslimat", "teslim", "kargo", "sevk", "gonderi", "gonder", "gelir", "gelecek", "ulasir", "ulasacak", "kurye", "dagitim"],
         ["zaman"] = ["zaman", "saat", "saatleri", "kacta", "gun", "hafta", "haftasonu", "cumartesi", "pazar", "aksam", "sabah", "ayni"],
         ["odeme"] = ["odeme", "ode", "odemeleri", "kapida", "nakit", "kredi", "kart", "havale", "eft", "taksit", "cuzdan", "bakiye"],
-        ["iade"] = ["iade", "geri", "cayma", "bozuk", "curuk", "hasar", "hasarli", "ezik"],
+        ["iade"] = ["iade", "geri", "cayma"],
+        // Hasarlı ürün ayrı kavram: "ezik geldi, iade olur mu?" sorusu genel 14 gün kuralına değil, hasarlı ürün cümlesine gitmeli.
+        ["hasar"] = ["bozuk", "curuk", "hasar", "hasarli", "ezik", "ezil", "kirik", "kusurlu", "zarar"],
         ["guncelle"] = ["degistir", "degistirmek", "degisiklik", "guncelle", "guncelleme", "duzenle", "sonradan"],
         ["ucret"] = ["ucret", "ucreti", "ucretsiz", "bedava", "fiyat", "para", "kac", "limit", "limiti", "bedeli"],
         ["iptal"] = ["iptal", "vazgec", "vazgecmek"],
@@ -240,6 +242,7 @@ public static class GroundedAnswerer
                 text += $"\n\nNot: Mağazanın şu an uyguladığı güncel ayar: kargo ücreti {fee}, {free} ve üzeri siparişlerde kargo ücretsiz.";
             suggestions.Add("Siparişim ne zaman gelir?");
         }
+        if (matchedConcepts.Contains("hasar") && !suggestions.Contains("İade yapmak istiyorum")) suggestions.Add("İade yapmak istiyorum");
         if (matchedConcepts.Contains("iptal")) suggestions.Add("Siparişimi iptal etmek istiyorum");
         if (matchedConcepts.Contains("adres")) suggestions.Add("Adresimi değiştir");
         if (suggestions.Count == 0) suggestions.Add("Siparişlerim");

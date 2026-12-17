@@ -296,6 +296,17 @@ try
     Check(hypothetical.GetProperty("conversation").GetProperty("intent").GetString()!="cancel_order","conditional question does not start a cancellation");
     var whereIsOrder=await Ask("Siparişim ne zaman gelir?");
     Check(whereIsOrder.GetProperty("state").GetString()=="AI"&&LastText(whereIsOrder).Contains('#'),"order status question answered with the customer's own orders");
+    // Aktarım teklifi beklerken yeni bir soru gelirse teklif tekrarlanmaz; soru cevaplanır ve teklif düşer.
+    var pendingTicket=(await Send("/magaza/widget/start",new{},token)).GetProperty("ticketId").GetString();
+    await Send("/magaza/widget/chat",new{ticketId=pendingTicket,message="Temsilci istiyorum"},token);
+    var afterOffer=await Send("/magaza/widget/chat",new{ticketId=pendingTicket,message="Domates kaç para?"},token);
+    Check(afterOffer.GetProperty("state").GetString()=="AI"&&!LastText(afterOffer).Contains("aktarılmak ister misiniz")&&LastText(afterOffer).Contains("Domates")
+        &&afterOffer.GetProperty("conversation").GetProperty("pendingHandoffReason").GetString()=="","a new question during a pending handoff offer is answered instead of repeating the offer");
+    // Bu test mağazasında politika belgesi yok; belgeli cevap değerlendirme setinde ölçülür. Burada yönlendirme kuralı denetlenir.
+    Check(IntentRouter.IsConditionalQuestion("Paketim ezik geldi, param iade olur mu?")&&!IntentRouter.IsExplicitAction("Paketim ezik geldi, param iade olur mu?")
+        &&IntentRouter.IsExplicitAction("Ürün ezik geldi ne yapmalıyım"),"'ezik geldi, iade olur mu?' is a policy question; 'ezik geldi ne yapmalıyım' is a return report");
+    var damagedReport=await Ask("Ürün ezik geldi ne yapmalıyım");
+    Check(damagedReport.GetProperty("suggestedTool").GetString()=="create_return","damaged-product report opens the photo return tool");
     var provider=new OllamaLlmProvider("test-model","http://127.0.0.1:18891");
     var routed=await provider.CompleteAsync("system","user",[],CancellationToken.None);
     Check(routed?.ToolCall?.Name=="route_message"&&routed.ToolCall.Arguments.GetProperty("action").GetString()=="order","Ollama function calling response parsed");

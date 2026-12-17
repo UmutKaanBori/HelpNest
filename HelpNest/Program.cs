@@ -1781,8 +1781,11 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
             }
             bool acceptedHandoff = pendingReason != "" && folded is ("evet" or "onayliyorum" or "onayla" or "tamam");
             bool declinedHandoff = pendingReason != "" && folded is ("hayir" or "istemiyorum" or "vazgectim" or "gerek yok");
-            if (acceptedHandoff || declinedHandoff)
+            if (pendingReason != "")
             {
+                // Evet/hayır dışında yeni bir soru gelirse teklif düşer ve soru normal akışta cevaplanır;
+                // aynı teklifi tekrarlamak müşteriyi kilitliyordu.
+                if (!acceptedHandoff && !declinedHandoff) pendingReason = "";
                 using var clearPending = db.CreateCommand();
                 clearPending.CommandText = "DELETE FROM widget_handoff_pending WHERE ticket_id=$id AND store_id=$s";
                 clearPending.Parameters.AddWithValue("$id", ticketId);

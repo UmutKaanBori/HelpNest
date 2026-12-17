@@ -131,13 +131,23 @@ async function loadReports() {
 }
 
 // ---------- Modeller ----------
+// İç içe ölçüm (ör. cevaplanabilirlikte full/bm25) "[object Object]" yerine ilk sayısal alanlarıyla gösterilir.
+function metricText(v) {
+  if (typeof v === "number") return v.toFixed(3);
+  if (v && typeof v === "object") {
+    const nums = Object.entries(v).filter(([, x]) => typeof x === "number").slice(0, 2);
+    return nums.length ? `(${nums.map(([k, x]) => `${k} ${x.toFixed(3)}`).join(", ")})` : "—";
+  }
+  return v;
+}
+
 async function loadModels() {
   const m = await hnApi("/api/models");
   $("#pn-models-registry").innerHTML = `<table class="table small"><thead><tr><th>Model</th><th>Sürüm</th><th>Durum</th><th>Doğrulama</th><th>Kalibrasyon</th><th>Ölçüm</th></tr></thead><tbody>${m.registry.map((r) => `
     <tr><td>${esc(r.name)}<div class="muted">${esc(r.task)}</div></td><td>${esc(r.version)}</td><td>${esc(r.status)}</td>
     <td>${r.verified ? "özet doğrulandı" : `<strong>${esc(r.verification)}</strong>`}</td>
     <td>${r.calibration ? esc(`T=${r.calibration.temperature ?? "—"}${r.calibration.ece_before != null ? `, ECE ${(+r.calibration.ece_before).toFixed(3)} → ${(+r.calibration.ece_after).toFixed(3)}` : ""}`) : "—"}</td>
-    <td class="muted">${esc(r.metrics ? Object.entries(r.metrics).slice(0, 3).map(([k, v]) => `${k}: ${typeof v === "number" ? v.toFixed(3) : v}`).join("; ") : "—")}</td></tr>`).join("")}</tbody></table>`;
+    <td class="muted">${esc(r.metrics ? Object.entries(r.metrics).slice(0, 3).map(([k, v]) => `${k}: ${metricText(v)}`).join("; ") : "—")}</td></tr>`).join("")}</tbody></table>`;
   $("#pn-models-eval").textContent = m.latestEval || "Değerlendirme raporu yok.";
   try {
     const d = await hnApi("/api/ml/drift");
