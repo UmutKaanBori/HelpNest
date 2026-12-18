@@ -85,11 +85,11 @@ function loadCart() {
   localStorage.removeItem("manav_cart");
 }
 
-/** Product illustration by model class key; falls back to the emoji if there is no drawing. */
+/** Ürün anahtarına göre gerçek ürün fotoğrafını döndürür; dosya yoksa emojiye düşer. */
 function productImg(p, cls = "") {
   const key = p.sinif_anahtari || "";
   return key
-    ? `<img class="${cls}" src="/static/img/${esc(key)}.svg?v=1" alt="${esc(p.ad || p.urun_ad || "")}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls} img-fallback',textContent:'${esc(p.emoji || "")}'}))" />`
+    ? `<img class="${cls}" src="/static/img/${esc(key)}.jpg?v=2" alt="${esc(p.ad || p.urun_ad || "")}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls} img-fallback',textContent:'${esc(p.emoji || "")}'}))" />`
     : `<span class="${cls} img-fallback">${esc(p.emoji || "")}</span>`;
 }
 const productById = (id) => state.products.find((p) => String(p.id) === String(id));

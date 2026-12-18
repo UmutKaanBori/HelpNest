@@ -115,7 +115,12 @@ public static class PanelApi
             var t = Rows(db, "SELECT id, customer_name, state, escalation_reason, context_summary, rating, created_at FROM tickets WHERE id=$t AND store_id=$s",
                 ("$t", ticketId), ("$s", me.StoreId)).SingleOrDefault();
             if (t == null) return Results.NotFound(new { detail = "Görüşme bulunamadı." });
-            var msgs = Rows(db, "SELECT id, sender, message, meta, created_at FROM ticket_messages WHERE ticket_id=$t ORDER BY id", ("$t", ticketId))
+            // Temsilciye aktarılan görüşmelerde önceki AI sohbeti gizlenir; yalnızca aktarım sebebi ve sonrası gösterilir.
+            var handoffRow = Rows(db, "SELECT COALESCE(MAX(id), 0) hid FROM ticket_messages WHERE ticket_id=$t AND category='handoff'", ("$t", ticketId)).FirstOrDefault();
+            long handoffId = handoffRow != null ? Convert.ToInt64(handoffRow["hid"]) : 0;
+            var msgs = (handoffId > 0
+                ? Rows(db, "SELECT id, sender, message, meta, created_at FROM ticket_messages WHERE ticket_id=$t AND id>=$h ORDER BY id", ("$t", ticketId), ("$h", handoffId))
+                : Rows(db, "SELECT id, sender, message, meta, created_at FROM ticket_messages WHERE ticket_id=$t ORDER BY id", ("$t", ticketId)))
                 .Select(m =>
                 {
                     JsonElement? meta = null;

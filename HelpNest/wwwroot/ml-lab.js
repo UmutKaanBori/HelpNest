@@ -43,7 +43,7 @@ function modelCards(o) {
     <div class="card model-card">
       <div class="row-between"><strong>${esc(m.title)}</strong><span class="badge ${m.present ? "badge-green" : "badge-red"}"><span class="dot"></span>${m.present ? "Yüklü" : "Eksik"}</span></div>
       <div class="small text-2">${esc(m.task)}</div>
-      <dl class="kv"><dt>Girdi</dt><dd>${esc(m.input)}</dd><dt>Dosya</dt><dd class="mono tiny">${esc(m.name)} · ${m.sizeMb} MB</dd><dt>Çalışma</dt><dd>ONNX Runtime · CPU</dd></dl>
+      <dl class="kv"><dt>Girdi</dt><dd>${esc(m.input)}</dd><dt>Dosya</dt><dd class="mono tiny">${esc(m.name)} · ${m.sizeMb} MB</dd><dt>Çalışma</dt><dd>${esc(m.runtime || "ONNX Runtime · CPU")}</dd></dl>
     </div>`);
   cards.unshift(`
     <div class="card model-card">

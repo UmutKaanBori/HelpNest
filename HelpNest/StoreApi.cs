@@ -279,13 +279,13 @@ public static class StoreApi
                 Message(db, ticket, "NestAI", "Bu konuda müşteri temsilcisi yardımcı olabilir. Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.");
                 return;
             }
+            // Temsilciye önceki tüm AI sohbeti yerine yalnızca özet hesap bağlamı ve aktarılma sebebi iletilir.
             string ctx = BuildCustomerContextSummary(db, uid, store, reason, triggerText);
-            var memory = agent.Load(db, ticket, uid, store);
-            var recent = db.Rows("SELECT sender,message FROM hn.ticket_messages WHERE ticket_id=$p0 ORDER BY id DESC LIMIT 8", ticket);
-            string history = string.Join(" | ", recent.AsEnumerable().Reverse().Select(row => $"{row["sender"]}: {row["message"]}"));
-            if (history.Length > 1200) history = history[^1200..];
-            ctx += $" | Aktif işlem: {memory.PausedIntent}/{memory.PausedStatus}; Özet: {memory.Summary} | Son konuşma: {history}";
             Message(db, ticket, "NestAI", aiNotice);
+            db.Execute(
+                "INSERT INTO hn.ticket_messages(ticket_id,sender,message,category,created_at) VALUES($p0,'Sistem',$p1,'handoff',datetime('now'))",
+                ticket, $"Görüşme müşteri temsilcisine aktarıldı. Aktarılma sebebi: {reason}"
+            );
             db.Execute(
                 "UPDATE hn.tickets SET state='TEMSILCI', escalation_reason=$p0, context_summary=$p1, updated_at=datetime('now') WHERE id=$p2",
                 reason, ctx, ticket
@@ -1331,10 +1331,16 @@ public static class StoreApi
                 "SELECT i.id,i.ai_tahmin,i.guven,i.karar,i.tarih,i.aciklama='Temsilci tarafından incelendi.' insan_inceledi,u.ad urun_ad,u.sinif_anahtari beklenen FROM iadeler i JOIN siparis_kalemleri k ON k.id=i.kalem_id JOIN siparisler s ON s.id=k.siparis_id JOIN urunler u ON u.id=k.urun_id WHERE s.store_id=$p0 ORDER BY i.id",
                 store);
             var modelDir = Path.Combine(root, "model");
-            object ModelFile(string name, string title, string task, string input) {
-                var f = new FileInfo(Path.Combine(modelDir, name));
-                return new { name, title, task, input, present = f.Exists, sizeMb = f.Exists ? Math.Round(f.Length / 1048576.0, 1) : 0 };
+            object ModelFile(string path, string name, string title, string task, string input, string runtime) {
+                var f = new FileInfo(path);
+                return new { name, title, task, input, runtime, present = f.Exists, sizeMb = f.Exists ? Math.Round(f.Length / 1048576.0, 1) : 0 };
             }
+            string[] llmCandidates = [
+                Path.Combine(root, "nestlm-base-Q4_K_M.gguf"),
+                Path.Combine(modelDir, "nestlm-base-Q4_K_M.gguf"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "NestLM", "nestlm-base-Q4_K_M.gguf")
+            ];
+            string llmPath = llmCandidates.FirstOrDefault(File.Exists) ?? llmCandidates[0];
             return Results.Ok(new
             {
                 threshold = policy.Threshold,
@@ -1342,9 +1348,8 @@ public static class StoreApi
                 returns,
                 models = new[]
                 {
-                    ModelFile("best.onnx", "Ürün tazelik sınıflandırıcısı", "12 ürün × sağlam/bozulmuş = 24 sınıf", "224×224 RGB"),
-                    ModelFile("face_detection_yunet_2023mar.onnx", "YuNet yüz algılama", "Yüz kutusu + 5 nokta", "640×640 BGR"),
-                    ModelFile("face_recognition_sface_2021dec.onnx", "SFace yüz tanıma", "128 boyutlu yüz vektörü", "112×112 hizalı yüz"),
+                    ModelFile(Path.Combine(modelDir, "best.onnx"), "best.onnx", "Ürün tazelik sınıflandırıcısı", "12 ürün × sağlam/bozulmuş = 24 sınıf", "224×224 RGB", "ONNX Runtime · CPU"),
+                    ModelFile(llmPath, "nestlm-base-Q4_K_M.gguf", "NestLM Yerel Dil Modeli (LLM)", "Türkçe niyet yönlendirme & PDF kural önerisi (Qwen3-4B + LoRA)", "JSON araç şeması · ctx 2048", "llama.cpp · Yerel Sunucu (8080)"),
                 }
             });
         });

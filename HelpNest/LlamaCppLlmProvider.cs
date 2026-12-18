@@ -10,6 +10,8 @@ public sealed class LlamaCppLlmProvider : ILLMProvider
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(60) };
     private readonly Uri endpoint;
     private readonly string model;
+    // Yerel model sunucusu kapalıysa her mesajda bağlantı reddi beklememek için kısa soğuma penceresi.
+    private long unreachableUntilUtcTicks;
 
     public LlamaCppLlmProvider(string? baseUrl = null, string? model = null)
     {
@@ -25,6 +27,7 @@ public sealed class LlamaCppLlmProvider : ILLMProvider
 
     public async Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken cancellationToken)
     {
+        if (DateTime.UtcNow.Ticks < Interlocked.Read(ref unreachableUntilUtcTicks)) return null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         // Yönlendirme isteği kısa olmalı; gecikirse kural tabanlı akışa düşülür.
         timeout.CancelAfter(TimeSpan.FromSeconds(tools.Length > 0 ? 8 : 30));
@@ -63,7 +66,12 @@ public sealed class LlamaCppLlmProvider : ILLMProvider
             if (args.RootElement.ValueKind != JsonValueKind.Object) return null;
             return new LlmReply("", new LlmToolCall(function.GetProperty("name").GetString() ?? "", args.RootElement.Clone()));
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or IOException)
+        catch (HttpRequestException)
+        {
+            Interlocked.Exchange(ref unreachableUntilUtcTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
+            return null;
+        }
+        catch (Exception ex) when (ex is TaskCanceledException or JsonException or IOException)
         {
             return null;
         }

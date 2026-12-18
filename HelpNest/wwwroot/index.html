@@ -11,9 +11,21 @@
 <body>
   <div id="toast-box" class="toasts" aria-live="polite"></div>
 
-  <!-- ================= AUTH ================= -->
+  <!-- ================= AUTH & HELPNEST TANITIM ================= -->
   <section id="hn-auth-screen" class="hn-auth">
-    <main class="hn-auth-main">
+    <main class="hn-auth-main hn-auth-grid">
+      <div class="hn-auth-promo">
+        <span class="hn-promo-pill">YEREL YAPAY ZEKA DESTEK PLATFORMU</span>
+        <h1>E-ticaret desteğinizi <span>uydurmasız</span>, hızlı ve güvenli otomasyona taşıyın.</h1>
+        <p class="hn-promo-lead">HelpNest; mağazanızın PDF politikalarını, sipariş verilerini ve görsel iade analizini tek çatı altında birleştirir. Bulut API maliyeti yok, müşteri verisi dışarı çıkmaz.</p>
+        <div class="hn-promo-grid">
+          <div class="hn-promo-item"><strong>PDF'ten Anında Bilgi Tabanı</strong><span>Politika belgenizi yükleyin; asistan yalnızca onaylı kaynaklardan, sayfa referansıyla yanıt versin.</span></div>
+          <div class="hn-promo-item"><strong>Görselli İade &amp; Tazelik Analizi</strong><span>Müşteri fotoğrafını ONNX görüntü modeliyle tarar; net vakaları ayırır, belirsizleri temsilciye iletir.</span></div>
+          <div class="hn-promo-item"><strong>Hibrit NestLM + Kural Motoru</strong><span>Sipariş, iptal, adres değişikliği ve yazım hatalarını milisaniyede algılar; karmaşık cümlelerde yerel LLM devreye girer.</span></div>
+          <div class="hn-promo-item"><strong>Tek Tıkla Canlı Temsilci &amp; İade</strong><span>Gerektiğinde yalnızca aktarım sebebiyle temsilciye devreder; panelden kısmi veya tam para iadesi yapılır.</span></div>
+        </div>
+      </div>
+
       <div class="hn-auth-card card">
         <div class="row-between">
           <div><div class="logo">HelpNest</div><p class="muted small mt-1">Widget, politika ve model yönetimi</p></div>
@@ -23,7 +35,6 @@
 
         <div class="segmented mt-3" role="tablist">
           <button class="hn-auth-tab active" data-tab="login" type="button">Şifre</button>
-          <button class="hn-auth-tab" data-tab="face" type="button">Yüz tanıma</button>
           <button class="hn-auth-tab" data-tab="register" type="button">Mağaza kaydı</button>
         </div>
 
@@ -33,21 +44,6 @@
           <button class="btn btn-primary btn-lg btn-block" type="submit">Giriş yap</button>
         </form>
 
-        <div id="hn-form-face" class="stack mt-3 hidden">
-          <div class="field"><label for="hn-face-user">Kullanıcı adı veya mağaza adı</label><input id="hn-face-user" type="text" placeholder="Hesap kullanıcı adı" required /></div>
-          <div class="camera" id="login-camera-stage">
-            <video id="login-video" autoplay playsinline muted class="hidden"></video>
-            <div id="login-cam-placeholder" class="cam-ph"><p>Kamerayı açıp yüzünüzü ovalin içine yerleştirin.</p></div>
-            <div class="face-oval hidden" id="login-face-guide"></div>
-          </div>
-          <div class="row">
-            <button id="btn-login-start-cam" class="btn grow" type="button">Kamerayı aç</button>
-            <button id="btn-login-scan-face" class="btn btn-primary grow" type="button" disabled>Tara ve giriş yap</button>
-          </div>
-          
-          <div id="face-login-status" class="status-note hidden"></div>
-        </div>
-
         <form id="hn-form-register" class="stack mt-3 hidden">
           <div class="form-grid">
             <div class="field"><label for="hn-reg-name">Ad soyad</label><input id="hn-reg-name" type="text" placeholder="Ahmet Yılmaz" required /></div>
@@ -55,26 +51,6 @@
           </div>
           <div class="field"><label for="hn-reg-user">Kullanıcı adı veya e-posta</label><input id="hn-reg-user" type="text" placeholder="ahmet@tazemanav.com" autocomplete="username" required /></div>
           <div class="field"><label for="hn-reg-pass">Şifre</label><input id="hn-reg-pass" type="password" minlength="6" placeholder="En az 6 karakter" autocomplete="new-password" required /></div>
-
-          <div class="card-sub">
-            <label class="check"><input id="hn-reg-enable-face" type="checkbox" /><span><strong>İsteğe bağlı:</strong> yetkili yüz kaydı ekle</span></label>
-            <div id="hn-reg-face-section" class="stack mt-2 hidden">
-              <div class="form-grid">
-                <div class="field"><label for="hn-reg-auth-name">Yetkili adı</label><input id="hn-reg-auth-name" type="text" placeholder="Örn: Umut" /></div>
-                <div class="field"><label for="hn-reg-auth-role">Görevi</label><input id="hn-reg-auth-role" type="text" placeholder="Örn: Mağaza müdürü" /></div>
-              </div>
-              <div class="camera" id="reg-camera-stage">
-                <video id="reg-video" autoplay playsinline muted class="hidden"></video>
-                <div id="reg-cam-placeholder" class="cam-ph"><p>Yetkili yüzünü kaydetmek için kamerayı açın.</p></div>
-                <div class="face-oval hidden" id="reg-face-guide"></div>
-              </div>
-              <div class="row">
-                <button id="btn-reg-start-cam" class="btn grow" type="button">Kamerayı aç</button>
-                <button id="btn-reg-add-auth" class="btn btn-primary grow" type="button" disabled>Yüzü kaydet</button>
-              </div>
-              <div id="hn-reg-authorized-list" class="stack-sm"></div>
-            </div>
-          </div>
 
           <button class="btn btn-primary btn-lg btn-block" type="submit">Mağazayı oluştur</button>
         </form>
@@ -303,12 +279,22 @@
 
         <div class="grid-2 mt-3">
           <div class="card">
-            <div class="card-head"><div><h3>Widget anahtarı</h3><p><span id="widget-store-name-label">Mağazanız</span> için herkese açık destek bileşeni. Hesap işlemlerine yetki vermez.</p></div></div>
-            <div class="key-box">
-              <code id="hn-widget-key">HN-XXXX-XXXX-XXXX</code>
-              <div class="row">
-                <button id="btn-copy-key" class="btn btn-sm" type="button">Kopyala</button>
-                <button id="btn-regen-key" class="btn btn-sm btn-ghost" type="button">Yenile</button>
+            <div class="card-head"><div><h3>Widget bağlantısı ve anahtarı</h3><p><span id="widget-store-name-label">Mağazanız</span> için destek bileşeni bilgileri. Mağaza Yönetim paneline bu iki değeri girin.</p></div></div>
+            <div class="field"><span class="label">HelpNest adresi</span>
+              <div class="key-box">
+                <code id="hn-helpnest-url">http://127.0.0.1:5090</code>
+                <div class="row">
+                  <button id="btn-copy-url" class="btn btn-sm" type="button">Kopyala</button>
+                </div>
+              </div>
+            </div>
+            <div class="field mt-2"><span class="label">Widget anahtarı</span>
+              <div class="key-box">
+                <code id="hn-widget-key">HN-XXXX-XXXX-XXXX</code>
+                <div class="row">
+                  <button id="btn-copy-key" class="btn btn-sm" type="button">Kopyala</button>
+                  <button id="btn-regen-key" class="btn btn-sm btn-ghost" type="button">Yenile</button>
+                </div>
               </div>
             </div>
             <div class="field mt-2"><span class="label">Başka bir siteye gömme kodu</span><pre class="code" id="hn-embed-script">&lt;script src="…/widget.js?key=…"&gt;&lt;/script&gt;</pre></div>
@@ -326,43 +312,15 @@
         </div>
       </section>
 
-      <!-- AUTHORIZED FACES -->
+      <!-- EKİP -->
       <section id="hn-view-face" class="hn-view hidden">
         <header class="view-head">
-          <div><h1>Yetkililer</h1><p>Konsola yüz tanımayla girebilecek kişiler.</p></div>
-          <span id="face-status-pill" class="muted small">Kayıt yok</span>
+          <div><h1>Ekip</h1><p>Mağaza yönetim ekibi, roller ve oturum yönetimi.</p></div>
         </header>
-        <div class="card mb-2"><div class="card-head"><div><h3>Ekip</h3><p>Davet, rol (sahip, temsilci, izleyici) ve oturum iptali bir sonraki sürümde bağlanacak.</p></div></div><div id="pn-team"></div></div>
-        <div class="grid-2">
-          <div class="card stack">
-            <h3>Yeni yetkili</h3>
-            <div class="form-grid">
-              <div class="field"><label for="hn-auth-person-name">Ad</label><input id="hn-auth-person-name" type="text" placeholder="Örn: Umut" required /></div>
-              <div class="field"><label for="hn-auth-person-role">Görevi</label><input id="hn-auth-person-role" type="text" placeholder="Örn: Yönetici" /></div>
-            </div>
-            <div class="camera" id="train-camera-stage">
-              <video id="train-video" autoplay playsinline muted class="hidden"></video>
-              <div id="train-cam-placeholder" class="cam-ph"><p>Kamerayı açın; 8 kare otomatik çekilir.</p></div>
-              <div class="face-oval hidden" id="train-face-guide"></div>
-            </div>
-            <div class="meter hidden" id="train-capture-progress-wrap"><span id="train-capture-progress" style="width:0%"></span></div>
-            <div class="row">
-              <button id="btn-train-start-cam" class="btn grow" type="button">Kamerayı aç</button>
-              <button id="btn-train-capture" class="btn btn-primary grow" type="button" disabled>Tara ve kaydet</button>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-head"><div><h3>Kayıtlı yetkililer</h3></div><button id="btn-reset-face" class="btn btn-danger btn-xs" type="button">Tümünü sıfırla</button></div>
-            <div id="face-train-report" class="small text-2"></div>
-            <div id="hn-authorized-faces-list" class="stack mt-2"></div>
-            <div id="captured-thumbs-grid" class="thumbs mt-2"></div>
-          </div>
-        </div>
+        <div class="card mb-2"><div class="card-head"><div><h3>Ekip üyeleri</h3></div></div><div id="pn-team"></div></div>
       </section>
     </main>
   </div>
-
-  <canvas id="capture-canvas" width="480" height="360" class="hidden"></canvas>
   <script src="/app.js?v=7"></script>
   <script src="/commerce-admin.js?v=7"></script>
   <script src="/ml-lab.js?v=7"></script>

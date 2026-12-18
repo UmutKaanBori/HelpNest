@@ -31,6 +31,12 @@ async function loadInbox() {
 async function loadTicket(id, scroll = true) {
   pn.selected = id;
   const keepDraft = $("#pn-reply-text")?.value || "";
+  // Yenilemede sohbet kaydırma konumunu koru; en üste sıçramayı önle.
+  const prevBox = $(".pn-messages");
+  const prevId = prevBox?.dataset.ticketId || "";
+  const prevCount = Number(prevBox?.dataset.msgCount || 0);
+  const prevTop = prevBox ? prevBox.scrollTop : 0;
+  const wasNearBottom = !prevBox || (prevBox.scrollHeight - prevBox.scrollTop - prevBox.clientHeight < 48);
   const t = await hnApi(`/api/inbox/${encodeURIComponent(id)}`);
   pn.detail = t;
   const open = ["AI", "TEMSILCI"].includes(t.state);
@@ -38,7 +44,7 @@ async function loadTicket(id, scroll = true) {
     <div class="row-between"><h2>${esc(t.customer)}</h2><span class="muted small">${esc(t.state === "AI" ? "Asistanda" : t.state)}${t.risk != null ? ` · aktarım riski ${pct(t.risk)}` : ""}</span></div>
     ${t.escalationReason ? `<p class="small"><strong>Aktarım nedeni:</strong> ${esc(t.escalationReason)}</p>` : ""}
     ${t.contextSummary ? `<details><summary>Müşteri ve sipariş özeti</summary><p class="small">${esc(t.contextSummary)}</p></details>` : ""}
-    <div class="pn-messages">${t.messages.map((m) => {
+    <div class="pn-messages" data-ticket-id="${esc(t.id)}" data-msg-count="${t.messages.length}">${t.messages.map((m) => {
       const meta = m.meta || {};
       const info = m.sender === "NestAI" && (meta.intent || meta.sources?.length)
         ? `<div class="small muted">${meta.intent ? `Niyet: ${esc(intentTr[meta.intent] || meta.intent)}${meta.confidence != null ? ` (güven ${pct(meta.confidence)})` : ""} · kaynak: ${esc(meta.engine || "kural")}` : ""}${meta.sources?.length ? ` · belge: ${esc(meta.sources.map((s) => s.title).join(", "))}` : ""}</div>` : "";
@@ -53,6 +59,12 @@ async function loadTicket(id, scroll = true) {
       <button id="pn-close" class="btn btn-sm" type="button">Görüşmeyi kapat</button></div></form>` : `<p class="muted mt-2">Görüşme kapalı.</p>`}`;
   if (keepDraft && $("#pn-reply-text")) $("#pn-reply-text").value = keepDraft;
   $$("#pn-inbox-list [data-ticket]").forEach((b) => b.classList.toggle("active", b.dataset.ticket === id));
+  const nextBox = $(".pn-messages");
+  if (nextBox) {
+    const switched = prevId !== t.id;
+    const hasNew = t.messages.length > prevCount;
+    nextBox.scrollTop = (switched || (wasNearBottom && hasNew) || wasNearBottom) ? nextBox.scrollHeight : prevTop;
+  }
   if (scroll) $("#pn-inbox-detail").scrollIntoView({ block: "nearest" });
 }
 

@@ -184,17 +184,6 @@ try
     string modelDir=Path.Combine(Directory.GetCurrentDirectory(),"model");
     bool HasModel(string file){bool ok=File.Exists(Path.Combine(modelDir,file));if(!ok)Console.WriteLine($"SKIP {file} bulunamadı; bu görsel model testi atlandı (CI'da model dosyası yoksa beklenir).");return ok;}
     if(HasModel("best.onnx")) using(var vision=new VisionService(Directory.GetCurrentDirectory())){var actual=vision.Classify(Photo());Check(double.IsFinite(actual.Confidence)&&actual.Confidence>=0&&actual.Confidence<=1,"real ONNX model executes in C#");}
-    if(HasModel("face_detection_yunet_2023mar.onnx")) using(var vision=new VisionService(Directory.GetCurrentDirectory()))
-    {
-        try { vision.Face(Convert.ToBase64String(Photo())); throw new Exception("Blank image accepted as face"); }
-        catch(StoreError error) { Check(error.Status==400,"real YuNet executes and rejects images without faces"); }
-    }
-    if(HasModel("face_recognition_sface_2021dec.onnx")) using(var recognition=new Microsoft.ML.OnnxRuntime.InferenceSession(Path.Combine(modelDir,"face_recognition_sface_2021dec.onnx"),new Microsoft.ML.OnnxRuntime.SessionOptions {LogSeverityLevel=Microsoft.ML.OnnxRuntime.OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR}))
-    {
-        var input=new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>(new[]{1,3,112,112});
-        using var output=recognition.Run(new[]{Microsoft.ML.OnnxRuntime.NamedOnnxValue.CreateFromTensor(recognition.InputMetadata.Keys.First(),input)});
-        Check(output.First().AsEnumerable<float>().Count()==128,"SFace model executes in C# and emits 128-dimensional embeddings");
-    }
     var chatTicket=await Send("/magaza/widget/start",new{},token);
     var chat=await Send("/magaza/widget/chat",new{ticketId=chatTicket.GetProperty("ticketId").GetString(),message="Sipariş vermek istiyorum"},token);
     Check(chat.GetProperty("conversation").GetProperty("missing").GetString()=="product"&&

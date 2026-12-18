@@ -142,3 +142,16 @@ pre.code { margin: 0; padding: 12px; border-radius: var(--radius); background: v
 .pn-steps { display: flex; flex-direction: column; gap: 8px; padding-left: 20px; }
 .pn-steps li.done strong { color: var(--muted); }
 .pn-steps li.current strong { color: var(--accent-ink); }
+
+/* HelpNest giriş ekranı iki sütunlu tanıtım / reklam düzeni */
+.hn-auth-grid { width: min(1060px, 100%); display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(340px, 440px); gap: 28px; align-items: center; }
+.hn-auth-promo { padding: 30px; border-radius: 20px; background: linear-gradient(135deg, #0f2f24 0%, #17543c 60%, #1f7350 100%); color: #eef8f2; box-shadow: 0 18px 42px rgba(15, 47, 36, .18); display: grid; gap: 16px; }
+.hn-promo-pill { justify-self: start; background: #f5c542; color: #132d21; font-size: .74rem; font-weight: 850; letter-spacing: .09em; padding: 6px 12px; border-radius: 999px; }
+.hn-auth-promo h1 { margin: 0; font-size: clamp(1.55rem, 2.7vw, 2.25rem); line-height: 1.15; color: #fff; }
+.hn-auth-promo h1 span { color: #ffd447; }
+.hn-promo-lead { margin: 0; color: #d3ebdd; font-size: .96rem; line-height: 1.5; }
+.hn-promo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 4px; }
+.hn-promo-item { background: rgba(255, 255, 255, .09); border: 1px solid rgba(255, 255, 255, .14); border-radius: 12px; padding: 13px; display: grid; gap: 5px; }
+.hn-promo-item strong { color: #fff; font-size: .92rem; }
+.hn-promo-item span { color: #cfe7d9; font-size: .82rem; line-height: 1.4; }
+@media (max-width: 900px) { .hn-auth-grid { grid-template-columns: 1fr; } .hn-promo-grid { grid-template-columns: 1fr; } }
