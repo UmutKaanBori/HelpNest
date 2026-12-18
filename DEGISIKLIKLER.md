@@ -247,3 +247,11 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 - **README:** eski `frontend_web/` "Manavınız" mağazası silinmedi; WooCommerce dışı platform bağlayıcı örneği olarak rolü yazıldı.
 - Testler: 418 entegrasyon doğrulaması, ana değerlendirme (yanlış işlem 0, injection 0, kapı geçti). C# kodu değişmedi; duman ve izolasyon testleri bu promptta yeniden çalıştırılmadı.
 - **Beklemede:** ağ bağlantısı **gerçekten kapatılarak** deneme (kullanıcı gerekir; Wi-Fi'yi gece oturumunda kapatmak sorulmadan yapılmadı, yerine tarayıcıda dış isteklerin engellenip sayıldığı prova var); gerçek ürün fotoğrafları; NestLM'li sunum adımı (model dosyası yok).
+
+## Eklenti seti — Prompt 10: Final rapor (önce / şimdi)
+- **`RAPOR-EKLENTI.md`:** özet, ürün, Mermaid mimari, önce/şimdi tablosu, 10 modül tablosu (görev, yöntem, taban, metrik, sonuçlar, veri türü, kaynak dosya), NestLM kararı, güvenlik/KVKK, sınırlar, pilot planı, yol haritası. Her sayının kaynağı dosya yolu olarak yazıldı; ölçülmeyenler "ölçülmedi".
+- **Güncel ölçümler:** entegrasyon 418 doğrulama, izolasyon 207 denetim (sunucu ve test aynı `HELPNEST_RATE_AUTH` ile çalışmalı; farklıyken hız sınırı denetimi başarısız görünür, ürün hatası değil), duman testi geçti, eklenti testleri 19, 13 PHP dosyasında lint hatası 0, yerel WordPress uçtan uca prova 3/3, ana değerlendirme niyet %91,2 / yanlış işlem 0 / injection 0 / kapı geçti.
+- **10 mesaj yeniden denendi** (`tests/wp-e2e/on-sonra.py`, ham: `docs/on-sonra-10-mesaj.json`, elle değerlendirme: `docs/on-sonra-degerlendirme.json`): doğru 2 → 6, kısmen 1 → 3, yanlış/yok 7 → 1. "Önce" sütunu `docs/eklenti-baslangic.md`'den, değiştirilmeden.
+- **Grafikler** `tools/rapor/grafik_uret.py` ile ölçüm dosyalarından üretilir: `docs/img/rapor-model-taban.png`, `rapor-prova.png`, `rapor-10-mesaj.png`. **`docs/sunum-slaytlari.md`:** 12 slayt taslağı.
+- **README:** proje özeti zaten vardı; eklenti kurulumu, demo site (`demo-kur.ps1`), testlerin çalıştırılması ve eski `frontend_web/` mağazasının rolü eklendi. Demo kurulum betiği başka temiz makinede denenmedi (README'de yazıyor).
+- **Beklemede:** önceki promptlardan gelen bekleyenler (RAPOR-EKLENTI.md bölüm 8).

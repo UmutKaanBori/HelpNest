@@ -117,6 +117,24 @@ PDF yükleme metni mağazaya özel bilgi parçalarına ayırıp indeksler; çık
 
 İkinci betik `nestlm-base-Q4_K_M.gguf` ve `nestlm-adapter-f16.gguf` dosyalarını proje kökünde, `model\` klasöründe veya masaüstündeki `NestLM\` klasöründe otomatik arar. Model dosyaları boyutları nedeniyle Git'e eklenmez; Drive dışa aktarma adımları [eğitim kılavuzundadır](llm_training/README.md).
 
+## WooCommerce eklentisi ve demo site
+HelpNest ayrıca taze gıda mağazaları için bir **WooCommerce asistanı** olarak çalışır: WordPress eklentisi (`adapters/woocommerce-plugin/helpnest/`, PHP, ince) imzalı bir kanalla HelpNest'e bağlanır. Site içeriğini öğrenir, ürün arar ve önerir, fotoğraflı iade talebini mağaza sahibine öneriyle iletir, içgörüler (soru eğilimi, yorum analizi, talep tahmini) üretir. Model önerir; karar C#'ta ve mağaza sahibindedir. HelpNest para hareketi yapmaz, WooCommerce iade API'sini çağırmaz. Ayrıntılı rapor: [`RAPOR-EKLENTI.md`](RAPOR-EKLENTI.md).
+**Eklenti kurulumu (gerçek site):** `adapters/woocommerce-plugin/helpnest/` klasörünü `wp-content/plugins/` altına kopyalayıp etkinleştirin; HelpNest → Kurulum ekranında "HelpNest'e bağlan"a tıklayın, ardından "Siteyi öğren"i çalıştırın. Ayrıntı: [`adapters/woocommerce-plugin/README.md`](adapters/woocommerce-plugin/README.md).
+**Demo siteyi tek komutla kurmak** (Windows; yerel PHP ve MySQL'i `tools/wp-dev/` betikleri kurar, mevcut WordPress'inize dokunmaz, ayrı klasör ve veritabanı kullanır):
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo-kur.ps1 -Sifirla
+```
+Betik temiz WordPress + WooCommerce kurar, 46 ürün, sayfa, 5 demo müşteri, 12 aylık **sentetik** sipariş ve yorum aktarır, HelpNest'i bağlar, siteyi öğrenir ve modelleri eğitir (ölçülen süre 279,6 sn). Hesap şifreleri git dışındaki `.test-runs/wp-demo-hesaplar.txt` dosyasına yazılır. Sunum akışı: [`docs/sunum-senaryosu.md`](docs/sunum-senaryosu.md). Kurulum betiğinin tamamı bu geliştirme bilgisayarında denendi; başka, temiz bir makinede **denenmedi**.
+**Testler:**
+```powershell
+dotnet run --project tests/IntegrationTests.csproj --disable-build-servers              # entegrasyon (418 doğrulama)
+dotnet run --project tests/IntegrationTests.csproj --disable-build-servers -- --smoke   # tam sunucu duman testi
+dotnet run --project tests/IntegrationTests.csproj --disable-build-servers -- --isolation # mağaza izolasyonu (207 denetim)
+dotnet run --project tests/Eval -- --split test --engine lr --gate eval/results/baseline.json  # ana değerlendirme ve kalite kapısı
+php tests/php/plugin-tests.php                                                           # eklenti testleri (19)
+.venv\Scripts\python.exe tests\wp-e2e\prova.py                                           # yerel WordPress uçtan uca sunum provası
+```
+İzolasyon testi için sunucu ile test aynı `HELPNEST_RATE_AUTH` değeriyle çalışmalıdır. Eski "Manavınız" mağazası (`frontend_web/`) WooCommerce dışı platform bağlayıcı örneği olarak durur.
 ## Test ve sınırlar
 
 ```powershell

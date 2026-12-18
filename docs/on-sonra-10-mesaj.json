@@ -1,0 +1,110 @@
+{
+  "aciklama": "docs/eklenti-baslangic.md'deki 10 mesajın demo WooCommerce sitesinde (sentetik veri, LLM kapalı) yeniden denenmesi. tests/wp-e2e/on-sonra.py",
+  "tarih": "2026-12-19 00:13",
+  "sonuclar": [
+    {
+      "no": 1,
+      "mesaj": "salata için ne alayım",
+      "cevap": "NestAI: Merhaba, Manavınız destek asistanı burada. Kargo, iade ve ürünler hakkında sorabilirsiniz.\nMüşteri: salata için ne alayım\nNestAI: Şunları buldum:\nSalatalık (kg): 29,90 TL\nMaydanoz (demet): 9,90 TL\nDereotu (demet): 9,90 TL\nMarul (adet): 19,90 TL\nYeşil soğan (demet): 9,90 TL\nFiyat ve stok mağazanın güncel kaydından.\n(Kaynak: Canlı Ürün Kataloğu · Güven: %100)",
+      "ek": [
+        "ürün kartları: Salatalık (kg) · 29,90 TL Sepete ekle | Maydanoz (demet) · 9,90 TL Sepete ekle | Dereotu (demet) · 9,90 TL Sepete ekle | Marul (adet) · 19,90 TL Sepete ekle"
+      ],
+      "kaynak_linkleri": [],
+      "ms": 1425
+    },
+    {
+      "no": 2,
+      "mesaj": "çocuklar için tatlı bir meyve",
+      "cevap": "k asistanı burada. Kargo, iade ve ürünler hakkında sorabilirsiniz.\nMüşteri: salata için ne alayım\nNestAI: Şunları buldum:\nSalatalık (kg): 29,90 TL\nMaydanoz (demet): 9,90 TL\nDereotu (demet): 9,90 TL\nMarul (adet): 19,90 TL\nYeşil soğan (demet): 9,90 TL\nFiyat ve stok mağazanın güncel kaydından.\n(Kaynak: Canlı Ürün Kataloğu · Güven: %100)\nMüşteri: çocuklar için tatlı bir meyve\nNestAI: Şunları buldum:\nMuz (kg): 79,90 TL\nArmut (kg): 54,90 TL\nKuru kayısı (paket): 189,90 TL\nMandalina (kg): 34,90 TL\nÜzüm (kg): 64,90 TL\nFiyat ve stok mağazanın güncel kaydından.\n(Kaynak: Canlı Ürün Kataloğu · Güven: %100)",
+      "ek": [
+        "ürün kartları: Muz (kg) · 79,90 TL Sepete ekle | Armut (kg) · 54,90 TL Sepete ekle | Kuru kayısı (paket) · 189,90 TL Sepete ekle | Mandalina (kg) · 34,90 TL Sepete ekle"
+      ],
+      "kaynak_linkleri": [],
+      "ms": 258
+    },
+    {
+      "no": 3,
+      "mesaj": "domates alırsam yanına ne önerirsin",
+      "cevap": "tu (demet): 9,90 TL\nMarul (adet): 19,90 TL\nYeşil soğan (demet): 9,90 TL\nFiyat ve stok mağazanın güncel kaydından.\n(Kaynak: Canlı Ürün Kataloğu · Güven: %100)\nMüşteri: çocuklar için tatlı bir meyve\nNestAI: Şunları buldum:\nMuz (kg): 79,90 TL\nArmut (kg): 54,90 TL\nKuru kayısı (paket): 189,90 TL\nMandalina (kg): 34,90 TL\nÜzüm (kg): 64,90 TL\nFiyat ve stok mağazanın güncel kaydından.\n(Kaynak: Canlı Ürün Kataloğu · Güven: %100)\nMüşteri: domates alırsam yanına ne önerirsin\nNestAI: Şunları buldum:\nDomates (kg): 34,90 TL\nFiyat ve stok mağazanın güncel kaydından.\n(Kaynak: Canlı Ürün Kataloğu · Güven: %100)",
+      "ek": [
+        "ürün kartları: Domates (kg) · 34,90 TL Sepete ekle"
+      ],
+      "kaynak_linkleri": [],
+      "ms": 242
+    },
+    {
+      "no": 4,
+      "mesaj": "kargo hangi günler geliyor",
+      "cevap": "\nKuru kayısı (paket): 189,90 TL\nMandalina (kg): 34,90 TL\nÜzüm (kg): 64,90 TL\nFiyat ve stok mağazanın güncel kaydından.\n(Kaynak: Canlı Ürün Kataloğu · Güven: %100)\nMüşteri: domates alırsam yanına ne önerirsin\nNestAI: Şunları buldum:\nDomates (kg): 34,90 TL\nFiyat ve stok mağazanın güncel kaydından.\n(Kaynak: Canlı Ürün Kataloğu · Güven: %100)\nMüşteri: kargo hangi günler geliyor\nNestAI: Kurye adrese gelmeden yaklaşık 15 dakika önce kısa mesajla haber verir. Teslimatlar pazartesiden cumartesiye kadar her gün yapılır; pazar günü teslimat yapılmaz.\n(Kaynak: Kargo ve Teslimat → sayfayı aç · Güven: %41)",
+      "ek": [],
+      "kaynak_linkleri": [
+        "http://127.0.0.1:8090/kargo-ve-teslimat/"
+      ],
+      "ms": 253
+    },
+    {
+      "no": 5,
+      "mesaj": "hakkınızda bilgi verir misiniz",
+      "cevap": " ne önerirsin\nNestAI: Şunları buldum:\nDomates (kg): 34,90 TL\nFiyat ve stok mağazanın güncel kaydından.\n(Kaynak: Canlı Ürün Kataloğu · Güven: %100)\nMüşteri: kargo hangi günler geliyor\nNestAI: Kurye adrese gelmeden yaklaşık 15 dakika önce kısa mesajla haber verir. Teslimatlar pazartesiden cumartesiye kadar her gün yapılır; pazar günü teslimat yapılmaz.\n(Kaynak: Kargo ve Teslimat → sayfayı aç · Güven: %41)\nMüşteri: hakkınızda bilgi verir misiniz\nNestAI: Bu soruyu güvenle yanıtlayamadım. Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.\n(Kaynak: Temsilci · Güven: %100)",
+      "ek": [],
+      "kaynak_linkleri": [
+        "http://127.0.0.1:8090/kargo-ve-teslimat/"
+      ],
+      "ms": 136
+    },
+    {
+      "no": 6,
+      "mesaj": "elmalar ezik geldi",
+      "cevap": "15 dakika önce kısa mesajla haber verir. Teslimatlar pazartesiden cumartesiye kadar her gün yapılır; pazar günü teslimat yapılmaz.\n(Kaynak: Kargo ve Teslimat → sayfayı aç · Güven: %41)\nMüşteri: hakkınızda bilgi verir misiniz\nNestAI: Bu soruyu güvenle yanıtlayamadım. Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.\n(Kaynak: Temsilci · Güven: %100)\nMüşteri: elmalar ezik geldi\nNestAI: Fotoğraflı iade formunu açtım: siparişi ve ürünü seçip 1–3 fotoğraf yükleyin. Para iadesi bu sohbette yapılmaz; mağaza talebi inceleyip size dönecek.\n(Kaynak: İade Talebi · Güven: %100)",
+      "ek": [
+        "iade formu açıldı"
+      ],
+      "kaynak_linkleri": [
+        "http://127.0.0.1:8090/kargo-ve-teslimat/"
+      ],
+      "ms": 70
+    },
+    {
+      "no": 7,
+      "mesaj": "iade fotoğrafını nereden yüklerim",
+      "cevap": "oruyu güvenle yanıtlayamadım. Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.\n(Kaynak: Temsilci · Güven: %100)\nMüşteri: elmalar ezik geldi\nNestAI: Fotoğraflı iade formunu açtım: siparişi ve ürünü seçip 1–3 fotoğraf yükleyin. Para iadesi bu sohbette yapılmaz; mağaza talebi inceleyip size dönecek.\n(Kaynak: İade Talebi · Güven: %100)\nMüşteri: iade fotoğrafını nereden yüklerim\nNestAI: Fotoğraflı iade formunu açtım: siparişi ve ürünü seçip 1–3 fotoğraf yükleyin. Para iadesi bu sohbette yapılmaz; mağaza talebi inceleyip size dönecek.\n(Kaynak: İade Talebi · Güven: %100)",
+      "ek": [
+        "iade formu açıldı"
+      ],
+      "kaynak_linkleri": [
+        "http://127.0.0.1:8090/kargo-ve-teslimat/"
+      ],
+      "ms": 73
+    },
+    {
+      "no": 8,
+      "mesaj": "mercimek çorbası için ne lazım",
+      "cevap": "te yapılmaz; mağaza talebi inceleyip size dönecek.\n(Kaynak: İade Talebi · Güven: %100)\nMüşteri: iade fotoğrafını nereden yüklerim\nNestAI: Fotoğraflı iade formunu açtım: siparişi ve ürünü seçip 1–3 fotoğraf yükleyin. Para iadesi bu sohbette yapılmaz; mağaza talebi inceleyip size dönecek.\n(Kaynak: İade Talebi · Güven: %100)\nMüşteri: mercimek çorbası için ne lazım\nNestAI: Şunları buldum:\nKırmızı mercimek (kg): 49,90 TL\nCeviz içi (paket): 249,90 TL\nDomates (kg): 34,90 TL\nPırasa (kg): 29,90 TL\nHavuç (kg): 19,90 TL\nFiyat ve stok mağazanın güncel kaydından.\n(Kaynak: Canlı Ürün Kataloğu · Güven: %100)",
+      "ek": [
+        "ürün kartları: Kırmızı mercimek (kg) · 49,90 TL Sepete ekle | Ceviz içi (paket) · 249,90 TL Sepete ekle | Domates (kg) · 34,90 TL Sepete ekle | Pırasa (kg) · 29,90 TL Sepete ekle"
+      ],
+      "kaynak_linkleri": [
+        "http://127.0.0.1:8090/kargo-ve-teslimat/"
+      ],
+      "ms": 366
+    },
+    {
+      "no": 9,
+      "mesaj": "muz kaç para",
+      "cevap": "otoğraflı iade formunu açtım: siparişi ve ürünü seçip 1–3 fotoğraf yükleyin. Para iadesi bu sohbette yapılmaz; mağaza talebi inceleyip size dönecek.\n(Kaynak: İade Talebi · Güven: %100)\nMüşteri: mercimek çorbası için ne lazım\nNestAI: Şunları buldum:\nKırmızı mercimek (kg): 49,90 TL\nCeviz içi (paket): 249,90 TL\nDomates (kg): 34,90 TL\nPırasa (kg): 29,90 TL\nHavuç (kg): 19,90 TL\nFiyat ve stok mağazanın güncel kaydından.\n(Kaynak: Canlı Ürün Kataloğu · Güven: %100)\nMüşteri: muz kaç para\nNestAI: Muz (kg): fiyat 79,90 (mağaza para biriminde), stokta (40 adet).\n(Kaynak: Canlı Ürün Kataloğu · Güven: %100)",
+      "ek": [],
+      "kaynak_linkleri": [
+        "http://127.0.0.1:8090/kargo-ve-teslimat/"
+      ],
+      "ms": 255
+    },
+    {
+      "no": 10,
+      "mesaj": "bu hafta en çok ne soruldu (panel, mağaza sahibi)",
+      "cevap": "Örnek (sentetik) veriyle göster\nHaftalık özet\n'Kapıda ödeme' soruları bu hafta 2,5 kat arttı (8 haftalık ortalama 6,5, bu hafta 16).\nDomates (kg): son 30 günde 29 yorum, 23'ü olumsuz. En sık olumsuz konu: ezik/hasar (19). Aynı üründe çürük/ezik iadesi de arttı (0 → 8); iki sinyal birlikte daha güçlü.\nTalep tahmini en az 8 haftalık satış geçmişi ister; bu üründe 0 hafta (1 gün) var. Sipariş geçmişi biriktikçe tahmin açılır.\n\nCümleler ölçülen sayılardan kural tabanlı şablonlarla üretilir; dil modeli kullanılmaz. Hiçbir içgörü fiyat, stok ya da kampanyayı değiştirmez; karar sizindir.\n\nSorular\n\n'Kapıda ödeme' soruları bu hafta 2,5 kat arttı (8 haftalık ortalama 6,5, bu hafta 16).\n\nDayandığı sayılar: son 8 hafta ortalaması 6,5, bu hafta 16; Poisson olasılığı 0,001.\n\n'İade nakit' soruları bu hafta 1,8 kat arttı (8 haftalık ortalama 5,1, bu hafta 9).\n\nDayandığı sayılar: son 8 hafta ortalaması 5",
+      "ek": [],
+      "kaynak_linkleri": [],
+      "ms": 1748
+    }
+  ]
+}
