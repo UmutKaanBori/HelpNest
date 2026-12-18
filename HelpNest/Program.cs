@@ -2171,6 +2171,18 @@ StoreApi.Map(app, projectRoot, dbPath, req =>
 
 // Eklenti seti Prompt 02: WordPress eklentisiyle tek tıkla bağlanma, imzalı site istekleri, vekil, SSO.
 SecretBox.ConfigureFromEnvironment(app.Environment.IsDevelopment(), Path.GetDirectoryName(Path.GetFullPath(dbPath))!);
+InsightsApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), projectRoot, req =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return null;
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, auth.Value.UserId);
+    return st == null ? null : (auth.Value.UserId, st.Value.StoreId);
+}, store =>
+{
+    var resolver = new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath);
+    try { return resolver.GetConnectionInfo(store).ConnectorType == "woocommerce" ? resolver.Resolve(store) : null; } catch (StoreError) { return null; }
+});
 RecommendApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), projectRoot, Path.GetDirectoryName(Path.GetFullPath(ManavDbPath()))!, req =>
 {
     var auth = RequireAuth(req);

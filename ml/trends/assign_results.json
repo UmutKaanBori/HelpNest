@@ -1,0 +1,96 @@
+{
+ "note": "e5 kosinüs değerleri genellikle yüksektir (alakasız metinlerde bile ~0,75–0,85); eşik bu yüzden ölçülerek seçildi.",
+ "dev_curve": {
+  "0.74": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 1.0
+  },
+  "0.75": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 1.0
+  },
+  "0.76": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 1.0
+  },
+  "0.77": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 1.0
+  },
+  "0.78": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 1.0
+  },
+  "0.79": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 1.0
+  },
+  "0.8": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 1.0
+  },
+  "0.81": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 1.0
+  },
+  "0.82": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 1.0
+  },
+  "0.83": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 1.0
+  },
+  "0.84": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 1.0
+  },
+  "0.85": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 1.0
+  },
+  "0.86": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 1.0
+  },
+  "0.87": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 0.983
+  },
+  "0.88": {
+   "in_domain_assigned": 1.0,
+   "off_topic_assigned": 0.9
+  },
+  "0.89": {
+   "in_domain_assigned": 0.996,
+   "off_topic_assigned": 0.75
+  },
+  "0.9": {
+   "in_domain_assigned": 0.987,
+   "off_topic_assigned": 0.525
+  },
+  "0.91": {
+   "in_domain_assigned": 0.956,
+   "off_topic_assigned": 0.242
+  },
+  "0.92": {
+   "in_domain_assigned": 0.83,
+   "off_topic_assigned": 0.075
+  },
+  "0.93": {
+   "in_domain_assigned": 0.639,
+   "off_topic_assigned": 0.025
+  },
+  "0.94": {
+   "in_domain_assigned": 0.387,
+   "off_topic_assigned": 0.0
+  }
+ },
+ "selected_cosine": 0.92,
+ "rule": "dev: alan dışı atanma ≤ %10 olan en küçük eşik",
+ "test": {
+  "in_domain_assigned": 0.813,
+  "off_topic_assigned": 0.085,
+  "seeds": 5
+ }
+}

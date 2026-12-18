@@ -1,0 +1,249 @@
+{
+ "name": "forecast-hgb",
+ "features": [
+  "h",
+  "dow",
+  "month",
+  "holiday",
+  "pre_holiday",
+  "campaign",
+  "last",
+  "ma7",
+  "ma28",
+  "same_dow_1",
+  "same_dow_mean4",
+  "same_dow_2"
+ ],
+ "alpha": [
+  5.0,
+  0.4127418382542198,
+  0.07595380103067097
+ ],
+ "mu_buckets": [
+  0.5,
+  2.0
+ ],
+ "margin": 0.95,
+ "low_daily": 2.0,
+ "selection": {
+  "elma": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "muz": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "portakal": {
+   "model": "naif",
+   "base": "naif"
+  },
+  "mandalina": {
+   "model": "hgb",
+   "base": "naif"
+  },
+  "cilek": {
+   "model": "naif",
+   "base": "naif"
+  },
+  "mango": {
+   "model": "naif",
+   "base": "naif"
+  },
+  "kivi": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "nar": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "uzum": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "karpuz": {
+   "model": "naif",
+   "base": "naif"
+  },
+  "seftali": {
+   "model": "naif",
+   "base": "naif"
+  },
+  "armut": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "limon": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "greyfurt": {
+   "model": "naif",
+   "base": "naif"
+  },
+  "kiraz": {
+   "model": "naif",
+   "base": "naif"
+  },
+  "avokado": {
+   "model": "ort4",
+   "base": "ort4"
+  },
+  "domates": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "salatalik": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "dolmalik-biber": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "sivri-biber": {
+   "model": "hgb",
+   "base": "naif"
+  },
+  "kudret-nari": {
+   "model": "ort4",
+   "base": "ort4"
+  },
+  "havuc": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "bamya": {
+   "model": "naif",
+   "base": "naif"
+  },
+  "patates": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "sogan": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "sarimsak": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "patlican": {
+   "model": "naif",
+   "base": "naif"
+  },
+  "kabak": {
+   "model": "naif",
+   "base": "naif"
+  },
+  "brokoli": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "karnabahar": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "ispanak": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "pirasa": {
+   "model": "naif",
+   "base": "naif"
+  },
+  "mantar": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "maydanoz": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "dereotu": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "roka": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "marul": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "nane": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "yesil-sogan": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "mercimek": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "bulgur": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "pirinc": {
+   "model": "naif",
+   "base": "naif"
+  },
+  "ceviz": {
+   "model": "ort4",
+   "base": "ort4"
+  },
+  "kayisi": {
+   "model": "ort4",
+   "base": "ort4"
+  },
+  "zeytin": {
+   "model": "hgb",
+   "base": "ort4"
+  },
+  "bal": {
+   "model": "ort4",
+   "base": "ort4"
+  }
+ },
+ "trained_until": "2025-12-24",
+ "synthetic": true,
+ "calendar": {
+  "holidays": [
+   "2025-01-01",
+   "2025-03-30",
+   "2025-03-31",
+   "2025-04-01",
+   "2025-04-23",
+   "2025-05-01",
+   "2025-05-19",
+   "2025-06-06",
+   "2025-06-07",
+   "2025-06-08",
+   "2025-06-09",
+   "2025-07-15",
+   "2025-08-30",
+   "2025-10-29",
+   "2026-01-01",
+   "2026-03-20",
+   "2026-03-21",
+   "2026-03-22",
+   "2026-04-23",
+   "2026-05-01",
+   "2026-05-19",
+   "2026-05-27",
+   "2026-05-28",
+   "2026-05-29",
+   "2026-05-30",
+   "2026-07-15",
+   "2026-08-30",
+   "2026-10-29"
+  ],
+  "note": "Türkiye resmî tatil ve bayramları (2025–2026), dosyadan. Kampanya günleri mağazadan gelir."
+ }
+}

@@ -37,6 +37,7 @@ public static class WooReturnAlerts
     }
 
     // ---------- Beta dağılımı alt sınırı (Numerical Recipes betacf + ikiye bölme) ----------
+    public static double LogGammaPublic(double x) => LogGamma(x);
     static double LogGamma(double x)
     {
         double[] c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];

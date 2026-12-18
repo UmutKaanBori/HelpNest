@@ -310,7 +310,7 @@
     },
     {
       "name": "recommend-assoc",
-      "version": "2026.12.18-2224",
+      "version": "2026.12.18-2249",
       "task": "recommendation",
       "status": "active",
       "file": "model/recommend/rules.json",
@@ -349,9 +349,113 @@
       },
       "data_card": "ml/data/DATA_CARD.md",
       "model_card": "ml/recommend/RAPOR.md",
-      "created_at": "2026-12-18T22:24:29+03:00",
-      "sha256": "587e6085bdd0a9f234ef6e594122807e3542f8e4f76ed2b0329c36ab99a4eeef",
+      "created_at": "2026-12-18T22:49:32+03:00",
+      "sha256": "f291a6f453c4c86336cf5c9fcdc935762b865b43e05fa8c59035e800fe5358e0",
       "size_bytes": 14044
+    },
+    {
+      "name": "forecast-hgb",
+      "version": "2026.12.18",
+      "task": "forecast",
+      "status": "active",
+      "file": "model/forecast/hgb-poisson.onnx",
+      "input": "12 öznitelik (ml/forecast/forecast.py FEATURES)",
+      "classes": [],
+      "metrics": {
+        "test": {
+          "naif": {
+            "wape": 0.536,
+            "mase_vs_naif": 1.0,
+            "n": 2576
+          },
+          "ort4": {
+            "wape": 0.4424,
+            "mase_vs_naif": 0.8254,
+            "n": 2576
+          },
+          "glm": {
+            "wape": 0.4397,
+            "mase_vs_naif": 0.8204,
+            "n": 2576,
+            "coverage_p10_p90": 0.8734,
+            "mean_interval_width": 6.526
+          },
+          "hgb": {
+            "wape": 0.4196,
+            "mase_vs_naif": 0.7829,
+            "n": 2576,
+            "coverage_p10_p90": 0.8688,
+            "mean_interval_width": 6.065
+          },
+          "secili_urun_basina": {
+            "wape": 0.4238,
+            "mase_vs_naif": 0.7908,
+            "n": 2576,
+            "hgb_urun": 29,
+            "tabanli_urun": 17,
+            "hgb_secilenlerde_kapsama": 0.8393
+          }
+        },
+        "synthetic": true,
+        "horizon_days": "1-7"
+      },
+      "data_card": "ml/data/DATA_CARD.md",
+      "model_card": "ml/forecast/RAPOR.md",
+      "created_at": "2026-12-18T22:51:55+03:00",
+      "sha256": "fffb92c18abb897de1292b944d93ef6dbfc2d33300a802ce524e03fde97aff15",
+      "size_bytes": 216002
+    },
+    {
+      "name": "review-model",
+      "version": "2026.12.18",
+      "task": "review-analysis",
+      "status": "active",
+      "file": "model/reviews/review-model.json",
+      "input": "yorum metni → duygu (3 sınıf) + konu (7 etiket)",
+      "classes": [
+        "olumsuz",
+        "nötr",
+        "olumlu"
+      ],
+      "metrics": {
+        "selected": "tfidf_lr",
+        "test": {
+          "sentiment_macro_f1": 0.6204,
+          "sentiment_accuracy": 0.6375,
+          "topic_micro_f1": 0.8324,
+          "topic_macro_f1": 0.8315,
+          "topic_f1": {
+            "tazelik_olgunluk": 0.8372,
+            "ezik_hasar": 0.7957,
+            "lezzet": 0.8989,
+            "miktar_gramaj": 0.8052,
+            "paketleme": 0.8286,
+            "kargo_teslimat": 0.8214,
+            "fiyat": 0.8333
+          }
+        },
+        "baseline_test": {
+          "sentiment_macro_f1": 0.5583,
+          "sentiment_accuracy": 0.5563,
+          "topic_micro_f1": 0.7135,
+          "topic_macro_f1": 0.7214,
+          "topic_f1": {
+            "tazelik_olgunluk": 0.7273,
+            "ezik_hasar": 0.7632,
+            "lezzet": 0.6897,
+            "miktar_gramaj": 0.6667,
+            "paketleme": 0.8471,
+            "kargo_teslimat": 0.5437,
+            "fiyat": 0.8125
+          }
+        },
+        "synthetic": true
+      },
+      "data_card": "ml/reviews/make_data.py",
+      "model_card": "ml/reviews/RAPOR.md",
+      "created_at": "2026-12-18T22:58:22+03:00",
+      "sha256": "269a19833b8eb9d85a3c39913bee19e84a44f55f6192ed6556441788c939c6e3",
+      "size_bytes": 187053
     }
   ]
 }

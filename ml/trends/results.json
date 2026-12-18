@@ -1,0 +1,349 @@
+{
+ "note": "SENTETİK sayım serileri; aşırı yayılım ve artışlar üreteçte bilerek konuldu.",
+ "setup": {
+  "clusters": 8,
+  "weekly_rates": [
+   4.8,
+   1.6,
+   1.6,
+   1.0,
+   1.0,
+   0.8,
+   0.6,
+   0.4
+  ],
+  "weeks": 12,
+  "baseline_weeks": 8,
+  "min_count": 5,
+  "alpha_true": 0.15,
+  "alpha_prior": 0.15,
+  "dev_seeds": "0-99",
+  "test_seeds": "100-299",
+  "spikes_per_series": 5,
+  "selection": "dev: 2× kuralının dev yanlış alarm bütçesini (haftalık 0.1475) aşmadan en yüksek yakalama"
+ },
+ "selected": {
+  "mode": "poisson",
+  "p_threshold": 0.1
+ },
+ "dev_rule2x": {
+  "yakalama": 0.29,
+  "yakalama_buyukluge_gore": {
+   "1.5x": 0.113,
+   "2.0x": 0.184,
+   "3.0x": 0.299,
+   "5.0x": 0.563
+  },
+  "haftalik_yanlis_alarm": 0.1475,
+  "yukselen_artista_gecikme_hafta": 0.964,
+  "artis_sayisi": 500
+ },
+ "dev_grid": [
+  {
+   "mode": "poisson",
+   "p": 0.3,
+   "yakalama": 0.338,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.158,
+    "2.0x": 0.237,
+    "3.0x": 0.346,
+    "5.0x": 0.611
+   },
+   "haftalik_yanlis_alarm": 0.165,
+   "yukselen_artista_gecikme_hafta": 0.949,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "poisson",
+   "p": 0.2,
+   "yakalama": 0.338,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.158,
+    "2.0x": 0.237,
+    "3.0x": 0.346,
+    "5.0x": 0.611
+   },
+   "haftalik_yanlis_alarm": 0.165,
+   "yukselen_artista_gecikme_hafta": 0.949,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "poisson",
+   "p": 0.15,
+   "yakalama": 0.338,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.158,
+    "2.0x": 0.237,
+    "3.0x": 0.346,
+    "5.0x": 0.611
+   },
+   "haftalik_yanlis_alarm": 0.1525,
+   "yukselen_artista_gecikme_hafta": 0.949,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "poisson",
+   "p": 0.1,
+   "yakalama": 0.334,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.15,
+    "2.0x": 0.228,
+    "3.0x": 0.346,
+    "5.0x": 0.611
+   },
+   "haftalik_yanlis_alarm": 0.125,
+   "yukselen_artista_gecikme_hafta": 0.98,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "poisson",
+   "p": 0.07,
+   "yakalama": 0.328,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.135,
+    "2.0x": 0.228,
+    "3.0x": 0.339,
+    "5.0x": 0.611
+   },
+   "haftalik_yanlis_alarm": 0.115,
+   "yukselen_artista_gecikme_hafta": 0.99,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "poisson",
+   "p": 0.05,
+   "yakalama": 0.32,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.135,
+    "2.0x": 0.211,
+    "3.0x": 0.323,
+    "5.0x": 0.611
+   },
+   "haftalik_yanlis_alarm": 0.1025,
+   "yukselen_artista_gecikme_hafta": 0.989,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "poisson",
+   "p": 0.02,
+   "yakalama": 0.292,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.113,
+    "2.0x": 0.149,
+    "3.0x": 0.315,
+    "5.0x": 0.587
+   },
+   "haftalik_yanlis_alarm": 0.0675,
+   "yukselen_artista_gecikme_hafta": 1.034,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "poisson",
+   "p": 0.01,
+   "yakalama": 0.274,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.09,
+    "2.0x": 0.132,
+    "3.0x": 0.299,
+    "5.0x": 0.571
+   },
+   "haftalik_yanlis_alarm": 0.0525,
+   "yukselen_artista_gecikme_hafta": 1.061,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "poisson",
+   "p": 0.005,
+   "yakalama": 0.25,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.075,
+    "2.0x": 0.114,
+    "3.0x": 0.26,
+    "5.0x": 0.548
+   },
+   "haftalik_yanlis_alarm": 0.04,
+   "yukselen_artista_gecikme_hafta": 1.143,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "poisson",
+   "p": 0.001,
+   "yakalama": 0.198,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.038,
+    "2.0x": 0.088,
+    "3.0x": 0.205,
+    "5.0x": 0.46
+   },
+   "haftalik_yanlis_alarm": 0.0125,
+   "yukselen_artista_gecikme_hafta": 1.263,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "nb",
+   "p": 0.3,
+   "yakalama": 0.338,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.158,
+    "2.0x": 0.237,
+    "3.0x": 0.346,
+    "5.0x": 0.611
+   },
+   "haftalik_yanlis_alarm": 0.165,
+   "yukselen_artista_gecikme_hafta": 0.949,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "nb",
+   "p": 0.2,
+   "yakalama": 0.338,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.158,
+    "2.0x": 0.237,
+    "3.0x": 0.346,
+    "5.0x": 0.611
+   },
+   "haftalik_yanlis_alarm": 0.1575,
+   "yukselen_artista_gecikme_hafta": 0.949,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "nb",
+   "p": 0.15,
+   "yakalama": 0.334,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.15,
+    "2.0x": 0.228,
+    "3.0x": 0.346,
+    "5.0x": 0.611
+   },
+   "haftalik_yanlis_alarm": 0.125,
+   "yukselen_artista_gecikme_hafta": 0.969,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "nb",
+   "p": 0.1,
+   "yakalama": 0.322,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.135,
+    "2.0x": 0.202,
+    "3.0x": 0.339,
+    "5.0x": 0.611
+   },
+   "haftalik_yanlis_alarm": 0.0975,
+   "yukselen_artista_gecikme_hafta": 0.99,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "nb",
+   "p": 0.07,
+   "yakalama": 0.308,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.135,
+    "2.0x": 0.175,
+    "3.0x": 0.315,
+    "5.0x": 0.603
+   },
+   "haftalik_yanlis_alarm": 0.08,
+   "yukselen_artista_gecikme_hafta": 0.989,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "nb",
+   "p": 0.05,
+   "yakalama": 0.292,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.113,
+    "2.0x": 0.167,
+    "3.0x": 0.299,
+    "5.0x": 0.587
+   },
+   "haftalik_yanlis_alarm": 0.075,
+   "yukselen_artista_gecikme_hafta": 1.056,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "nb",
+   "p": 0.02,
+   "yakalama": 0.258,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.083,
+    "2.0x": 0.114,
+    "3.0x": 0.26,
+    "5.0x": 0.571
+   },
+   "haftalik_yanlis_alarm": 0.0475,
+   "yukselen_artista_gecikme_hafta": 1.13,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "nb",
+   "p": 0.01,
+   "yakalama": 0.218,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.045,
+    "2.0x": 0.096,
+    "3.0x": 0.228,
+    "5.0x": 0.5
+   },
+   "haftalik_yanlis_alarm": 0.025,
+   "yukselen_artista_gecikme_hafta": 1.194,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "nb",
+   "p": 0.005,
+   "yakalama": 0.184,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.03,
+    "2.0x": 0.07,
+    "3.0x": 0.205,
+    "5.0x": 0.429
+   },
+   "haftalik_yanlis_alarm": 0.0225,
+   "yukselen_artista_gecikme_hafta": 1.245,
+   "artis_sayisi": 500
+  },
+  {
+   "mode": "nb",
+   "p": 0.001,
+   "yakalama": 0.124,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.008,
+    "2.0x": 0.061,
+    "3.0x": 0.102,
+    "5.0x": 0.325
+   },
+   "haftalik_yanlis_alarm": 0.01,
+   "yukselen_artista_gecikme_hafta": 1.333,
+   "artis_sayisi": 500
+  }
+ ],
+ "test": {
+  "model": {
+   "yakalama": 0.318,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.123,
+    "2.0x": 0.202,
+    "3.0x": 0.375,
+    "5.0x": 0.589
+   },
+   "haftalik_yanlis_alarm": 0.1487,
+   "yukselen_artista_gecikme_hafta": 1.059,
+   "artis_sayisi": 1000
+  },
+  "kural_2x": {
+   "yakalama": 0.283,
+   "yakalama_buyukluge_gore": {
+    "1.5x": 0.116,
+    "2.0x": 0.184,
+    "3.0x": 0.317,
+    "5.0x": 0.531
+   },
+   "haftalik_yanlis_alarm": 0.1675,
+   "yukselen_artista_gecikme_hafta": 1.0,
+   "artis_sayisi": 1000
+  }
+ }
+}

@@ -79,7 +79,7 @@ class HelpNest_Rest {
 			return new WP_REST_Response( array( 'detail' => 'Geçersiz yol.' ), 400 );
 		}
 		$query = array();
-		foreach ( array( 'status', 'q', 'from', 'to', 'limit', 't' ) as $key ) {
+		foreach ( array( 'status', 'q', 'from', 'to', 'limit', 't', 'sample', 'month' ) as $key ) {
 			$value = $request->get_param( $key );
 			if ( null !== $value && '' !== $value && is_scalar( $value ) ) {
 				$query[ $key ] = sanitize_text_field( (string) $value );

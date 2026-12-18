@@ -246,6 +246,57 @@ public sealed class WooCommerceConnector : IStoreConnector
         return res;
     }
 
+    /// <summary>Prompt 07: ürün yorumları (yorum metni, puan, tarih, ürün). Yorumcu adı ve e-postası istenmez; metin maskelenerek işlenir.</summary>
+    public async Task<List<ReviewIn>> ListReviewsAsync(DateTime afterUtc, int maxPages = 20, CancellationToken ct = default)
+    {
+        var list = new List<ReviewIn>();
+        string after = Uri.EscapeDataString(afterUtc.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture));
+        for (int page = 1; page <= maxPages; page++)
+        {
+            var arr = await GetAsync($"products/reviews?after={after}&per_page=100&page={page}&status=approved&_fields=id,product_id,product_name,review,rating,date_created_gmt", ct);
+            if (arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() == 0) break;
+            foreach (var r in arr.EnumerateArray())
+            {
+                string text = StripHtml(r.TryGetProperty("review", out var rv) && rv.ValueKind == JsonValueKind.String ? rv.GetString()! : "");
+                if (text.Length < 5 || !r.TryGetProperty("product_id", out var pid) || !pid.TryGetInt64(out var pidv)) continue;
+                DateTime.TryParse(r.TryGetProperty("date_created_gmt", out var d) ? d.GetString() : "", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var at);
+                list.Add(new ReviewIn(pidv, StripHtml(r.TryGetProperty("product_name", out var pn) && pn.ValueKind == JsonValueKind.String ? pn.GetString()! : "Ürün " + pidv), text, at, r.TryGetProperty("rating", out var rt) && rt.TryGetInt32(out var rti) ? rti : 0));
+            }
+            if (arr.GetArrayLength() < 100) break;
+        }
+        return list;
+    }
+
+    /// <summary>Prompt 07: son N günün ürün başına günlük satış miktarı. Yalnızca tarih, ürün kimliği, SKU ve adet alınır; müşteri bilgisi alınmaz. Synthetic: siparişlerde _helpnest_synthetic meta etiketi var.</summary>
+    public async Task<(Dictionary<long, (string Sku, string Name, Dictionary<DateOnly, double> Daily)> Sales, bool Synthetic)> ListDailySalesAsync(DateTime afterUtc, int maxPages = 60, CancellationToken ct = default)
+    {
+        var res = new Dictionary<long, (string, string, Dictionary<DateOnly, double>)>(); bool synthetic = false;
+        string after = Uri.EscapeDataString(afterUtc.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture));
+        for (int page = 1; page <= maxPages; page++)
+        {
+            var arr = await GetAsync($"orders?after={after}&per_page=100&page={page}&status=completed,processing&_fields=id,date_created_gmt,line_items,meta_data", ct);
+            if (arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() == 0) break;
+            foreach (var o in arr.EnumerateArray())
+            {
+                if (!DateTime.TryParse(o.TryGetProperty("date_created_gmt", out var d) ? d.GetString() : "", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var at)) continue;
+                if (o.TryGetProperty("meta_data", out var md) && md.ValueKind == JsonValueKind.Array && md.EnumerateArray().Any(m => m.TryGetProperty("key", out var k) && k.GetString() == "_helpnest_synthetic")) synthetic = true;
+                if (!o.TryGetProperty("line_items", out var li) || li.ValueKind != JsonValueKind.Array) continue;
+                foreach (var l in li.EnumerateArray())
+                {
+                    if (!l.TryGetProperty("product_id", out var p) || !p.TryGetInt64(out var pid) || pid <= 0) continue;
+                    double qty = l.TryGetProperty("quantity", out var q) && q.TryGetDouble(out var qv) ? qv : 1;
+                    string sku = l.TryGetProperty("sku", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString()! : "";
+                    string name = l.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()! : "Ürün " + pid;
+                    if (!res.TryGetValue(pid, out var e)) res[pid] = e = (sku, name, []);
+                    var day = DateOnly.FromDateTime(at);
+                    e.Item3[day] = e.Item3.GetValueOrDefault(day) + qty;
+                }
+            }
+            if (arr.GetArrayLength() < 100) break;
+        }
+        return (res, synthetic);
+    }
+
     public async Task<object> SearchProductsAsync(long storeId, string query, int limit = 20, CancellationToken ct = default)
     {
         int count = Math.Clamp(limit, 1, 50);

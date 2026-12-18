@@ -78,7 +78,7 @@ public static class QuestionClustering
 
     static double Dist(float[] a, float[] b) => 1 - EmbeddingModel.Cosine(a, b);
 
-    static (int[] Assign, float[][] Centroids) KMeans(float[][] x, int k, int seed)
+    public static (int[] Assign, float[][] Centroids) KMeans(float[][] x, int k, int seed)
     {
         var rng = new Random(seed);
         var cent = new List<float[]> { x[rng.Next(x.Length)] };
@@ -113,7 +113,7 @@ public static class QuestionClustering
         return (assign, cent.ToArray());
     }
 
-    static double Silhouette(float[][] x, int[] assign, int k)
+    public static double Silhouette(float[][] x, int[] assign, int k)
     {
         double total = 0;
         for (int i = 0; i < x.Length; i++)

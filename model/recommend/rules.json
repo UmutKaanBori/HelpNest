@@ -1,6 +1,6 @@
 {
  "name": "recommend-assoc",
- "version": "2026.12.18-2224",
+ "version": "2026.12.18-2249",
  "method": "rules",
  "min_count": 20,
  "trained_on": {

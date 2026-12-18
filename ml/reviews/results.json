@@ -1,0 +1,114 @@
+{
+ "note": "SENTETİK yorumlar (ml/reviews/make_data.py). Cümle kalıpları elle yazıldığı için gerçek yorumlardan çok daha temizdir; test yorumlarının yarısı eğitimde görülmeyen kalıplar içerir. Etiketleyiciler arası uyum (Cohen kappa) ölçülemedi: bağımsız etiketleyici yok (beklemede).",
+ "sizes": {
+  "train": 480,
+  "dev": 160,
+  "test": 160
+ },
+ "sozluk": {
+  "dev": {
+   "sentiment_macro_f1": 0.6015,
+   "sentiment_accuracy": 0.6,
+   "topic_micro_f1": 0.7973,
+   "topic_macro_f1": 0.8032,
+   "topic_f1": {
+    "tazelik_olgunluk": 0.9195,
+    "ezik_hasar": 0.8462,
+    "lezzet": 0.6769,
+    "miktar_gramaj": 0.8533,
+    "paketleme": 0.925,
+    "kargo_teslimat": 0.5926,
+    "fiyat": 0.8085
+   }
+  },
+  "test": {
+   "sentiment_macro_f1": 0.5583,
+   "sentiment_accuracy": 0.5563,
+   "topic_micro_f1": 0.7135,
+   "topic_macro_f1": 0.7214,
+   "topic_f1": {
+    "tazelik_olgunluk": 0.7273,
+    "ezik_hasar": 0.7632,
+    "lezzet": 0.6897,
+    "miktar_gramaj": 0.6667,
+    "paketleme": 0.8471,
+    "kargo_teslimat": 0.5437,
+    "fiyat": 0.8125
+   }
+  }
+ },
+ "tfidf_lr": {
+  "C": 30,
+  "dev": {
+   "sentiment_macro_f1": 0.721,
+   "sentiment_accuracy": 0.7375,
+   "topic_micro_f1": 0.9944,
+   "topic_macro_f1": 0.9946,
+   "topic_f1": {
+    "tazelik_olgunluk": 1.0,
+    "ezik_hasar": 1.0,
+    "lezzet": 1.0,
+    "miktar_gramaj": 0.9877,
+    "paketleme": 1.0,
+    "kargo_teslimat": 1.0,
+    "fiyat": 0.9744
+   }
+  },
+  "test": {
+   "sentiment_macro_f1": 0.6204,
+   "sentiment_accuracy": 0.6375,
+   "topic_micro_f1": 0.8324,
+   "topic_macro_f1": 0.8315,
+   "topic_f1": {
+    "tazelik_olgunluk": 0.8372,
+    "ezik_hasar": 0.7957,
+    "lezzet": 0.8989,
+    "miktar_gramaj": 0.8052,
+    "paketleme": 0.8286,
+    "kargo_teslimat": 0.8214,
+    "fiyat": 0.8333
+   }
+  }
+ },
+ "e5_lr": {
+  "C": 30,
+  "dev": {
+   "sentiment_macro_f1": 0.6727,
+   "sentiment_accuracy": 0.6937,
+   "topic_micro_f1": 0.8731,
+   "topic_macro_f1": 0.8779,
+   "topic_f1": {
+    "tazelik_olgunluk": 0.8081,
+    "ezik_hasar": 0.8352,
+    "lezzet": 0.875,
+    "miktar_gramaj": 0.8947,
+    "paketleme": 0.8788,
+    "kargo_teslimat": 0.9062,
+    "fiyat": 0.9474
+   }
+  },
+  "test": {
+   "sentiment_macro_f1": 0.6134,
+   "sentiment_accuracy": 0.6562,
+   "topic_micro_f1": 0.7695,
+   "topic_macro_f1": 0.7759,
+   "topic_f1": {
+    "tazelik_olgunluk": 0.8247,
+    "ezik_hasar": 0.6869,
+    "lezzet": 0.7179,
+    "miktar_gramaj": 0.8286,
+    "paketleme": 0.6769,
+    "kargo_teslimat": 0.7869,
+    "fiyat": 0.9091
+   }
+  }
+ },
+ "selected": {
+  "model": "tfidf_lr",
+  "rule": "dev: (duygu makro F1 + konu mikro F1) / 2",
+  "dev_score": {
+   "tfidf_lr": 0.8577,
+   "e5_lr": 0.7729
+  }
+ }
+}

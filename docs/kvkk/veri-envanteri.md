@@ -22,6 +22,8 @@ Kaynak: kod ve veritabanı şeması (Prompt 11). "Nerede" sütunu bugünkü kuru
 | Site sayfası metni (yayımlanmış sayfa, yazı, ürün açıklaması) | Mağaza (herkese açık içerik) | Asistanın siteden öğrenmesi (Prompt 05) | `site_pages`, `site_chunks`, `site_products` | Sayfa silinince ya da hariç tutulunca silinir. Sepet/ödeme/hesap, şifreli, taslak, özel ve noindex sayfalar alınmaz |
 | Öneri ve sepet olayları (görüşme, ürün, tür, zaman; müşteri yalnızca mağazaya özel 16 karakterlik özet) | WooCommerce müşterisi | Satış katkısı raporu ve bekletme grubu deneyi (Prompt 06) | `rec_events`, `rec_attributions` | Süre belirlenmedi (rapor için aylık) |
 | Öneri modeli eğitim verisi (sipariş tarihi + ürün kimlikleri; ad, adres, e-posta alınmaz) | WooCommerce müşterisi | Birlikte alınanlar modelini yeniden eğitmek | Kalıcı saklanmaz; eğitim sırasında geçici CSV, sonra silinir. Çıktı yalnızca ürün tablosudur | Eğitimden sonra silinir |
+| Soru eğilimi: günlük küme sayımları ve kümelere atanamayan mesajların maskelenmiş metni + vektörü (Prompt 07) | Müşteri (mesajlardan) | Soru eğilimi ve yeni konu önerisi | `qt_centers`, `qt_counts`, `qt_pending` | Sayımlar 70 gün; bekleyen mesajlar kümeye girene ya da 30 gün sonra silinir (silme işi henüz yok, süre **belirlenmeli**) |
+| Ürün yorumu metni (maskelenmiş, yorumcu adı alınmaz) | WooCommerce müşterisi | Yorum analizi | Kalıcı saklanmaz; her ekran açılışında WooCommerce'ten okunur | Saklanmaz |
 | İstek logu (rota, durum, süre, istek kimliği) | — | İşletim ve hata ayıklama | Sunucu konsolu / log toplayıcı | Log altyapısına bağlı (belirlenmedi) |
 
 Bu verilerin hiçbiri reklam veya üçüncü tarafla paylaşım için kullanılmaz. Yerel LLM (llama.cpp) aynı sunucuda çalışır. Mesajlar harici bir LLM servisine gönderilmez.

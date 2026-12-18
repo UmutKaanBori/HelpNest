@@ -266,13 +266,48 @@
 		};
 	}
 
-	// ---------- Prompt 06: satış katkısı ve öneri ayarları ----------
+	// ---------- Prompt 06–07: İçgörüler ----------
+	const trNum = (v, d = 1) => Number(v).toLocaleString("tr-TR", { maximumFractionDigits: d });
+	const empty = (reason) => `<div class="notice notice-info inline"><p>${esc(reason || "Veri yetersiz.")}</p></div>`;
 	async function insights(el) {
-		const [r, m] = await Promise.all([panel("api/recommend/report"), panel("api/recommend/models")]);
+		const sampleOn = sessionStorage.getItem("hn_sample") === "1";
+		const [d, r, m] = await Promise.all([panel("api/insights?sample=" + (sampleOn ? 1 : 0)), panel("api/recommend/report"), panel("api/recommend/models")]);
 		const ex = r.experiment || {}, sh = ex.shown || {}, ho = ex.holdout || {};
 		const rate = (g) => g.sessions ? `%${(g.cartRate * 100).toFixed(1)} (${g.cartedSessions}/${g.sessions} oturum; %95 aralık %${(g.ci[0] * 100).toFixed(1)}–%${(g.ci[1] * 100).toFixed(1)})` : "veri yok";
 		const kinds = { sohbet_sepet: "Doğrudan sohbetten eklenen", oneri_kabul: "Öneri kabul edilen" };
-		el.innerHTML = `<div class="card helpnest-card" id="hn-attr"><h2>Asistanın satışa katkısı (${esc(r.month)})</h2>
+		const q = d.questions, rv = d.reviews, dm = d.demand;
+
+		const questions = q.data ? `${q.state !== "tamam" ? empty(q.reason) : ""}
+			${(q.data.signals || []).map((s) => `<div class="notice notice-warning inline"><p><strong>${esc(s.text)}</strong></p>
+				<p class="description">Dayandığı sayılar: son 8 hafta ortalaması ${trNum(s.baseline)}, bu hafta ${s.current}; Poisson olasılığı ${s.p < 0.001 ? "< 0,001" : trNum(s.p, 3)}.</p>
+				${s.needsTeaching ? `<p><a class="button" href="admin.php?page=helpnest-train">Bunu asistana öğretin</a> <span class="description">Bu konudaki soruların %${Math.round(s.unansweredRate * 100)}'i cevapsız kalıyor.</span></p>` : ""}</div>`).join("") || (q.state === "tamam" ? "<p>Bu hafta olağandışı bir artış yok.</p>" : "")}
+			<table class="widefat striped"><thead><tr><th>Konu</th><th>Son 7 gün</th><th>8 hafta ort.</th><th>Örnek sorular</th><th>Cevaplanma</th><th></th></tr></thead><tbody>
+			${(q.data.clusters || []).map((c) => `<tr><td><strong>${esc(c.name)}</strong></td><td>${c.last7}</td><td>${trNum(c.baseline)}</td><td>${(c.examples || []).map((e) => `“${esc(e)}”`).join("<br>")}</td><td class="description">${esc(c.answeredChange)}</td>
+				<td>${sampleOn ? "" : `<button class="button button-small" data-rename="${c.id}" data-name="${esc(c.name)}">Adı değiştir</button>`}</td></tr>`).join("")}</tbody></table>
+			${q.data.proposal ? `<div class="notice notice-info inline"><p>Hiçbir konuya uymayan ${q.data.proposal.size} yeni mesaj benzer: <strong>${esc(q.data.proposal.name)}</strong> adlı yeni bir konu ekleyelim mi? <button class="button button-small" id="hn-accept-cluster">Konuyu ekle</button></p></div>` : ""}
+			<p class="description">${esc(q.data.method.note)} Küme merkezleri sabittir; konular haftadan haftaya kaymaz.</p>` : empty(q.reason);
+
+		const reviews = rv.data ? `<p class="description">Son 30 günde ${rv.data.total} yorum. Model: ${esc(rv.data.model.type)} (${esc(rv.data.model.version)}).</p>
+			<ul class="ul-disc">${rv.data.products.map((p) => `<li${p.combined ? ' style="font-weight:600"' : ""}>${esc(p.sentence)}
+				<details><summary class="description">Örnek olumsuz yorumlar</summary>${(p.examples || []).map((e) => `<blockquote>${esc(e.text)}<br><span class="description">Konu: ${esc((e.topics || []).join(", ") || "—")}</span></blockquote>`).join("") || "<p class='description'>Olumsuz yorum yok.</p>"}</details></li>`).join("")}</ul>` : empty(rv.reason);
+
+		const demand = dm.data ? `<p class="description">Tahmin tarihi: ${esc(dm.data.tomorrow)} ve sonraki 6 gün (son veri ${esc(dm.data.origin)}). Model: ${esc(dm.data.model.name)} ${esc(dm.data.model.version)}. ${esc(dm.data.note)}</p>
+			${(dm.data.overstock || []).map((w) => `<div class="notice notice-warning inline"><p>${esc(w)}</p></div>`).join("")}
+			<table class="widefat striped"><thead><tr><th>Ürün</th><th>Yarın</th><th>Bu hafta (7 gün)</th><th>Stok</th><th>Yöntem</th></tr></thead><tbody>
+			${dm.data.products.map((p) => `<tr><td>${esc(p.name)}</td><td>${trNum(p.tomorrow.low, 0)}–${trNum(p.tomorrow.high, 0)} ${esc(p.unit)} <span class="description">(en olası ${trNum(p.tomorrow.mean, 0)})</span></td>
+				<td>${trNum(p.week.low, 0)}–${trNum(p.week.high, 0)} ${esc(p.unit)} <span class="description">(en olası ${trNum(p.week.mean, 0)})</span></td><td>${p.stock == null ? "—" : trNum(p.stock, 0) + " " + esc(p.unit)}</td>
+				<td class="description">${p.method === "hgb" ? "model" : p.method === "naif" ? "geçen hafta" : "4 hafta ort."}</td></tr>`).join("")}</tbody></table>
+			${dm.reason ? `<p class="description">${esc(dm.reason)}</p>` : ""}` : empty(dm.reason);
+
+		el.innerHTML = `
+			<label><input type="checkbox" id="hn-sample" ${sampleOn ? "checked" : ""}> Örnek (sentetik) veriyle göster</label>
+			${d.label ? `<div class="notice notice-warning inline"><p><strong>Örnek veri.</strong> ${esc(d.label)}</p></div>` : ""}
+			<div class="card helpnest-card" id="hn-summary"><h2>Haftalık özet</h2><ul class="ul-disc">${(d.summary || []).map((x) => `<li>${esc(x)}</li>`).join("") || "<li>Henüz özetlenecek veri yok.</li>"}</ul>
+				<p class="description">Cümleler ölçülen sayılardan kural tabanlı şablonlarla üretilir; dil modeli kullanılmaz. Hiçbir içgörü fiyat, stok ya da kampanyayı değiştirmez; karar sizindir.</p></div>
+			<div class="card helpnest-card" id="hn-q"><h2>Sorular</h2>${questions}</div>
+			<div class="card helpnest-card" id="hn-r"><h2>Yorumlar</h2>${reviews}</div>
+			<div class="card helpnest-card" id="hn-d"><h2>Talep</h2>${demand}</div>
+			<div class="card helpnest-card" id="hn-attr"><h2>Asistanın satışa katkısı (${esc(r.month)})</h2>
 			<p><strong>Bu ay asistan önerisinden ya da sohbetten sonra alınan ürünler: ${r.items} kalem, ${tl(r.totalKurus)}</strong></p>
 			<ul class="ul-disc">${Object.entries(r.byKind || {}).map(([k, v]) => `<li>${esc(kinds[k] || k)}: ${v.items} kalem, ${tl(v.totalKurus)}</li>`).join("") || "<li>Henüz eşleşen sipariş yok.</li>"}</ul>
 			<p class="description"><strong>${esc(r.note)}</strong></p></div>
@@ -283,7 +318,13 @@
 			<h3>Deney</h3><p>Sohbetten sepete ekleme oranı — öneri gösterilen: ${rate(sh)}; bekletme grubu: ${rate(ho)}.</p><p class="description">${esc(ex.note || "")}</p>
 			<h3>Model</h3><p>Genel model: ${m.global ? esc(m.global.version) : "yok"}. ${(m.store || []).map((x) => `${esc(x.version)} → ${esc(x.status)}`).join(", ") || "Mağaza siparişleriyle henüz eğitilmedi."}</p>
 			<p><button class="button" id="hn-retrain" ${m.python ? "" : "disabled"}>Siparişlerle yeniden eğit</button> <span class="helpnest-msg" id="hn-retrain-msg">${m.training ? esc(m.training.state + (m.training.result ? ": " + m.training.result : "") + (m.training.error ? ": " + m.training.error : "")) : ""}</span></p>
-			<p class="description">Yeni model önce gölgede değerlendirilir; son iki ayın siparişlerinde eskisinden kötüyse etkinleşmez. Eğitimde yalnızca sipariş tarihi ve ürün kimlikleri kullanılır.</p></div>`;
+			<p class="description">Yeni model önce gölgede değerlendirilir; son iki ayın siparişlerinde eskisinden kötüyse (ya da değerlendirme verisi azsa) etkinleşmez. Eğitimde yalnızca sipariş tarihi ve ürün kimlikleri kullanılır.</p></div>`;
+		$("#hn-sample").onchange = (ev) => { sessionStorage.setItem("hn_sample", ev.target.checked ? "1" : "0"); insights(el).catch((e) => fail(el, e)); };
+		el.querySelectorAll("[data-rename]").forEach((b) => b.onclick = async () => {
+			const name = window.prompt("Konu adı", b.dataset.name); if (!name) return;
+			try { await panel(`api/insights/clusters/${b.dataset.rename}/rename`, { method: "POST", data: { name } }); await insights(el); } catch (e) { alert(errText(e)); }
+		});
+		const acc = $("#hn-accept-cluster"); if (acc) acc.onclick = async () => { try { await panel("api/insights/clusters/accept-proposal", { method: "POST", data: {} }); await insights(el); } catch (e) { alert(errText(e)); } };
 		$("#hn-rec").onsubmit = async (ev) => {
 			ev.preventDefault(); const f = ev.target, msg = $(".helpnest-msg", f);
 			try { await panel("api/recommend/settings", { method: "PUT", data: { enabled: f.enabled.checked, holdoutPct: f.holdout.checked ? 10 : 0 } }); msg.textContent = "Kaydedildi."; }

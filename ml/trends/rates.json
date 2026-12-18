@@ -1,0 +1,23 @@
+{
+ "source": "eval/conversations.jsonl: kullanıcı mesajlarının niyet sayımı; haftalık oran = sayım / 5",
+ "clusters": [
+  "create_order",
+  "cancel_order",
+  "policy_question",
+  "cart_change",
+  "change_address",
+  "product_price",
+  "product_availability",
+  "order_status"
+ ],
+ "weekly_rates": [
+  4.8,
+  1.6,
+  1.6,
+  1.0,
+  1.0,
+  0.8,
+  0.6,
+  0.4
+ ]
+}
