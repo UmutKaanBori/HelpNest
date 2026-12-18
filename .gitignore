@@ -20,6 +20,9 @@ model/embedding/
 !model/best.pt
 ml/vision/data/
 
-# Yedekler ve k�k klas�rde olusan magaza modelleri
+# Yedekler ve kök klasörde olusan magaza modelleri
 *.bak
 helpnest_models/
+
+# Eklenti paket çıktısı (tools/wp-dev/paketle.py)
+dist/

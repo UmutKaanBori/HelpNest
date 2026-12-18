@@ -1,5 +1,14 @@
 # WooCommerce bağlantısı
 
+> **Eklenti 1.0 (`helpnest/`) kullanın.** Kendi HelpNest menüsü, tek tıkla bağlanma, otomatik REST anahtarı ve webhook içerir. Kurulum ve geliştirme: `docs/wordpress-gelistirme.md`. Aşağıdaki `helpnest-connector/` (0.2.0) bilgileri eski kurulumlar içindir. 1.0 etkinleştirildiğinde 0.2.0 ayarları taşınır ve eski eklenti hâlâ etkinse uyarı gösterilir.
+
+## Eklenti 1.0 kısaca
+
+1. `helpnest/` klasörünü `wp-content/plugins/` altına kopyalayın (ya da `tools/wp-dev/paketle.py` ile üretilen zip'i yükleyin) ve etkinleştirin.
+2. **HelpNest → Kurulum** ekranında HelpNest adresini ve işlem seviyesini seçip **HelpNest'e bağlan** düğmesine basın.
+3. HelpNest'te giriş yapıp onaylayın. Widget anahtarı, müşteri bağlantı anahtarı, webhook anahtarı ve site gizli anahtarı sunucudan sunucuya alınır; tarayıcıya gitmez. REST anahtarı ve sipariş webhook'u otomatik kurulur.
+4. Politika PDF'ini aynı ekrandan yükleyin, **Widget'ı mağazada göster** seçeneğini açın.
+
 `helpnest-connector/` klasörü WordPress eklentisidir. WordPress çekirdeği, WooCommerce ve Studio sitesi bu depoya eklenmez.
 
 ## Yerel kurulum

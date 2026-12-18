@@ -7,6 +7,8 @@ namespace HelpNestApp;
 
 public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpnestDbPath)
 {
+    /// <summary>Tek tıkla bağlanan sitenin REST anahtarı ortam değişkeninde değil, şifreli olarak site bağlantısında durur.</summary>
+    public const string SiteLinkCredentialRef = "HELPNEST_SITE_LINK";
     static readonly string[] DefaultAllowedTools =
     [
         "account", "orders", "get_order_items", "returns",
@@ -204,7 +206,9 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
         var info = GetConnectionInfo(storeId);
         if (info.ConnectorType == "woocommerce")
         {
-            string? credentials = string.IsNullOrWhiteSpace(info.CredentialRef) ? null : Environment.GetEnvironmentVariable(info.CredentialRef);
+            string? credentials;
+            if (info.CredentialRef == SiteLinkCredentialRef) { using var sdb = dbFactory(); credentials = SiteConnect.RestCredentials(sdb, storeId); }
+            else credentials = string.IsNullOrWhiteSpace(info.CredentialRef) ? null : Environment.GetEnvironmentVariable(info.CredentialRef);
             return new WooCommerceConnector(info.ApiBaseUrl, credentials ?? "");
         }
         if (info.ConnectorType == "custom_rest")

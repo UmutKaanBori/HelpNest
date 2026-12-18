@@ -138,8 +138,17 @@ static class IsolationTests
             HttpClient client = pattern.StartsWith("/api/merchant", StringComparison.Ordinal) || pattern.StartsWith("/api/commerce", StringComparison.Ordinal)
                 || pattern.StartsWith("/api/ml/vision", StringComparison.Ordinal) || pattern.StartsWith("/api/ml/overview", StringComparison.Ordinal) || pattern.StartsWith("/api/store/", StringComparison.Ordinal)
                 || !pattern.StartsWith("/api/", StringComparison.Ordinal) ? shopHttp : http;
-            string path = Fill(pattern, kind == "customer");
+            string path = Fill(pattern, kind == "customer").Replace("{**rest}", "api/inbox");
+            if (method == "*") method = "GET";
             covered++;
+            if (kind == "site")
+            {
+                // Eklenti seti Prompt 02: yalnızca site gizli anahtarıyla imzalı istek; panel oturumu da yetmez.
+                var (s0, t0) = await Send(http, M(method), path, null);
+                var (s1, t1) = await Send(http, M(method), path, tokA);
+                Check(s0 == 401 && s1 == 401 && !Leaks(t0) && !Leaks(t1), $"{ep}: unsigned site request denied, even with a panel session ({s0}/{s1})");
+                continue;
+            }
             if (kind is "admin" or "admin-self")
             {
                 var (s0, t0) = await Send(client, M(method), path, null);

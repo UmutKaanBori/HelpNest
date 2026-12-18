@@ -169,3 +169,11 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 ## Eklenti seti — Prompt 01: başlangıç ölçümü
 - `docs/eklenti-baslangic.md`: 244 entegrasyon testi geçti. Değerlendirme (test, lr): niyet %91,2, makro F1 0,890, yanlış işlem 0. Demo mağazada 10 mesajın 2'si doğru, 1'i kısmen doğru. Yanlışların hepsi henüz olmayan özelliklerden kaynaklanıyor: ürün önerisi, site içeriği, soru eğilimi.
 - `.gitignore`'a `*.bak` ve `helpnest_models/` eklendi.
+## Eklenti seti — Prompt 02: yerel WordPress ve eklenti 1.0
+- `tools/wp-dev/`: tek komutla yerel WordPress + WooCommerce (kur, başlat, sıfırla, eklentiyi bağla, paketle). Önce bilgisayardaki WordPress dosyaları kopyalanır, yoksa resmi paketler indirilir. Ayrı klasör, ayrı MySQL örneği (3307) ve ayrı port (8090) kullanılır; var olan site ve veritabanı değiştirilmez. Temiz kurulum 73 sn. Ayrıntılar `docs/wordpress-gelistirme.md`.
+- Eklenti 1.0 (`adapters/woocommerce-plugin/helpnest/`): kendi HelpNest menüsü (Genel bakış, Kurulum, Gelen kutusu, İade talepleri, Asistanı eğit, İçgörüler, Modeller), HPOS bildirimi, WooCommerce yokken uyarı, 0.2.0 ayarlarından geçiş, `readme.txt` içinde dış hizmet bildirimi, `uninstall.php`.
+- Tek tıkla bağlanma: HelpNest onay sayfası → tek kullanımlık 5 dakikalık kod → sunucudan sunucuya değişim. Eklenti REST anahtarını kendisi üretiyor (wc-auth HTTPS geri çağırma istediği için yerelde çalışmıyor) ve webhook'u kuruyor. Mağaza anahtarları HelpNest'te AES-256-GCM ile şifreli (`HELPNEST_MASTER_KEY`). Sonraki istekler HMAC imzalı (zaman damgası ± 5 dk + tek kullanımlık nonce).
+- WordPress REST vekili (`/wp-json/helpnest/v1/`): `manage_woocommerce` + nonce. HelpNest tarafında izin listesi var. SSO: 60 sn, tek kullanımlık giriş bağlantısı. Widget görünümü (konum, renk, karşılama cümlesi). Widget çerçevesi ilk tıklamada yükleniyor.
+- Testler: 266 entegrasyon doğrulaması (bağlanma güvenliği dahil: state ve kod tekrar kullanımı, süre, başka site, açık yönlendirme, imzasız ve eski istek, başka mağaza, şifreli saklama, SSO, PHP ↔ C# imza uyumu), 14 PHP birim testi, izolasyon 164 denetim (120 uç nokta), gerçek WordPress'te uçtan uca 26/26 (`tests/wp-e2e/e2e.py`). Sayfa hızı: widget açık/kapalı LCP 344/352 ms (yerel ölçüm, Lighthouse değil).
+- CI: `wordpress-plugin` işi (PHP 7.4 sözdizimi, PHP testleri, eklenti zip çıktısı).
+

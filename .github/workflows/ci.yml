@@ -108,3 +108,23 @@ jobs:
           docker run -d --name hn -p 8080:8080 -e HELPNEST_WIDGET_SIGNING_KEY=ci -e HELPNEST_FILE_SIGNING_KEY=ci -v "$PWD/model:/app/model:ro" helpnest:${GITHUB_SHA::12}
           for i in $(seq 1 30); do curl -fs http://127.0.0.1:8080/health && break; sleep 2; done
           curl -fsS http://127.0.0.1:8080/health/ready || (docker logs hn; exit 1)
+
+  # Eklenti seti Prompt 02: WordPress eklentisi (PHP sözdizimi, saf fonksiyon testleri, zip çıktısı). WordPress uçtan uca testi yerelde.
+  wordpress-plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "7.4"
+      - name: PHP 7.4 sözdizimi (en düşük desteklenen sürüm)
+        run: find adapters/woocommerce-plugin -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Eklenti birim testleri
+        run: php tests/php/plugin-tests.php
+      - name: Eklenti zip'i
+        run: python3 tools/wp-dev/paketle.py dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: helpnest-plugin
+          path: dist/helpnest-*.zip

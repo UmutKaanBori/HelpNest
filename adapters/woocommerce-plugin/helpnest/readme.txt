@@ -1,0 +1,48 @@
+=== HelpNest ===
+Contributors: helpnest
+Tags: woocommerce, customer support, chat, returns, turkish
+Requires at least: 6.4
+Tested up to: 7.2
+Requires PHP: 7.4
+WC requires at least: 8.0
+WC tested up to: 11.3
+Stable tag: 1.0.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+WooCommerce mağazanız için Türkçe müşteri destek asistanı. Ürün ve sipariş soruları, iade talebi, temsilciye aktarım.
+
+== Description ==
+
+HelpNest, mağazanıza bir destek sohbeti ekler. Asistan ürün, fiyat ve stok bilgisini WooCommerce'ten okur. Kargo, iade ve ödeme sorularını yüklediğiniz politika belgesinden cevaplar. Emin olmadığı soruyu temsilciye aktarır. Oturum açmış müşteriye yalnızca kendi siparişi hakkında bilgi verir.
+
+HelpNest hiçbir durumda para iadesi, sipariş iptali veya fiyat değişikliği yapmaz.
+
+Eklenti incedir: asistan, arama ve modeller HelpNest sunucusunda çalışır. WordPress'te model çalıştırılmaz.
+
+== External services ==
+
+Bu eklenti, mağazanızın bağlandığı HelpNest sunucusuna (Kurulum ekranında girdiğiniz adres) veri gönderir. Bağlantı kurulmadan hiçbir veri gönderilmez.
+
+* Bağlanırken: site adresi.
+* Widget kullanıldığında: müşterinin sohbete yazdığı mesajlar.
+* Oturum açmış müşteride: WooCommerce müşteri kimliği ve e-posta adresinin SHA-256 özeti (e-postanın kendisi değil), 10 dakika geçerli, imzalı bir anahtar içinde.
+* Ürün ve sipariş bilgileri: bağlantıda üretilen WooCommerce REST anahtarıyla, müşterinin sorusu üzerine HelpNest tarafından okunur.
+* Sipariş durumu değişiklikleri (WooCommerce webhook'u).
+* Mağaza yöneticisinin yüklediği politika PDF'i ve yönetim ekranlarındaki işlemler.
+
+HelpNest kullanım koşulları ve gizlilik politikası: barındırma kararı verildiğinde eklenecek (taslaklar docs/kvkk/ altında, avukat onayı bekliyor).
+
+== Installation ==
+
+1. Eklentiyi yükleyip etkinleştirin. WooCommerce etkin olmalı.
+2. HelpNest → Kurulum ekranında HelpNest adresini girip "HelpNest'e bağlan" düğmesine basın.
+3. HelpNest'te giriş yapıp bağlantıyı onaylayın. Anahtarlar, REST anahtarı ve sipariş webhook'u otomatik kurulur.
+4. Politika PDF'inizi yükleyin ve "Widget'ı mağazada göster" seçeneğini açın.
+
+== Changelog ==
+
+= 1.0.0 =
+* Kendi HelpNest menüsü: Genel bakış, Kurulum, Gelen kutusu, Asistanı eğit, Modeller.
+* Tek tıkla bağlanma; imzalı sunucu-sunucu istekleri; REST anahtarı ve webhook otomatik.
+* HelpNest Connector 0.2.0 ayarlarından geçiş.

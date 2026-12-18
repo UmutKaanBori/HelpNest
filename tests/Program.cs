@@ -438,6 +438,7 @@ try
     MoneyTests.Run(Directory.GetCurrentDirectory(), store, hn, Check);
     await WooTests.Run(Directory.GetCurrentDirectory(), Check);
     await OpsTests.Run(Directory.GetCurrentDirectory(), Check);
+    SiteConnectTests.Run(Directory.GetCurrentDirectory(), Check);
     await PanelTests.Run(Directory.GetCurrentDirectory(), hn, client, Check);
     var offline=new OllamaLlmProvider("test-model","http://127.0.0.1:19999");
     Check(await offline.CompleteAsync("system","user",[],CancellationToken.None)==null,"local LLM outage returns safe fallback signal");

@@ -15,6 +15,8 @@ if exist ".test-runs\models" set "HELPNEST_MODELS_DIR=%CD%\.test-runs\models"
 if exist "%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe" set "PATH=%LOCALAPPDATA%\Microsoft\dotnet;%PATH%"
 echo Yerel Manavınız demosu: http://localhost:8000
 echo Magaza yonetimi: http://localhost:8000/magaza-yonetim
+rem Yerel WordPress (tools\wp-dev): kuruluysa arka planda baslatilir, kurulu degilse sessizce gecilir.
+if exist "%USERPROFILE%\wp-helpnest\site\wp-config.php" start "" /min powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\wp-dev\baslat.ps1" -Sessiz
 echo HelpNest yonetimi: http://localhost:5090
 echo Gercek WooCommerce magazasi WordPress Studio'da ayri baslatilir.
 if not exist "HelpNest\obj\project.assets.json" (

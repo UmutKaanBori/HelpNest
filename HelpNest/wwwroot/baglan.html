@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WooCommerce mağazasını bağla · HelpNest</title>
+  <link rel="stylesheet" href="/ui.css?v=8" />
+  <style>
+    main { max-width: 480px; margin: 48px auto; padding: 0 16px; }
+    .perm { margin: 0; padding-left: 18px; }
+    .perm li { margin: 4px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>HelpNest</h1>
+  <p class="muted mt-1">WooCommerce mağazanızı bağlayın</p>
+  <div id="err" class="note error mt-3 hidden"></div>
+  <section id="login" class="card mt-3 hidden">
+    <h3>Giriş yapın</h3>
+    <p class="small muted mt-1">Hesabınız yoksa <a href="#" id="to-register">kayıt olun</a>.</p>
+    <form id="login-form" class="stack mt-2">
+      <div class="field"><label for="l-user">Kullanıcı adı veya e-posta</label><input id="l-user" type="text" autocomplete="username" required /></div>
+      <div class="field"><label for="l-pass">Şifre</label><input id="l-pass" type="password" autocomplete="current-password" required /></div>
+      <button class="btn btn-primary" type="submit">Giriş yap</button>
+    </form>
+    <form id="register-form" class="stack mt-2 hidden">
+      <div class="field"><label for="r-name">Ad soyad</label><input id="r-name" type="text" required /></div>
+      <div class="field"><label for="r-store">Mağaza adı</label><input id="r-store" type="text" required /></div>
+      <div class="field"><label for="r-user">Kullanıcı adı veya e-posta</label><input id="r-user" type="text" autocomplete="username" required /></div>
+      <div class="field"><label for="r-pass">Şifre</label><input id="r-pass" type="password" minlength="6" autocomplete="new-password" required /></div>
+      <button class="btn btn-primary" type="submit">Hesap aç</button>
+    </form>
+  </section>
+  <section id="consent" class="card mt-3 hidden">
+    <h3>Bağlantıyı onaylayın</h3>
+    <dl class="kv mt-2">
+      <dt>Site</dt><dd id="c-site"></dd>
+      <dt>HelpNest mağazası</dt><dd id="c-store"></dd>
+      <dt>İşlem seviyesi</dt><dd id="c-level"></dd>
+    </dl>
+    <p class="small mt-2"><strong>Bu bağlantıyla HelpNest:</strong></p>
+    <ul class="perm small" id="c-perms"></ul>
+    <p class="small muted mt-2">HelpNest hiçbir seviyede para iadesi, sipariş iptali veya fiyat değişikliği yapmaz. Bağlantıyı WordPress'teki HelpNest menüsünden istediğiniz an kesebilirsiniz.</p>
+    <div class="row mt-3">
+      <button id="approve" class="btn btn-primary" type="button">Onayla ve siteye dön</button>
+      <a id="cancel" class="btn btn-ghost" href="#">Vazgeç</a>
+    </div>
+  </section>
+</main>
+<script src="/baglan.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "widget_kapali": {
+    "fcp": 304,
+    "lcp": 352,
+    "dcl": 298.1,
+    "load": 315.5,
+    "tbt": 0,
+    "bytes": 707330,
+    "widget": false,
+    "runs": 7
+  },
+  "note": "Yerel PHP dahili sunucusu, Edge, önbelleksiz yeni bağlam; medyan. Lighthouse değil.",
+  "widget_acik": {
+    "fcp": 288,
+    "lcp": 344,
+    "dcl": 299.5,
+    "load": 308,
+    "tbt": 0,
+    "bytes": 707463,
+    "widget": true,
+    "runs": 7
+  }
+}

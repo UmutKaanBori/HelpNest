@@ -1654,7 +1654,10 @@ app.MapPost("/api/widget/start", (JsonElement body) =>
             VALUES ($tid, 'NestAI', $msg, 'Karşılama', 1.0, $now)
             """;
         welcome.Parameters.AddWithValue("$tid", ticketId);
-        welcome.Parameters.AddWithValue("$msg", $"Merhaba! {st.Value.StoreName} destek asistanıyım. {topicLine}");
+        string greeting;
+        using (var gdb = new StoreDb(ManavDbPath(), dbPath))
+            greeting = JsonSerializer.SerializeToElement(SiteConnectApi.WidgetSettings(gdb, st.Value.StoreId)).GetProperty("greeting").GetString() ?? "";
+        welcome.Parameters.AddWithValue("$msg", greeting != "" ? greeting : $"Merhaba! {st.Value.StoreName} destek asistanıyım. {topicLine}");
         welcome.Parameters.AddWithValue("$now", now);
         welcome.ExecuteNonQuery();
     }
@@ -1966,20 +1969,34 @@ app.MapGet("/widget.js", (HttpRequest req) =>
 {
     string key = req.Query["key"].ToString().Trim();
     string host = $"{req.Scheme}://{req.Host}";
+    // Eklenti seti Prompt 02: mağazanın widget görünümü (konum ve renk). Anahtar geçersizse varsayılan görünüm.
+    string side = "right", color = "#2f6f4f";
+    using (var wdb = new StoreDb(ManavDbPath(), dbPath))
+    {
+        long wStore = wdb.Number("SELECT coalesce((SELECT id FROM hn.stores WHERE widget_key=$p0),0)", key);
+        if (wStore > 0 && SiteConnectApi.WidgetSettings(wdb, wStore) is { } ws)
+        {
+            var wj = JsonSerializer.SerializeToElement(ws);
+            side = wj.GetProperty("position").GetString() == "left" ? "left" : "right";
+            color = wj.GetProperty("color").GetString() ?? color;
+        }
+    }
     string js = $$"""
     (() => {
       const KEY = {{JsonSerializer.Serialize(key)}};
       const HOST = {{JsonSerializer.Serialize(host)}};
       if (!KEY) { console.warn("HelpNest: Widget API anahtarı eksik."); return; }
       const btn = document.createElement("button");
-      btn.textContent = "💬 NestAI";
-      Object.assign(btn.style, {position:"fixed",right:"20px",bottom:"20px",zIndex:9999,padding:"12px 18px",borderRadius:"999px",border:"0",background:"#1e1b4b",color:"#fff",fontWeight:"700",cursor:"pointer",boxShadow:"0 12px 28px rgba(0,0,0,.22)"});
+      btn.textContent = "Destek";
+      btn.setAttribute("aria-label", "Destek sohbetini aç");
+      Object.assign(btn.style, {position:"fixed",{{side}}:"20px",bottom:"20px",zIndex:9999,padding:"11px 18px",borderRadius:"999px",border:"0",background:{{JsonSerializer.Serialize(color)}},color:"#fff",fontWeight:"600",font:"600 15px system-ui,sans-serif",cursor:"pointer",boxShadow:"0 6px 18px rgba(0,0,0,.18)"});
       const box = document.createElement("iframe");
       // Prompt 10: WordPress eklentisi oturum açmış müşteri için sunucuda imzalı, ≤ 10 dk geçerli anahtar yazar (window.HelpNestCustomer.token).
       const CT = (window.HelpNestCustomer && typeof window.HelpNestCustomer.token === "string") ? window.HelpNestCustomer.token : "";
-      box.src = `${HOST}/embed.html?key=${encodeURIComponent(KEY)}` + (CT ? `#ct=${encodeURIComponent(CT)}` : "");
-      Object.assign(box.style, {position:"fixed",right:"20px",bottom:"76px",width:"min(380px,94vw)",height:"540px",border:"1px solid #cbd5e1",borderRadius:"18px",zIndex:9999,display:"none",background:"#fff",boxShadow:"0 20px 45px rgba(0,0,0,.2)"});
-      btn.onclick = () => { box.style.display = box.style.display === "none" ? "block" : "none"; };
+      // Sohbet çerçevesi ilk tıklamada yüklenir: sayfa açılışını yavaşlatmaz.
+      const SRC = `${HOST}/embed.html?key=${encodeURIComponent(KEY)}` + (CT ? `#ct=${encodeURIComponent(CT)}` : "");
+      Object.assign(box.style, {position:"fixed",{{side}}:"20px",bottom:"76px",width:"min(380px,94vw)",height:"540px",border:"1px solid #cbd5e1",borderRadius:"18px",zIndex:9999,display:"none",background:"#fff",boxShadow:"0 20px 45px rgba(0,0,0,.2)"});
+      btn.onclick = () => { if (!box.src) box.src = SRC; box.style.display = box.style.display === "none" ? "block" : "none"; };
       document.body.append(btn, box);
     })();
     """;
@@ -2110,6 +2127,27 @@ StoreApi.Map(app, projectRoot, dbPath, req =>
     using var db = OpenDb();
     return GetStoreByOwner(db, auth.Value.UserId)?.StoreId;
 }, llmProvider: llmProvider);
+
+// Eklenti seti Prompt 02: WordPress eklentisiyle tek tıkla bağlanma, imzalı site istekleri, vekil, SSO.
+SecretBox.ConfigureFromEnvironment(app.Environment.IsDevelopment(), Path.GetDirectoryName(Path.GetFullPath(dbPath))!);
+SiteConnectApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), dbPath, req =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return null;
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, auth.Value.UserId);
+    return st == null ? null : (auth.Value.UserId, st.Value.StoreId);
+});
+app.MapGet("/baglan/woocommerce", () => Results.File(Path.Combine(app.Environment.WebRootPath, "baglan.html"), "text/html; charset=utf-8"));
+// SSO: eklentinin aldığı 60 saniyelik tek kullanımlık belirteç bir kez panel oturumuna çevrilir.
+app.MapPost("/api/auth/sso", (JsonElement body, HttpRequest req) =>
+{
+    long? userId;
+    using (var sdb = new StoreDb(ManavDbPath(), dbPath)) userId = SiteConnect.ConsumeSso(sdb, StrProp(body, "token"), DateTimeOffset.UtcNow);
+    if (userId == null) return Results.Json(new { detail = "Giriş bağlantısı geçersiz, kullanılmış veya süresi dolmuş." }, statusCode: 401);
+    using var db = OpenDb();
+    return Results.Ok(BuildUserSessionPayload(db, userId.Value, "sso"));
+});
 
 // Prompt 11: hazır olma denetimi ve ML kayma raporu.
 OpsApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), projectRoot, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(ManavDbPath()))!, "uploads"), req =>
