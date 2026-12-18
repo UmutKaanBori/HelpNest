@@ -12,6 +12,7 @@ llm_training/train.jsonl
 llm_training/test.jsonl
 llm_training/output/
 *.gguf
+!model/nestlm-adapter-f16.gguf
 test.jpg
 .yolo_cfg/
 model/embedding/
