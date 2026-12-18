@@ -1700,6 +1700,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
     string state = "";
     string escalationReason = "";
     int? rating = null;
+    string? widgetAction = null;
 
     using (var tcmd = db.CreateCommand())
     {
@@ -1811,6 +1812,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
             // Anonim widget yalnızca mağazanın canlı, salt okuma kataloğunu sorgular.
             string? catalogAnswer = humanRequested || pendingReason != "" || orderReply != null ? null : await AnonymousCatalogService.TryAnswerAsync(
                 st.Value.StoreId, cleanMsg, widgetResolver, ct);
+            if (orderReply?.Tool == "return_form") widgetAction = "return_form";
             var pred = orderReply != null
                 ? new PolicyPrediction(orderReply.Escalate, orderReply.Reason, orderReply.Category, orderReply.Answer, 1.0)
                 : acceptedHandoff
@@ -1960,6 +1962,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
         state,
         rating,
         escalationReason,
+        action = widgetAction,
         messages = allMessages
     });
 });
@@ -2138,6 +2141,16 @@ SiteConnectApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), dbPath, req =>
     var st = GetStoreByOwner(db, auth.Value.UserId);
     return st == null ? null : (auth.Value.UserId, st.Value.StoreId);
 });
+// Eklenti seti Prompt 03: WooCommerce fotoğraflı iade (öneri modeli, sahip kararı; para iadesi yok).
+var wooVision = new Lazy<VisionService>(() => new VisionService(projectRoot));
+WooReturnsApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), dbPath, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(ManavDbPath()))!, "uploads"), req =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return null;
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, auth.Value.UserId);
+    return st == null ? null : (auth.Value.UserId, st.Value.StoreId);
+}, () => wooVision.Value);
 app.MapGet("/baglan/woocommerce", () => Results.File(Path.Combine(app.Environment.WebRootPath, "baglan.html"), "text/html; charset=utf-8"));
 // SSO: eklentinin aldığı 60 saniyelik tek kullanımlık belirteç bir kez panel oturumuna çevrilir.
 app.MapPost("/api/auth/sso", (JsonElement body, HttpRequest req) =>

@@ -29,6 +29,9 @@ public static class SiteConnectApi
         ("GET", new(@"^/api/integrations/woocommerce/customer-link$")), ("PUT", new(@"^/api/integrations/action-level$")),
         ("GET", new(@"^/api/audit-log$")),
         ("GET", new(@"^/api/widget-settings$")), ("PUT", new(@"^/api/widget-settings$")),
+        ("GET", new(@"^/api/woo-returns$")), ("GET", new(@"^/api/woo-returns/agreement$")), ("GET", new(@"^/api/woo-returns/\d{1,12}$")),
+        ("GET", new(@"^/api/woo-returns/\d{1,12}/photos/[1-3]$")), ("POST", new(@"^/api/woo-returns/\d{1,12}/(approve|reject)$")),
+        ("GET", new(@"^/api/woo-returns/product-classes$")), ("PUT", new(@"^/api/woo-returns/product-classes$")),
     ];
 
     public static bool ProxyAllowed(string method, string path) =>
@@ -167,6 +170,7 @@ public static class SiteConnectApi
                 policy_chunks = db.Number("SELECT count(*) FROM hn.store_policy_chunks WHERE store_id=$p0", site.StoreId),
                 rest_key = SiteConnect.RestCredentials(db, site.StoreId) != null,
                 action_level = resolver.GetActionLevel(site.StoreId),
+                return_days = CommerceTools.Policy(db, site.StoreId).ReturnDays,
             });
         });
 

@@ -19,6 +19,11 @@
     .bar select { border: 1px solid #cbd5e1; background: #fff; padding: 4px 6px; border-radius: 8px; font-size: 0.75rem; }
     form { display: flex; gap: 6px; padding: 10px; background: #fff; border-top: 1px solid #e2e8f0; }
     input { flex: 1; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 0.86rem; }
+    #ret { display: none; margin: 0 10px 8px; padding: 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 0.8rem; }
+    #ret.open { display: block; }
+    #ret label { display: block; margin: 6px 0 2px; font-weight: 600; }
+    #ret select, #ret textarea, #ret input[type=number] { width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
+    #ret .row { display: flex; gap: 6px; margin-top: 8px; }
     button.send { background: #4338ca; color: #fff; border: 0; border-radius: 10px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
   </style>
 </head>
@@ -35,6 +40,10 @@
       <option value="">Görüşmeyi puanla</option><option value="1">1 / 5</option><option value="2">2 / 5</option>
       <option value="3">3 / 5</option><option value="4">4 / 5</option><option value="5">5 / 5</option>
     </select>
+  </div>
+  <div id="ret" aria-label="Fotoğraflı iade formu">
+    <strong>Fotoğraflı iade talebi</strong>
+    <div id="ret-body">Siparişleriniz yükleniyor…</div>
   </div>
   <form id="f"><input id="q" placeholder="Sorunuzu yazın..." required /><button class="send">Gönder</button></form>
   <p style="margin:4px 10px;font-size:11px;color:#64748b">Mesajlarınız destek için işlenir. <a href="/aydinlatma.html" target="_blank" rel="noopener">Aydınlatma metni</a></p>
@@ -74,6 +83,55 @@
         m.appendChild(bubble);
       }
       m.scrollTop = m.scrollHeight;
+      if (d.action === "return_form") openReturnForm();
+    }
+    // Prompt 03: oturum açmış WooCommerce müşterisi için iade formu. Sahiplik ve süre sunucuda yeniden doğrulanır.
+    async function openReturnForm() {
+      const box = document.getElementById("ret"), body = document.getElementById("ret-body");
+      if (box.classList.contains("open")) return;
+      box.classList.add("open");
+      let data;
+      try {
+        const r = await fetch("/api/widget/returns/eligible", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, ticketId }) });
+        data = await r.json(); if (!r.ok) throw new Error(data.detail || "Siparişler alınamadı.");
+      } catch (e) { body.textContent = e.message; return; }
+      if (!data.orders.length) { body.textContent = `İade süresi (${data.returnDays} gün) içinde teslim edilmiş siparişiniz yok.`; return; }
+      body.replaceChildren();
+      const f = document.createElement("form"); f.id = "ret-form"; f.style.cssText = "display:block;padding:0;border:0";
+      const opt = (v, t) => Object.assign(document.createElement("option"), { value: v, textContent: t });
+      const line = document.createElement("select"); line.name = "line"; line.required = true;
+      data.orders.forEach((o) => o.lines.forEach((l) => line.append(opt(`${o.id}:${l.id}:${l.quantity}`, `#${o.number} · ${l.name} (${l.quantity})`))));
+      const qty = Object.assign(document.createElement("input"), { type: "number", name: "quantity", min: 1, value: 1, required: true });
+      const reason = document.createElement("select"); reason.name = "reason";
+      [["curuk", "Çürük"], ["ezik", "Ezik"], ["eksik", "Eksik"], ["yanlis_urun", "Yanlış ürün"], ["diger", "Diğer"]].forEach(([v, t]) => reason.append(opt(v, t)));
+      const desc = Object.assign(document.createElement("textarea"), { name: "description", rows: 2, maxLength: 1000, placeholder: "Kısaca açıklayın" });
+      const photos = Object.assign(document.createElement("input"), { type: "file", name: "photos", multiple: true, accept: "image/jpeg,image/png,image/webp", required: true });
+      const msg = document.createElement("div"); msg.style.marginTop = "6px";
+      const send = Object.assign(document.createElement("button"), { type: "submit", className: "send", textContent: "Talebi gönder" });
+      const close = Object.assign(document.createElement("button"), { type: "button", textContent: "Kapat" });
+      close.style.cssText = "border:1px solid #cbd5e1;background:#f8fafc;border-radius:8px;padding:6px 10px;cursor:pointer";
+      close.onclick = () => { box.classList.remove("open"); };
+      const L = (t, el) => { const l = document.createElement("label"); l.textContent = t; f.append(l, el); };
+      L("Ürün", line); L("Miktar", qty); L("Neden", reason); L("Açıklama", desc); L("Fotoğraflar (1–3, en fazla 8 MB)", photos);
+      const row = document.createElement("div"); row.className = "row"; row.append(send, close); f.append(row, msg);
+      line.onchange = () => { qty.max = line.value.split(":")[2]; };
+      line.onchange();
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        if (photos.files.length < 1 || photos.files.length > 3) { msg.textContent = "1–3 fotoğraf seçin."; return; }
+        const [orderId, lineId] = line.value.split(":");
+        const fd = new FormData();
+        fd.append("key", key); fd.append("ticketId", ticketId); fd.append("order_id", orderId); fd.append("line_id", lineId);
+        fd.append("quantity", qty.value); fd.append("reason", reason.value); fd.append("description", desc.value);
+        [...photos.files].forEach((p) => fd.append("photos", p));
+        send.disabled = true; msg.textContent = "Gönderiliyor…";
+        try {
+          const r = await fetch("/api/widget/returns", { method: "POST", body: fd });
+          const d = await r.json(); if (!r.ok) throw new Error(d.detail || "Talep gönderilemedi.");
+          box.classList.remove("open"); await sync();
+        } catch (x) { msg.textContent = x.message; send.disabled = false; }
+      };
+      body.append(f);
     }
     (async () => {
       const cfg = await (await fetch("/api/widget/config?key=" + encodeURIComponent(key))).json();

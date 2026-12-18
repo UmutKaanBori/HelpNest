@@ -229,18 +229,19 @@ static class WooTests
         var cancel = await Ask(t, "101 numaralı siparişimi iptal etmek istiyorum", ActionLevels.ReturnRequest);
         check(cancel != null && cancel.Escalate && cancel.Tool == null && fake.Notes.Count == notes && LastAudit() == "cancel_order:denied",
             "order cancellation is never executed on WooCommerce; the customer is offered a handoff");
+        // Prompt 03: iade isteği artık fotoğraflı iade formunu açar; talep form gönderilince açılır (WooReturnsTests).
         var ask = await Ask(t, "İade etmek istiyorum", ActionLevels.ReturnRequest);
-        var ret = await Ask(t, "#100", ActionLevels.ReturnRequest);
-        check(ask != null && ask.Answer.Contains("numara") && ret != null && ret.Tool == "request_return" && ret.Answer.Contains("temsilci onayına") && fake.Notes.Count == notes + 1,
-            $"return_request level opens an agent-approved return request after asking for the order number ({ret?.Answer})");
-        var dup = await Ask(t, "100 numaralı siparişi iade etmek istiyorum", ActionLevels.ReturnRequest);
-        check(dup != null && dup.Answer.Contains("zaten") && fake.Notes.Count == notes + 1, "duplicate return request does not write a second order note");
+        var ret = await Ask(t, "100 numaralı siparişi iade etmek istiyorum", ActionLevels.ReturnRequest);
+        check(ask != null && ask.Tool == "return_form" && ret != null && ret.Tool == "return_form" && ret.Answer.Contains("#100") && fake.Notes.Count == notes,
+            $"return_request level opens the photo return form in the widget (no note until the form is sent) ({ret?.Answer})");
+        var foreignRet = await Ask(t, "201 numaralı siparişi iade etmek istiyorum", ActionLevels.ReturnRequest);
+        check(foreignRet != null && foreignRet.Tool != "return_form" && foreignRet.Answer.Contains("bulamadım"), "return form is not opened for another customer's order number");
         check(fake.RefundCalls == 0 && fake.OtherWrites == 0, "no refund or other write call reached WooCommerce on any path");
         using (var db = Open())
-            check(db.Number("SELECT count(*) FROM hn.return_requests WHERE store_id=1 AND order_id=100 AND status='temsilci_onayi_bekliyor'") == 1
+            check(db.Number("SELECT count(*) FROM hn.audit_log WHERE store_id=1 AND tool='request_return' AND result='form'") >= 2
                   && db.Number("SELECT count(*) FROM hn.audit_log WHERE store_id=1 AND actor_type='customer'") >= 8
                   && db.Number("SELECT count(*) FROM hn.audit_log WHERE detail LIKE '%iade etmek%' OR detail LIKE '%Siparişim%'") == 0,
-                "audit log records every tool attempt without message text; pending return request is stored");
+                "audit log records every tool attempt without message text; return form openings are audited");
 
         // ---------- 4) Dayanıklılık ----------
         fake.FailRemaining = 1;
@@ -274,6 +275,7 @@ static class WooTests
             string outcome = r == null ? "no_personal_intent"
                 : r.Tool == null && r.Answer.Contains("giriş") ? "ask_login"
                 : r.Tool == null && r.Escalate ? "offer_handoff"
+                : r.Tool == "return_form" ? "return_form"
                 : r.Tool == null && r.Answer.Contains("numara") ? "ask_order_number"
                 : r.Answer.Contains("bulamadım") ? "not_found"
                 : r.Tool == "request_return" ? "return_requested"

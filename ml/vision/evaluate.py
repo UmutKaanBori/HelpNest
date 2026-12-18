@@ -7,7 +7,7 @@ Klasör yapısı (her sınıf bir klasör, adlar model/best_classes.json ile ayn
 
     python ml/vision/evaluate.py --data <veri> [--write-registry]
 
-Ölçülenler: doğruluk, sınıf bazında kesinlik/duyarlılık, karışıklık matrisi, "çürük" için hatalı onay oranı (para kaybı:
+Ölçülenler: doğruluk, makro F1, hatalı "çürük" / "taze" öneri oranları, sınıf bazında kesinlik/duyarlılık, karışıklık matrisi, "çürük" için hatalı onay oranı (para kaybı:
 taze ürüne çürük dendi ve güven ≥ eşik) ve hatalı ret oranı (çürük ürün eşiğin altında kaldı), ECE önce/sonra, güvenilirlik
 diyagramı (docs/img/vision-reliability.png), kapsam dışı örneklerde yanlış kabul oranı. Ön işleme C# VisionService ile aynıdır.
 Sıcaklık yalnızca val kümesinde seçilir; --write-registry ile model/registry.json'a yazılır (C# softmax(log p / T) uygular).
@@ -66,6 +66,23 @@ def ece(p: np.ndarray, y: np.ndarray, bins: int = 10):
     return float(total), curve
 
 
+def dhash(path: Path, size: int = 8) -> int:
+    """Algısal fark özeti (dHash, 64 bit): küçük ölçek/sıkıştırma farklarına dayanıklı; sızıntı kontrolü için."""
+    im = Image.open(path).convert("L").resize((size + 1, size), Image.BILINEAR)
+    a = np.asarray(im, dtype=np.int16)
+    bits = (a[:, 1:] > a[:, :-1]).flatten()
+    return int("".join("1" if b else "0" for b in bits), 2)
+
+
+def leakage_filter(files: list[Path], y: np.ndarray, train_dir: Path | None, max_distance: int):
+    """Eğitim kümesindeki bir görsele dHash Hamming uzaklığı ≤ max_distance olan test görsellerini eler."""
+    if train_dir is None or not train_dir.exists():
+        return files, y, {"checked": False, "reason": "eğitim kümesi elde yok; sızıntı denetlenemedi (risk)"}
+    train = [dhash(f) for f in train_dir.rglob("*") if f.suffix.lower() in (".jpg", ".jpeg", ".png")]
+    keep = [i for i, f in enumerate(files) if not any(bin(dhash(f) ^ h).count("1") <= max_distance for h in train)]
+    return [files[i] for i in keep], y[keep], {"checked": True, "train_images": len(train), "removed": len(files) - len(keep), "max_distance": max_distance}
+
+
 def load(split_dir: Path):
     files, y = [], []
     for i, c in enumerate(CLASSES):
@@ -80,6 +97,8 @@ def main() -> None:
     ap.add_argument("--data", required=True)
     ap.add_argument("--threshold", type=float, default=0.8, help="mağaza otomatik onay eşiği")
     ap.add_argument("--write-registry", action="store_true")
+    ap.add_argument("--train-dir", help="modelin eğitim kümesi (varsa): test görselleri dHash ile buna karşı elenir")
+    ap.add_argument("--max-hamming", type=int, default=6)
     a = ap.parse_args()
     data = Path(a.data)
     sess = ort.InferenceSession(str(ROOT / "model" / "best.onnx"))
@@ -92,6 +111,8 @@ def main() -> None:
         T = round(float(best), 2)
         report["val"] = {"n": len(vf), "ece_before": ece(pv, vy)[0], "ece_after": ece(temp(pv, T), vy)[0], "temperature": T}
     tf, ty = load(data / "test")
+    tf, ty, leak = leakage_filter(tf, ty, Path(a.train_dir) if a.train_dir else None, a.max_hamming)
+    report["leakage"] = leak
     if not len(tf):
         print("test klasörü boş: metrik üretilemedi"); return
     raw = predict(sess, tf)
@@ -104,6 +125,12 @@ def main() -> None:
         "per_class": {c: {"precision": float(((pred == i) & (ty == i)).sum() / max(1, (pred == i).sum())),
                           "recall": float(((pred == i) & (ty == i)).sum() / max(1, (ty == i).sum())), "support": int((ty == i).sum())}
                       for i, c in enumerate(CLASSES)},
+        "macro_f1": float(np.mean([2 * pr * rc / (pr + rc) if pr + rc else 0.0 for pr, rc in (
+            (((pred == i) & (ty == i)).sum() / max(1, (pred == i).sum()), ((pred == i) & (ty == i)).sum() / max(1, (ty == i).sum()))
+            for i in range(len(CLASSES)) if (ty == i).any())])),
+        # WooCommerce öneri hataları (eşik yok; öneri = en olası sınıfın taze/çürük tarafı):
+        "false_rotten_suggestion_rate": float((rotten[pred] & ~rotten[ty]).sum() / max(1, (~rotten[ty]).sum())),  # mağazanın para kaybı riski
+        "false_fresh_suggestion_rate": float((~rotten[pred] & rotten[ty]).sum() / max(1, rotten[ty].sum())),    # müşteri memnuniyetsizliği
         "false_approval_rate": float((auto & ~rotten[ty]).sum() / max(1, (~rotten[ty]).sum())),
         "false_rejection_rate": float((~auto & rotten[ty]).sum() / max(1, rotten[ty].sum())),
         "ece_before": ece(raw, ty)[0], "ece_after": ece(p, ty)[0], "temperature": T,
@@ -132,7 +159,7 @@ def main() -> None:
     if a.write_registry:
         entry = next(m for m in registry.load()["models"] if m["name"] == "vision-produce" and m["status"] == "active")
         entry["calibration"] = {"method": "temperature", "temperature": T, "ece_before": report["test"]["ece_before"], "ece_after": report["test"]["ece_after"]}
-        entry["metrics"] = {k: report["test"][k] for k in ("n", "accuracy", "false_approval_rate", "false_rejection_rate")} | ({"ood_false_accept": report["ood"]["false_accept_rate"]} if "ood" in report else {})
+        entry["metrics"] = {k: report["test"][k] for k in ("n", "accuracy", "macro_f1", "false_rotten_suggestion_rate", "false_fresh_suggestion_rate", "false_approval_rate", "false_rejection_rate")} | ({"ood_false_accept": report["ood"]["false_accept_rate"]} if "ood" in report else {})
         registry.upsert(entry)
         print("kayıt defteri güncellendi")
 

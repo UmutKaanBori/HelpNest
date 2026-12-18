@@ -31,6 +31,7 @@ require_once HELPNEST_DIR . 'includes/class-helpnest-client.php';
 require_once HELPNEST_DIR . 'includes/class-helpnest-connect.php';
 require_once HELPNEST_DIR . 'includes/class-helpnest-rest.php';
 require_once HELPNEST_DIR . 'includes/class-helpnest-storefront.php';
+require_once HELPNEST_DIR . 'includes/class-helpnest-account.php';
 require_once HELPNEST_DIR . 'admin/class-helpnest-admin.php';
 
 // HPOS (yüksek performanslı sipariş tabloları) uyumluluğu: eklenti siparişlere yalnızca WooCommerce API'leriyle erişir.
@@ -56,6 +57,7 @@ add_action(
 		// Vitrin ve müşteri anahtarı yalnızca WooCommerce etkinken; yoksa yönetici uyarısı gösterilir, eklenti çökmez.
 		if ( class_exists( 'WooCommerce' ) ) {
 			HelpNest_Storefront::init();
+			HelpNest_Account::init();
 		}
 	}
 );

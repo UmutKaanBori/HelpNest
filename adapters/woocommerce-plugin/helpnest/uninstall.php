@@ -20,6 +20,6 @@ if ( is_array( $helpnest_settings ) && ! empty( $helpnest_settings['webhook_id']
 		$helpnest_webhook->delete( true );
 	}
 }
-foreach ( array( 'helpnest_settings', 'helpnest_secrets', 'helpnest_migrated_from_connector' ) as $helpnest_option ) {
+foreach ( array( 'helpnest_settings', 'helpnest_secrets', 'helpnest_migrated_from_connector', 'helpnest_rewrite_version' ) as $helpnest_option ) {
 	delete_option( $helpnest_option );
 }

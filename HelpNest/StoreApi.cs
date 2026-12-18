@@ -1102,13 +1102,9 @@ public static class StoreApi
                 throw new StoreError(422, $"Beklenen: {Convert.ToString(rows[0]["urun_ad"])}. Algılanan: {(rotten ? "çürük " : "")}{ProduceNames.Turkish(detectedClass).ToLower(TrCulture)}. Lütfen doğru ürünün görselini yükleyin.");
             string filename = Guid.NewGuid().ToString("N") + ".jpg";
 
-            // Re-encode image to remove metadata and reject non-image payloads.
-            using (var image = VisionService.Decode(bytes))
-            using (var jpeg = new MemoryStream())
-            {
-                await SixLabors.ImageSharp.ImageExtensions.SaveAsJpegAsync(image, jpeg);
-                await files.SaveAsync(store, "iade", filename, jpeg.ToArray());
-            }
+            // Görsel yeniden kodlanır; EXIF (konum dahil) ve diğer meta veriler açıkça silinir. Eski kod yalnızca yeniden kodluyordu ve
+            // ImageSharp EXIF'i koruyordu (eklenti seti Prompt 03'te testle bulundu).
+            await files.SaveAsync(store, "iade", filename, WooReturns.SanitizePhoto(bytes));
 
             try
             {

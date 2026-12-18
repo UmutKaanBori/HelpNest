@@ -46,6 +46,10 @@ MySQL 8.4 seçildi, çünkü bilgisayarda kuruluydu ve WooCommerce'in resmi olar
 | Eklenti JS dosyası HTML döndü | Eklenti klasörü dizin bağlantısı; `realpath` kökün dışına çıkınca yönlendirici her şeyi `index.php`'ye veriyordu | `router.php` yolu `..` içermiyorsa kök altında olduğu gibi kullanır |
 | Kurulum betiği bitmedi | Arka plandaki MySQL konsol çıktısını devralıyordu | MySQL çıktısı dosyaya yönlendirildi |
 
+## İkinci PHP sunucusu (8092)
+
+`baslat.ps1` ve `kur.ps1` ikinci bir PHP sunucusunu `WpPort + 2` (varsayılan 8092) portunda da başlatır. PHP'nin dahili sunucusu Windows'ta tek iş parçacıklıdır: Hesabım'dan gelen iade isteği sürerken HelpNest'in WooCommerce'e geri çağrısı aynı süreçte beklerdi. HelpNest'i yerelde `HELPNEST_WOO_TRANSPORT=http://127.0.0.1:8090=http://127.0.0.1:8092` ile başlatın. İmza genel adres (8090) üzerinden hesaplanır, WooCommerce imzayı kendi `home_url` adresine göre doğrular. Eşleme yalnızca yerel adresleri kabul eder; gerçek barındırmada gerekmez. `router.php`, WooCommerce REST çağrılarını (yöntem + yol) `rest-calls.log` dosyasına yazar; uçtan uca test iade API'sinin çağrılmadığını buradan denetler.
+
 ## Tek tıkla bağlanma ve REST anahtarı
 
 - **wc-auth denendi, kullanılamadı.** WooCommerce'in `wc-auth/v1/authorize` akışı geri çağırma adresinin HTTPS olmasını zorunlu tutuyor (`includes/class-wc-auth.php`, satır 200: `The callback_url needs to be over SSL`). Yerel HelpNest HTTP üzerinde çalıştığı için bu yol geliştirmede kapalı.
@@ -59,6 +63,7 @@ MySQL 8.4 seçildi, çünkü bilgisayarda kuruluydu ve WooCommerce'in resmi olar
 .venv\Scripts\python tests\wp-e2e\e2e.py            # bağlan → PDF → widget → müşteri sipariş sorusu → SSO → bağlantıyı kes
 .venv\Scripts\python tests\wp-e2e\e2e.py --keep     # sonda bağlantıyı kesme (prova için)
 .venv\Scripts\python tests\wp-e2e\perf.py --label widget_acik
+.venv\Scripts\python tests\wp-e2e\e2e.py --keep --level return_request; .venv\Scripts\python tests\wp-e2e\iade.py   # fotoğraflı iade
 ```
 
 Test Edge tarayıcısıyla Playwright üzerinden çalışır; ayrıca tarayıcı indirmez. Ekran görüntüleri `.test-runs\wp-e2e*\` altına yazılır.

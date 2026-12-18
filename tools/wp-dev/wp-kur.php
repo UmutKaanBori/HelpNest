@@ -104,6 +104,21 @@ echo "musteri={$uid} siparis={$oid} sifre={$pass}\n";
 exit( 0 );
 }
 
+if ( 'complete' === $step ) {
+	// Test: müşterinin siparişini "tamamlandı" yapar (iade süresi bugünden başlar).
+	$order = wc_get_order( (int) $argv[3] );
+	$order->update_status( 'completed' );
+	echo 'tamamlandi=', $order->get_id(), ' ', $order->get_date_completed(), "\n";
+	exit( 0 );
+}
+if ( 'refund' === $step ) {
+	// Test: mağaza sahibinin WooCommerce iade ekranında yaptığı işlemin karşılığı (wc_create_refund, ödeme ağ geçidi yok).
+	$order  = wc_get_order( (int) $argv[3] );
+	$refund = wc_create_refund( array( 'order_id' => $order->get_id(), 'amount' => $argv[4], 'reason' => 'HelpNest e2e', 'refund_payment' => false ) );
+	if ( is_wp_error( $refund ) ) { fwrite( STDERR, $refund->get_error_message() . "\n" ); exit( 2 ); }
+	echo 'iade=', $refund->get_id(), "\n";
+	exit( 0 );
+}
 if ( 'option' === $step ) {
 	echo maybe_serialize( get_option( $argv[3] ) ), "\n";
 	exit( 0 );

@@ -6,7 +6,8 @@
 	const $ = (s, r = document) => r.querySelector(s);
 	const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 	const pct = (v) => (v == null ? "—" : "%" + (v * 100).toFixed(1));
-	const fail = (el, e) => { if (el) el.innerHTML = `<div class="notice notice-error inline"><p>${esc(e.message || e)}</p></div>`; };
+	const errText = (e) => (e && (e.message || e.detail)) || (typeof e === "string" ? e : "Bilinmeyen hata");
+	const fail = (el, e) => { if (el) el.innerHTML = `<div class="notice notice-error inline"><p>${esc(errText(e))}</p></div>`; };
 	const statusTr = { ai: "Asistanda", waiting: "Temsilci bekliyor", agent: "Temsilcide", resolved: "Çözüldü" };
 
 	const open = $("#helpnest-open-panel");
@@ -43,7 +44,7 @@
 			ev.preventDefault();
 			const msg = $(".helpnest-msg", wf);
 			try { await panel("api/widget-settings", { method: "PUT", data: { position: wf.position.value, color: wf.color.value, greeting: wf.greeting.value } }); msg.textContent = "Kaydedildi."; }
-			catch (e) { msg.textContent = e.message; }
+			catch (e) { msg.textContent = errText(e); }
 		};
 		const pf = $("#helpnest-pdf-form");
 		if (pf) pf.onsubmit = async (ev) => {
@@ -51,7 +52,7 @@
 			const msg = $(".helpnest-msg", pf), body = new FormData(pf);
 			msg.textContent = "Yükleniyor…";
 			try { const r = await api("policy-pdf", { method: "POST", body }); msg.textContent = r.detail || "Yüklendi."; setupStatus(); }
-			catch (e) { msg.textContent = e.message; }
+			catch (e) { msg.textContent = errText(e); }
 		};
 	}
 
@@ -110,7 +111,7 @@
 			ev.preventDefault();
 			const f = ev.target, k = c.clusters[+f.dataset.i];
 			try { await panel("api/faqs", { method: "POST", data: { question: k.title, answer: f.answer.value } }); $(".helpnest-msg", f).textContent = "Eklendi."; f.answer.value = ""; }
-			catch (e) { $(".helpnest-msg", f).textContent = e.message; }
+			catch (e) { $(".helpnest-msg", f).textContent = errText(e); }
 		};
 	}
 
@@ -120,10 +121,83 @@
 			const metrics = r.metrics ? Object.entries(r.metrics).filter(([, v]) => typeof v === "number").slice(0, 3).map(([k, v]) => `${esc(k)}: ${v.toFixed(3)}`).join("; ") : "";
 			return `<tr><td>${esc(r.name)}</td><td>${esc(r.task)}</td><td>${esc(r.version)}</td><td>${esc(r.status)}</td><td>${r.verified ? "SHA-256 doğrulandı" : "<strong>" + esc(r.verification) + "</strong>"}</td><td>${metrics || "ölçülmedi"}</td></tr>`;
 		}).join("")}</tbody></table>`;
+		const a = await panel("api/woo-returns/agreement").catch(() => null);
+		if (a) el.insertAdjacentHTML("beforeend", `<h2>Görsel iade modeli: gerçek kararlar</h2><p>Son ${a.days} günde model önerisi ile mağaza kararı ${a.decided ? `<strong>%${Math.round(a.rate * 100)}</strong> uyuştu (${a.agree}/${a.decided} talep)` : "henüz karşılaştırılacak karar yok"}. Öneri verilmeyen talep: ${a.withoutSuggestion}.</p>`);
 	}
 
-	const map = { helpnest: ["#helpnest-overview", overview], "helpnest-inbox": ["#helpnest-inbox", inbox], "helpnest-train": ["#helpnest-train", train], "helpnest-models": ["#helpnest-models", models] };
-	if (cfg.page === "helpnest-setup" && cfg.connected) setup();
+
+	// ---------- Prompt 03: İade talepleri ----------
+	const retStatus = { inceleniyor: "İnceleniyor", onaylandi: "Onaylandı", reddedildi: "Reddedildi", iade_edildi: "İade edildi" };
+	const tl = (k) => (Number(k || 0) / 100).toLocaleString("tr-TR", { minimumFractionDigits: 2 }) + " TL";
+	function suggestionText(s) {
+		if (!s || !s.Status) return "—";
+		if (s.Status === "model_yok") return "Model kapsamı dışında (insan incelemesi)";
+		if (s.Status === "kapsam_disi") return "Fotoğraf değerlendirilemedi";
+		return `${s.Damaged ? "bozuk" : "bozuk değil"}, bozulma %${Math.round(s.RotProbability * 100)}, ürün ${s.ProductMatch ? "eşleşiyor" : "eşleşmiyor"}`;
+	}
+	async function returns(el) {
+		const list = $(".helpnest-list", el), detail = $(".helpnest-detail", el);
+		async function loadList() {
+			const d = await panel("api/woo-returns");
+			const a = d.agreement;
+			list.innerHTML = `<p class="description">Son ${a.days} gün: model önerisi ile kararınız ${a.decided ? `%${Math.round(a.rate * 100)} uyuştu (${a.agree}/${a.decided})` : "henüz karşılaştırılacak karar yok"}.</p>
+				<table class="widefat striped"><thead><tr><th>Sipariş</th><th>Ürün</th><th>Tutar</th><th>Model önerisi</th><th>Durum</th></tr></thead><tbody>${(d.returns || []).map((r) => {
+					const s = JSON.parse(r.suggestion || "{}");
+					return `<tr><td><a href="#${r.id}" data-r="${r.id}">#${esc(r.orderNumber)}</a></td><td>${esc(r.productName)} × ${r.quantity}</td><td>${tl(r.lineTotalKurus)}</td><td>${esc(suggestionText(s))}</td><td>${esc(retStatus[r.status] || r.status)}</td></tr>`;
+				}).join("") || `<tr><td colspan="5">İade talebi yok.</td></tr>`}</tbody></table>`;
+		}
+		async function loadDetail(id) {
+			const r = await panel("api/woo-returns/" + id);
+			const s = r.suggestion || {};
+			const photos = (r.photos || []).map((p) => `<a href="${cfg.restPhoto}${r.id}/${p.n}?t=${encodeURIComponent(p.token)}&_wpnonce=${cfg.restNonce}" target="_blank" rel="noopener"><img alt="İade fotoğrafı ${p.n}" style="max-width:180px;max-height:180px;margin:4px;border:1px solid #c3c4c7" src="${cfg.restPhoto}${r.id}/${p.n}?t=${encodeURIComponent(p.token)}&_wpnonce=${cfg.restNonce}"></a>`).join("");
+			const open = r.status === "inceleniyor";
+			detail.innerHTML = `<h2>#${esc(r.orderNumber)} · ${esc(r.productName)} × ${r.quantity}</h2>
+				<p><strong>Neden:</strong> ${esc(r.reasonTr)}${r.description ? " — " + esc(r.description) : ""} · <strong>Tutar:</strong> ${tl(r.lineTotalKurus)} · <strong>Durum:</strong> ${esc(r.statusTr)}</p>
+				<div>${photos || (r.photosDeleted ? "<p>Fotoğraflar saklama süresi dolduğu için silindi.</p>" : "")}</div>
+				<h3>Model önerisi</h3><p>${esc(suggestionText(s))}${s.ModelVersion ? ` <span class="description">(model ${esc(s.ModelVersion)})</span>` : ""}</p>
+				<ul class="ul-disc">${(s.Reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+				${r.policy ? `<h3>Politika</h3><blockquote>${esc(r.policy.sentence)}</blockquote><p class="description">Kaynak: ${esc(r.policy.source || "politika belgesi")}</p>` : ""}
+				${open ? `<form id="hn-decide"><p><label><input type="checkbox" name="notify" checked> Müşteriye WooCommerce e-postasıyla bildir</label></p>
+					<p><textarea name="reason" class="large-text" rows="2" placeholder="Gerekçe (ret için zorunlu, müşteriye gösterilir)"></textarea></p>
+					<p><button class="button button-primary" data-a="approve">Onayla</button> <button class="button" data-a="reject">Reddet</button> <span class="helpnest-msg"></span></p></form>`
+					: r.status === "onaylandi" ? `<p><a class="button button-primary" href="${cfg.orderEdit}${r.orderId}" target="_blank" rel="noopener">WooCommerce'te iadeyi yap</a></p><p class="description">Tutarı WooCommerce sipariş ekranındaki İade düğmesinde siz girersiniz. İade kaydı oluşunca talep kendiliğinden "İade edildi" olur.</p>`
+					: r.decisionReason ? `<p><strong>Gerekçe:</strong> ${esc(r.decisionReason)}</p>` : ""}`;
+			const f = $("#hn-decide");
+			if (f) f.onclick = async (ev) => {
+				const b = ev.target.closest("[data-a]"); if (!b) return;
+				ev.preventDefault();
+				const msg = $(".helpnest-msg", f);
+				try {
+					await panel(`api/woo-returns/${id}/${b.dataset.a}`, { method: "POST", data: { reason: f.reason.value, notify: f.notify.checked } });
+					await loadDetail(id); await loadList();
+				} catch (e) { msg.textContent = errText(e); }
+			};
+		}
+		list.onclick = (ev) => { const a = ev.target.closest("[data-r]"); if (a) { ev.preventDefault(); location.hash = a.dataset.r; loadDetail(a.dataset.r).catch((e) => fail(detail, e)); } };
+		await loadList();
+		if (/^#\d+$/.test(location.hash)) loadDetail(location.hash.slice(1)).catch((e) => fail(detail, e));
+	}
+
+	async function productClasses() {
+		const el = $("#helpnest-classes"); if (!el) return;
+		try {
+			const d = await panel("api/woo-returns/product-classes");
+			const opts = (sel) => `<option value="">— kapsam dışı —</option>` + d.classes.map((c) => `<option value="${c.key}" ${c.key === sel ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+			el.innerHTML = `<form id="hn-classes"><table class="widefat striped"><thead><tr><th>Ürün</th><th>Model sınıfı</th><th>Durum</th></tr></thead><tbody>${d.products.map((p) =>
+				`<tr><td>${esc(p.name)}</td><td><select data-id="${p.id}" data-name="${esc(p.name)}">${opts(p.confirmed || p.suggested)}</select></td><td>${p.confirmed ? "onaylı" : p.suggested ? "öneri (kaydedince onaylanır)" : "eşleşme yok"}</td></tr>`).join("")}</tbody></table>
+				<p><button class="button" type="submit">Eşleştirmeyi kaydet</button> <span class="helpnest-msg"></span></p></form>`;
+			$("#hn-classes").onsubmit = async (ev) => {
+				ev.preventDefault();
+				const items = [...el.querySelectorAll("select[data-id]")].map((s) => ({ product_id: +s.dataset.id, product_name: s.dataset.name, class_key: s.value }));
+				const msg = $("#hn-classes .helpnest-msg");
+				try { await panel("api/woo-returns/product-classes", { method: "PUT", data: { items } }); msg.textContent = "Kaydedildi."; productClasses(); }
+				catch (e) { msg.textContent = errText(e); }
+			};
+		} catch (e) { fail(el, e); }
+	}
+
+	const map = { helpnest: ["#helpnest-overview", overview], "helpnest-inbox": ["#helpnest-inbox", inbox], "helpnest-train": ["#helpnest-train", train], "helpnest-models": ["#helpnest-models", models], "helpnest-returns": ["#helpnest-returns", returns] };
+	if (cfg.page === "helpnest-setup" && cfg.connected) { setup(); productClasses(); }
 	const entry = map[cfg.page];
 	if (entry && cfg.connected) { const el = $(entry[0]); if (el) entry[1](el).catch((e) => fail(el, e)); }
 })();

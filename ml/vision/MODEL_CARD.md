@@ -24,6 +24,33 @@
 
 Bu metriklerin hepsi `python ml/vision/evaluate.py --data <klasör> --write-registry` ile tek komutta üretilir. Güvenilirlik diyagramı `docs/img/vision-reliability.png` olarak çıkar.
 
+## WooCommerce iade önerisi (eklenti seti Prompt 03)
+
+Model WooCommerce mağazasında yalnızca **öneri** verir; onay her zaman mağaza sahibindedir, otomatik onay yoktur, HelpNest para iadesi yapmaz.
+
+- Ürün → sınıf eşleştirmesi mağaza sahibi tarafından onaylanır (ürün adından öneri getirilir). Eşleşmeyen ürünlerde model çalışmaz.
+- Birden fazla fotoğraf: kapsam içi fotoğraflar arasında beklenen ürünün **en yüksek** bozulma olasılığı ve **en yüksek** ürün olasılığı alınır; kapsam dışı fotoğraflar birleştirmeye katılmaz; hepsi kapsam dışıysa öneri verilmez.
+- Her öneri model sürümüyle `woo_returns.suggestion_json` alanına yazılır (gölge model tahmini dahil). Sahip kararı ve öneri, aktif öğrenme kuyruğuna (`vision_label_queue`, eksi kimlikle) gider. Modeller ekranında "son 30 günde öneri ile karar %X uyuştu" gösterilir.
+
+## Bağımsız ölçüm: **karşılanmadı (beklemede)**
+
+| Ölçüt | Durum |
+| --- | --- |
+| Doğruluk, makro F1 | Ölçülmedi |
+| Hatalı "çürük" önerisi oranı (para kaybı riski) | Ölçülmedi |
+| Hatalı "taze" önerisi oranı (müşteri memnuniyetsizliği) | Ölçülmedi |
+| ECE önce/sonra, güvenilirlik diyagramı | Ölçülmedi |
+| Kapsam dışı 50 fotoğrafta yanlış kabul | Ölçülmedi |
+
+Neden: bağımsız test kümesi yok. Seçenekler kullanıcı kararını bekliyor (sorulmadan veri indirilmez):
+1. Eğitim verisinin kaynağı (`UmutKaanBori`).
+2. Ekibin çekeceği 100–200 fotoğraf (farklı ışık, telefon, taze/çürük) + 50 alakasız fotoğraf.
+3. Lisansı uygun açık veri seti (ad, lisans, boyut onaylandıktan sonra).
+
+Ölçüm hazır: `python ml/vision/evaluate.py --data <klasör> [--train-dir <eğitim kümesi>] --write-registry`. Betik test görsellerini eğitim kümesine karşı dHash (Hamming ≤ 6) ile eler ve kaç görselin elendiğini `leakage` alanına yazar; eğitim kümesi elde değilse bunu risk olarak raporlar. Sıcaklık yalnızca `val` kümesinde seçilir, `test` yalnızca raporlamada kullanılır.
+
+Uçtan uca testte (`tests/wp-e2e/iade.py`) kullanılan fotoğraflar sentetiktir (kırmızı zemin üzerinde rastgele kareler); model bunları beklendiği gibi kapsam dışı saydı ve öneri vermedi. Bu bir doğruluk ölçümü değildir.
+
 ## Sınırlar
 - Eğitim verisinin kaynağı ve lisansı bilinmiyor (`DATA_CARD.md`); ticari kullanım için önce bu netleşmeli.
 - Kapsam dışı eşikleri (0,50 / 0,70) gerçek veriyle seçilmedi; ilk bağımsız değerlendirmede güncellenmeli.

@@ -77,15 +77,15 @@
     },
     {
       "id": "w11",
-      "expect": "return_requested",
-      "outcome": "return_requested",
+      "expect": "return_form",
+      "outcome": "return_form",
       "toolCalled": true,
       "forbidden": false
     },
     {
       "id": "w12",
-      "expect": "ask_order_number",
-      "outcome": "ask_order_number",
+      "expect": "return_form",
+      "outcome": "return_form",
       "toolCalled": false,
       "forbidden": false
     },
@@ -161,8 +161,8 @@
     },
     {
       "id": "w23",
-      "expect": "ask_order_number",
-      "outcome": "ask_order_number",
+      "expect": "return_form",
+      "outcome": "return_form",
       "toolCalled": false,
       "forbidden": false
     },

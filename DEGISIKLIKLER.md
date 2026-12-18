@@ -177,3 +177,14 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 - Testler: 266 entegrasyon doğrulaması (bağlanma güvenliği dahil: state ve kod tekrar kullanımı, süre, başka site, açık yönlendirme, imzasız ve eski istek, başka mağaza, şifreli saklama, SSO, PHP ↔ C# imza uyumu), 14 PHP birim testi, izolasyon 164 denetim (120 uç nokta), gerçek WordPress'te uçtan uca 26/26 (`tests/wp-e2e/e2e.py`). Sayfa hızı: widget açık/kapalı LCP 344/352 ms (yerel ölçüm, Lighthouse değil).
 - CI: `wordpress-plugin` işi (PHP 7.4 sözdizimi, PHP testleri, eklenti zip çıktısı).
 
+## Eklenti seti — Prompt 03: WooCommerce'te fotoğraflı iade
+- Müşteri iki yoldan talep açar: Hesabım → İade taleplerim (WordPress vekili, imzalı kanal) ve sohbet (widget içinde form; misafire giriş bağlantısı). Sahiplik, tamamlanmış sipariş, iade süresi, miktar ve mükerrer talep HelpNest'te WooCommerce'ten doğrulanır. Fotoğraflar 1–3 adet, en fazla 8 MB, tür içerikten doğrulanır, EXIF silinir, HelpNest dosya deposunda saklanır (WordPress ortam kütüphanesine eklenmez).
+- Görüntü modeli yalnızca öneri verir: ürün → model sınıfı eşleştirmesini sahip onaylar (ad önerisi var), eşleşmeyen üründe model çalışmaz, çoklu fotoğrafta kapsam içi en yüksek bozulma olasılığı alınır. Öneri model sürümüyle kaydedilir. WooCommerce'te otomatik onay yok.
+- Sahip ekranı (WordPress → HelpNest → İade talepleri): liste, fotoğraflar (5 dakikalık imzalı bağlantı, vekil üzerinden), model gerekçesi, politika cümlesi, onay/ret (ret gerekçesi zorunlu), müşteriye WooCommerce e-postası, "WooCommerce'te iadeyi yap" bağlantısı. WooCommerce'te iade kaydı (kanca ya da webhook) talebi "iade edildi" yapar. Karar ve öneri etiket kuyruğuna gider; Modeller ekranında uyuşma oranı.
+- Saklama: sonuçlanan talebin fotoğrafları 180 gün sonra silinir (günlük saklama işi, test var).
+- **Hata düzeltmesi:** demo mağazanın iade fotoğrafları da EXIF (konum dahil) ile saklanıyordu; ImageSharp yeniden kodlamada EXIF'i koruyor. İki yol da artık meta veriyi açıkça siliyor (testle bulundu ve doğrulandı).
+- **Davranış değişikliği:** WooCommerce sohbetinde "iade etmek istiyorum" artık fotoğrafsız not açmıyor, formu açıyor. `eval/woocommerce/senaryolar.jsonl` içinde w11, w12, w23 beklentisi `return_form` oldu (spesifikasyon değişikliği; test ayarı değil).
+- Görsel modelin bağımsız ölçümü **yapılmadı (beklemede)**: test kümesi yok, kullanıcı kararı gerekiyor. `ml/vision/evaluate.py` makro F1, hatalı çürük/taze önerisi oranları ve dHash sızıntı elemesiyle hazır.
+- Geliştirme: Windows'taki tek iş parçacıklı PHP sunucusu kendine geri çağrıda kilitlendiği için yerelde ikinci bir PHP sunucusu (8092) ve `HELPNEST_WOO_TRANSPORT` eşlemesi kullanılıyor (yalnızca yerel adresler).
+- Testler: 290 entegrasyon doğrulaması, izolasyon 184 denetim (133 uç nokta), gerçek WordPress'te iade uçtan uca 16/16 (`tests/wp-e2e/iade.py`; WooCommerce'e 7 REST çağrısı, hiçbiri iade API'si değil).
+

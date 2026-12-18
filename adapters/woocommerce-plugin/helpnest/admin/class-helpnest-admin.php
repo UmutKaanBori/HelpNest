@@ -75,7 +75,23 @@ class HelpNest_Admin {
 		}
 		wp_enqueue_style( 'helpnest-admin', HELPNEST_URL . 'admin/admin.css', array(), HELPNEST_VERSION );
 		wp_enqueue_script( 'helpnest-admin', HELPNEST_URL . 'admin/admin.js', array( 'wp-api-fetch' ), HELPNEST_VERSION, true );
-		wp_localize_script( 'helpnest-admin', 'HelpNestAdmin', array( 'page' => self::current_page(), 'connected' => HelpNest_Settings::is_connected() ) );
+		wp_localize_script(
+			'helpnest-admin',
+			'HelpNestAdmin',
+			array(
+				'page'       => self::current_page(),
+				'connected'  => HelpNest_Settings::is_connected(),
+				'orderEdit'  => self::order_edit_base(),
+				'restPhoto'  => esc_url_raw( rest_url( 'helpnest/v1/return-photo/' ) ),
+				'restNonce'  => wp_create_nonce( 'wp_rest' ),
+			)
+		);
+	}
+
+	/** Sipariş düzenleme adresi (HPOS açık/kapalı); "WooCommerce'te iadeyi yap" bağlantısı için. Sonuna sipariş kimliği eklenir. */
+	private static function order_edit_base() {
+		$hpos = class_exists( '\Automattic\WooCommerce\Utilities\OrderUtil' ) && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+		return $hpos ? admin_url( 'admin.php?page=wc-orders&action=edit&id=' ) : admin_url( 'post.php?action=edit&post=' );
 	}
 
 	public static function save_display() {
@@ -114,7 +130,8 @@ case 'helpnest-inbox':
 echo '<div id="helpnest-inbox" class="helpnest-split"><div class="helpnest-list"><p class="description">' . esc_html__( 'Yükleniyor…', 'helpnest' ) . '</p></div><div class="helpnest-detail"></div></div>';
 break;
 case 'helpnest-returns':
-echo '<p>' . esc_html__( 'Fotoğraflı iade talepleri bir sonraki sürümde bu ekrana gelecek. Bugün iade talepleri Gelen kutusunda ve denetim kaydında görünür.', 'helpnest' ) . '</p>';
+echo '<p class="description">' . esc_html__( 'Görsel model yalnızca öneri verir; karar sizindir. Para iadesini onaydan sonra WooCommerce sipariş ekranındaki İade düğmesiyle yaparsınız; HelpNest para iadesi yapmaz.', 'helpnest' ) . '</p>';
+echo '<div id="helpnest-returns" class="helpnest-split"><div class="helpnest-list"><p class="description">' . esc_html__( 'Yükleniyor…', 'helpnest' ) . '</p></div><div class="helpnest-detail"></div></div>';
 break;
 case 'helpnest-train':
 echo '<p class="description">' . esc_html__( 'Asistanın cevaplayamadığı sorular benzerliğe göre gruplanır. Bir gruba cevabı bir kez yazın; cevap bilgi bankasına eklenir.', 'helpnest' ) . '</p><div id="helpnest-train"></div>';
@@ -202,6 +219,12 @@ return;
 <p><label><input type="checkbox" name="enabled" value="1" <?php checked( ! empty( $s['enabled'] ) ); ?> /> <?php esc_html_e( 'Widget\'ı mağazada göster', 'helpnest' ); ?></label></p>
 <?php submit_button( __( 'Kaydet', 'helpnest' ), 'secondary', 'submit', false ); ?>
 </form>
+</div>
+
+<div class="card helpnest-card">
+<h2><?php esc_html_e( 'Ürünler ve görsel model', 'helpnest' ); ?></h2>
+<p class="description"><?php esc_html_e( 'Görsel model 12 meyve-sebzeyi tanır. Ürünlerinizi eşleştirin; eşleşmeyen ürünlerin iade fotoğrafları yalnızca sizin incelemeniz için talebe eklenir.', 'helpnest' ); ?></p>
+<div id="helpnest-classes"><p class="description"><?php esc_html_e( 'Yükleniyor…', 'helpnest' ); ?></p></div>
 </div>
 
 <div class="card helpnest-card">

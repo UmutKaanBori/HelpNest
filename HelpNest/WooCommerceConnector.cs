@@ -102,7 +102,8 @@ public sealed class WooCommerceConnector : IStoreConnector
     private async Task<(HttpStatusCode Status, string Raw, TimeSpan? RetryAfter)> SendOnceAsync(HttpMethod method, string path, object? body, CancellationToken ct)
     {
         var url = new Uri(_baseUrl + "/wp-json/wc/v3/" + path);
-        using var request = new HttpRequestMessage(method, _authorization is null ? SignLocal(method, url) : url);
+        var target = _authorization is null ? SignLocal(method, url) : url;
+        using var request = new HttpRequestMessage(method, Transport(target));
         if (_authorization is not null) request.Headers.Authorization = _authorization;
         if (body != null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -112,6 +113,26 @@ public sealed class WooCommerceConnector : IStoreConnector
         if (raw.Length > 2_000_000)
             throw new StoreError(502, "WooCommerce yanıtı boyut sınırını aştı.");
         return (response.StatusCode, raw, response.Headers.RetryAfter?.Delta);
+    }
+
+    /// <summary>
+    /// Yalnızca geliştirme: HELPNEST_WOO_TRANSPORT="http://127.0.0.1:8090=http://127.0.0.1:8092" ile istek ikinci bir PHP sunucusuna
+    /// gönderilir. Windows'taki tek iş parçacıklı PHP sunucusu, kendisinden gelen isteğin HelpNest'ten geri çağrısını bekleyip kilitlenmesin diye.
+    /// İmza genel adres üzerinden hesaplanır (WooCommerce imzayı kendi home_url'üne göre doğrular). Yalnızca yerel adresler eşlenir.
+    /// </summary>
+    private static Uri Transport(Uri signed)
+    {
+        string? map = Environment.GetEnvironmentVariable("HELPNEST_WOO_TRANSPORT");
+        if (string.IsNullOrWhiteSpace(map)) return signed;
+        foreach (var pair in map.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = pair.Split('=', 2);
+            if (parts.Length != 2 || !Uri.TryCreate(parts[0], UriKind.Absolute, out var from) || !Uri.TryCreate(parts[1], UriKind.Absolute, out var to)
+                || !from.IsLoopback || !to.IsLoopback) continue;
+            if (signed.GetLeftPart(UriPartial.Authority).Equals(from.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
+                return new Uri(to.GetLeftPart(UriPartial.Authority) + signed.PathAndQuery);
+        }
+        return signed;
     }
 
     private Uri SignLocal(HttpMethod method, Uri url)
@@ -218,6 +239,36 @@ public sealed class WooCommerceConnector : IStoreConnector
         const string note = "HelpNest: Müşteri sohbet üzerinden iade talebi açtı. Talep temsilci onayı bekliyor. Para iadesi yapılmadı.";
         await SendAsync(HttpMethod.Post, $"orders/{orderId}/notes", new { note, customer_note = false }, ct);
         return new ReturnRequestResult(orderId, true, note);
+    }
+
+    // Eklenti seti Prompt 03: fotoğraflı iade için sipariş ayrıntısı (kalemler, tamamlanma tarihi) ve sipariş notu.
+    public async Task<WooOrderDetail> GetOrderDetailAsync(long customerId, long orderId, CancellationToken ct = default)
+    {
+        if (customerId <= 0) throw new StoreError(400, "Doğrulanmış müşteri gerekli.");
+        JsonElement o;
+        try { o = await GetAsync($"orders/{orderId}", ct); }
+        catch (StoreError e) when (e.Status == 404) { throw new StoreError(404, "Sipariş bulunamadı."); }
+        if (o.ValueKind != JsonValueKind.Object || OrderCustomer(o) != customerId) throw new StoreError(404, "Sipariş bulunamadı.");
+        var lines = new List<WooOrderLine>();
+        if (o.TryGetProperty("line_items", out var items) && items.ValueKind == JsonValueKind.Array)
+            foreach (var li in items.EnumerateArray())
+                lines.Add(new WooOrderLine(li.GetProperty("id").GetInt64(), li.TryGetProperty("product_id", out var pid) && pid.TryGetInt64(out var pv) ? pv : 0,
+                    li.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "", li.TryGetProperty("quantity", out var q) && q.TryGetInt32(out var qv) ? qv : 0,
+                    Kurus(li.TryGetProperty("total", out var tt) && tt.ValueKind == JsonValueKind.String ? tt.GetString()! : "") ?? 0));
+        string completed = o.TryGetProperty("date_completed_gmt", out var dc) && dc.ValueKind == JsonValueKind.String ? dc.GetString()! + "Z" : "";
+        var head = Order(o);
+        return new WooOrderDetail(head.Id, head.Number, customerId, head.Status, completed, lines);
+    }
+
+    /// <summary>Siparişe not. customerNote=true ise WooCommerce müşteriye not e-postası gönderir. Para hareketi yoktur.</summary>
+    public async Task AddOrderNoteAsync(long orderId, string note, bool customerNote, CancellationToken ct = default) =>
+        await SendAsync(HttpMethod.Post, $"orders/{orderId}/notes", new { note, customer_note = customerNote }, ct);
+
+    public async Task<IReadOnlyList<(long Id, string Name)>> ListProductsAsync(CancellationToken ct = default)
+    {
+        var products = await GetAsync("products?status=publish&per_page=100", ct);
+        if (products.ValueKind != JsonValueKind.Array) throw new StoreError(502, "WooCommerce ürün listesi geçersiz.");
+        return products.EnumerateArray().Select(p => (p.GetProperty("id").GetInt64(), p.GetProperty("name").GetString() ?? "")).ToList();
     }
 
     private Task<object> Unsupported(string operation) =>

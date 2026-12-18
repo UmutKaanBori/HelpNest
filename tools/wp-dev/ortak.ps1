@@ -52,6 +52,14 @@ function Start-Web {
     Start-Process -FilePath $Php -ArgumentList ($PhpArgs + @('-S', "127.0.0.1:$WpPort", '-t', "`"$WpSite`"", "`"$WpRoot\router.php`"")) `
         -WorkingDirectory $WpSite -WindowStyle Hidden -RedirectStandardOutput "$WpRoot\php-out.log" -RedirectStandardError "$WpRoot\php-err.log"
     if (-not (Wait-Port $WpPort 20)) { throw "PHP sunucusu $WpPort portunda başlamadı." }
+    # İkinci PHP sunucusu (WpPort+2): HelpNest'in WooCommerce REST çağrıları için (HELPNEST_WOO_TRANSPORT). PHP'nin dahili sunucusu
+    # Windows'ta tek iş parçacıklı; Hesabım'dan gelen istek sürerken HelpNest'in geri çağrısı aynı süreçte beklerdi.
+    $api = $WpPort + 2
+    if (-not (Test-Port $api)) {
+        Start-Process -FilePath $Php -ArgumentList ($PhpArgs + @('-S', "127.0.0.1:$api", '-t', "`"$WpSite`"", "`"$WpRoot\router.php`"")) `
+            -WorkingDirectory $WpSite -WindowStyle Hidden -RedirectStandardOutput "$WpRoot\php-api-out.log" -RedirectStandardError "$WpRoot\php-api-err.log"
+        Wait-Port $api 20 | Out-Null
+    }
 }
 function Stop-Ours {
     # Yalnızca bu kurulumun süreçleri: komut satırında bu klasör geçen php/mysqld.

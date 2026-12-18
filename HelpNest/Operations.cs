@@ -208,7 +208,7 @@ public sealed record RetentionSettings(int TicketDays, int ReturnPhotoDays, int 
         Env("HELPNEST_RETENTION_TICKET_DAYS", 365), Env("HELPNEST_RETENTION_PHOTO_DAYS", 180), Env("HELPNEST_RETENTION_AUDIT_DAYS", 730));
 }
 
-public sealed record RetentionReport(int Tickets, int Messages, int Photos, int AuditRows, int Nonces);
+public sealed record RetentionReport(int Tickets, int Messages, int Photos, int AuditRows, int Nonces, int WooReturnPhotos = 0);
 
 /// <summary>Saklama süresi dolan verinin silinmesi (Prompt 11). Ledger ve sipariş tutarları yasal saklama nedeniyle bu işin kapsamı dışında.</summary>
 public static class RetentionJob
@@ -246,7 +246,9 @@ public static class RetentionJob
             try { files.Delete(Convert.ToInt64(p["store_id"]), "iade", name); File.Delete(Path.Combine(uploadsRoot, name)); }
             catch (IOException) { }
         }
-        return new(tickets, messages, photos.Count, audit, nonces);
+        // WooCommerce iade fotoğrafları: talep sonuçlandıktan sonra aynı süre (varsayılan 180 gün) saklanır.
+        int woo = WooReturns.DeleteExpiredPhotos(db, files, s.ReturnPhotoDays, nowUtc);
+        return new(tickets, messages, photos.Count, audit, nonces, woo);
     }
 }
 

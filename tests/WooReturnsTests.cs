@@ -1,0 +1,158 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using HelpNestApp;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Metadata.Profiles.Exif;
+using SixLabors.ImageSharp.PixelFormats;
+
+/// <summary>Eklenti seti Prompt 03: WooCommerce fotoğraflı iade (öneri, sahip kararı, para hareketi yok, saklama).</summary>
+static class WooReturnsTests
+{
+    /// <summary>Sahte WooCommerce: müşteri 7'nin siparişleri (tamamlanmış/eski/işleniyor), müşteri 8'in siparişi. Tüm istekler kaydedilir.</summary>
+    sealed class Fake : HttpMessageHandler
+    {
+        public readonly List<string> Calls = [];
+        public readonly List<string> Notes = [];
+        readonly Dictionary<long, string> orders;
+        public Fake(DateTime now)
+        {
+            string Done(int daysAgo) => now.AddDays(-daysAgo).ToString("yyyy-MM-ddTHH:mm:ss");
+            string O(long id, long cust, string status, string completed) =>
+                $$"""{"id":{{id}},"number":"{{id}}","status":"{{status}}","total":"139.80","currency":"TRY","customer_id":{{cust}},"date_created_gmt":"{{Done(10)}}","date_completed_gmt":{{(completed == "" ? "null" : "\"" + completed + "\"")}},"line_items":[{"id":{{id * 10 + 1}},"product_id":55,"name":"Domates (kg)","quantity":2,"total":"139.80"},{"id":{{id * 10 + 2}},"product_id":66,"name":"Ekmek","quantity":1,"total":"20.00"}]}""";
+            orders = new()
+            {
+                [300] = O(300, 7, "completed", Done(1)), [301] = O(301, 7, "completed", Done(40)), [302] = O(302, 7, "processing", ""), [400] = O(400, 8, "completed", Done(1)),
+            };
+        }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
+        {
+            string path = req.RequestUri!.AbsolutePath;
+            lock (Calls) Calls.Add(req.Method + " " + path);
+            if (req.Method == HttpMethod.Post && path.EndsWith("/notes")) { Notes.Add(path + " " + await req.Content!.ReadAsStringAsync(ct)); return new(HttpStatusCode.Created) { Content = new StringContent("{\"id\":1}") }; }
+            if (req.Method == HttpMethod.Get && path.StartsWith("/wp-json/wc/v3/orders/") && long.TryParse(path.Split('/').Last(), out var id) && orders.TryGetValue(id, out var json))
+                return new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+            return new(HttpStatusCode.NotFound) { Content = new StringContent("{}") };
+        }
+    }
+
+    static byte[] Jpeg(Rgb24 color, bool withGps = false)
+    {
+        using var img = new Image<Rgb24>(96, 96, color);
+        if (withGps)
+        {
+            var exif = new ExifProfile();
+            exif.SetValue(ExifTag.GPSLatitudeRef, "N");
+            exif.SetValue(ExifTag.Make, "HelpNestTestPhone");
+            img.Metadata.ExifProfile = exif;
+        }
+        using var ms = new MemoryStream(); img.SaveAsJpeg(ms); return ms.ToArray();
+    }
+
+    static VisionAnalysis Analysis(double rot, double tomatoP, bool ood = false) => new(true, "", rot >= 0.5 ? "rottentomato" : "freshtomato", 0.9, "tomato", "Domates", rot >= 0.5, rot, 0.2,
+        [], [new VisionProductScore("tomato", "Domates", tomatoP, rot)], new ImageQuality(0.5, 0.2, 100, []), 5)
+    { OutOfScope = ood, OodReasons = ood ? ["fotoğraf çok karanlık"] : [], ModelVersion = "test-v1" };
+
+    public static async Task Run(string root, Action<bool, string> check)
+    {
+        string dir = Path.Combine(root, ".test-runs", "wooret-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        using var db = new StoreDb(Path.Combine(dir, "store.db"), Path.Combine(dir, "hn.db"));
+        db.Execute("CREATE TABLE hn.stores(id INTEGER PRIMARY KEY, owner_id INTEGER, widget_key TEXT, store_name TEXT); INSERT INTO hn.stores VALUES(1,10,'HN-AAAA-BBBB-CCCC','A'); CREATE TABLE hn.tickets(id TEXT PRIMARY KEY, store_id INTEGER, customer_name TEXT, state TEXT DEFAULT 'AI', escalation_reason TEXT, rating INTEGER, created_at TEXT, updated_at TEXT); CREATE TABLE hn.ticket_messages(id INTEGER PRIMARY KEY, ticket_id TEXT, sender TEXT, message TEXT, category TEXT, confidence REAL, created_at TEXT);");
+        db.Initialize();
+        var now = DateTime.UtcNow;
+        var fake = new Fake(now);
+        WooCommerceConnector.ResetBreakers();
+        var woo = new WooCommerceConnector("https://woo-returns.test", "ck_test:cs_test", new HttpClient(fake));
+        var orders = new WooConnectorOrderSource(woo);
+        var files = new LocalFileStore(Path.Combine(dir, "uploads"), "k"u8.ToArray());
+        var queue = new Queue<VisionAnalysis>();
+        VisionAnalysis Analyze(byte[] _) => queue.Count > 0 ? queue.Dequeue() : Analysis(0.9, 0.95);
+        async Task<int> Status(Func<Task> f) { try { await f(); return 200; } catch (StoreError e) { return e.Status; } }
+        WooReturns.CreateInput In(long order, long line, IReadOnlyList<byte[]> photos, string reason = "curuk", int qty = 1, long customer = 7) =>
+            new(1, customer, order, line, qty, reason, "Domatesler çürük geldi, telefonum 0532 111 22 33", photos, "hesabim", "");
+
+        // Ürün → sınıf
+        check(WooReturns.SuggestClass("Domates (kg)") == "tomato" && WooReturns.SuggestClass("Salatalık") == "cucumber" && WooReturns.SuggestClass("Çilek 250 g") == "strawberry"
+              && WooReturns.SuggestClass("Ekmek") == "" && WooReturns.SuggestClass("Elmalı turta") == "", "product names get a model class suggestion; unrelated products get none");
+        WooReturns.SetClass(db, 1, 55, "Domates (kg)", "tomato");
+
+        // 1) Fotoğraflı talep; EXIF silinir; açıklamadaki telefon maskelenir
+        long id1 = await WooReturns.CreateAsync(db, In(300, 3001, [Jpeg(new Rgb24(200, 30, 30), withGps: true), Jpeg(new Rgb24(180, 40, 40))]), orders, Analyze, files, 14, DateTimeOffset.UtcNow);
+        var saved = File.ReadAllBytes(Path.Combine(dir, "uploads", "1", WooReturns.Category, WooReturns.PhotoName(id1, 1)));
+        using (var reloaded = Image.Load(saved))
+            check((reloaded.Metadata.ExifProfile == null || reloaded.Metadata.ExifProfile.Values.Count == 0) && !Encoding.Latin1.GetString(saved).Contains("HelpNestTestPhone"), "EXIF (incl. GPS and camera make) is removed before the photo is stored");
+        var row = db.Rows("SELECT status, suggestion_status, suggestion_damaged, model_version, description, photo_count, line_total_kurus FROM hn.woo_returns WHERE id=$p0", id1)[0];
+        check((string)row["status"]! == "inceleniyor" && (string)row["suggestion_status"]! == "oneri" && Convert.ToInt64(row["suggestion_damaged"]) == 1
+              && (string)row["model_version"]! == "test-v1" && Convert.ToInt64(row["photo_count"]) == 2 && !((string)row["description"]!).Contains("0532")
+              && Convert.ToInt64(row["line_total_kurus"]) == 6990, "photo return is created with a stored model suggestion, model version and masked description");
+
+        // 2) Güvenlik ve kurallar
+        check(await Status(() => WooReturns.CreateAsync(db, In(400, 4001, [Jpeg(new Rgb24(1, 2, 3))]), orders, Analyze, files, 14, DateTimeOffset.UtcNow)) == 404,
+            "return for another customer's order is 'not found' (ownership checked with WooCommerce)");
+        check(await Status(() => WooReturns.CreateAsync(db, In(301, 3011, [Jpeg(new Rgb24(1, 2, 3))]), orders, Analyze, files, 14, DateTimeOffset.UtcNow)) == 409,
+            "return after the return window is rejected");
+        check(await Status(() => WooReturns.CreateAsync(db, In(302, 3021, [Jpeg(new Rgb24(1, 2, 3))]), orders, Analyze, files, 14, DateTimeOffset.UtcNow)) == 409,
+            "return for an order that is not completed is rejected");
+        check(await Status(() => WooReturns.CreateAsync(db, In(300, 3001, [Jpeg(new Rgb24(1, 2, 3))]), orders, Analyze, files, 14, DateTimeOffset.UtcNow)) == 409,
+            "a second open return for the same order line is rejected");
+        check(await Status(() => WooReturns.CreateAsync(db, In(300, 3002, [Encoding.UTF8.GetBytes("bu bir metin dosyası, .jpg değil")]), orders, Analyze, files, 14, DateTimeOffset.UtcNow)) == 400,
+            "a text file renamed to .jpg is rejected by content, not extension");
+        check(await Status(() => WooReturns.CreateAsync(db, In(300, 3002, [Jpeg(new Rgb24(1, 2, 3)), Jpeg(new Rgb24(1, 2, 3)), Jpeg(new Rgb24(1, 2, 3)), Jpeg(new Rgb24(1, 2, 3))]), orders, Analyze, files, 14, DateTimeOffset.UtcNow)) == 400
+              && await Status(() => WooReturns.CreateAsync(db, In(300, 3002, [], "curuk"), orders, Analyze, files, 14, DateTimeOffset.UtcNow)) == 400,
+            "returns need 1–3 photos");
+        check(await Status(() => WooReturns.CreateAsync(db, In(300, 3001, [Jpeg(new Rgb24(1, 2, 3))], qty: 5), orders, Analyze, files, 14, DateTimeOffset.UtcNow)) is 400 or 409,
+            "quantity above the ordered amount is rejected");
+
+        // 3) Kapsam dışı ürün: model çalışmaz
+        long id2 = await WooReturns.CreateAsync(db, In(300, 3002, [Jpeg(new Rgb24(9, 9, 9))], "eksik"), orders, _ => throw new Exception("model çalışmamalı"), files, 14, DateTimeOffset.UtcNow);
+        check(db.Text("SELECT suggestion_status FROM hn.woo_returns WHERE id=$p0", id2) == "model_yok"
+              && JsonSerializer.Deserialize<JsonElement>(db.Text("SELECT suggestion_json FROM hn.woo_returns WHERE id=$p0", id2)).GetProperty("Reasons")[0].GetString()!.Contains("kapsamında değil"),
+            "products not mapped to a model class get no model suggestion (human review only)");
+
+        // 4) Birleştirme: kapsam içi fotoğraflarda en yüksek bozulma; hepsi kapsam dışıysa öneri yok
+        queue.Clear();
+        queue.Enqueue(Analysis(0.2, 0.9)); queue.Enqueue(Analysis(0.95, 0.4, ood: true)); queue.Enqueue(Analysis(0.7, 0.8));
+        var merged = WooReturns.Suggest(_ => queue.Dequeue(), "tomato", [[1], [2], [3]]);
+        check(merged.Status == "oneri" && merged.RotProbability == 0.7 && merged.Damaged == true && merged.ProductMatch == true && merged.Reasons.Any(r => r.Contains("kapsam dışı")),
+            "multi-photo merge takes the max spoilage over in-scope photos and ignores out-of-scope ones");
+        queue.Enqueue(Analysis(0.9, 0.9, ood: true));
+        check(WooReturns.Suggest(_ => queue.Dequeue(), "tomato", [[1]]).Status == "kapsam_disi", "no suggestion when every photo is out of scope");
+
+        // 5) Sahip kararı: ret gerekçesi zorunlu; onayda not, iade API'si yok
+        check(await Status(() => WooReturns.DecideAsync(db, 1, id1, false, "", true, "user:10", orders)) == 400, "rejecting without a reason is not allowed");
+        await WooReturns.DecideAsync(db, 1, id1, true, "", true, "user:10", orders);
+        check(db.Text("SELECT status FROM hn.woo_returns WHERE id=$p0", id1) == "onaylandi" && fake.Notes.Count == 1 && fake.Notes[0].Contains("\"customer_note\":true")
+              && fake.Notes[0].Contains("/orders/300/notes"), "approval adds one order note (customer e-mail on request) and sets the status");
+        check(await Status(() => WooReturns.DecideAsync(db, 1, id1, false, "geç", true, "user:10", orders)) == 409, "a decided return cannot be decided again");
+        await WooReturns.DecideAsync(db, 1, id2, false, "Fotoğrafta eksik ürün görülmüyor", false, "user:10", orders);
+        check(db.Text("SELECT decision_reason FROM hn.woo_returns WHERE id=$p0", id2) == "Fotoğrafta eksik ürün görülmüyor"
+              && (string)WooReturns.ListForCustomer(db, 1, 7).First(r => Convert.ToInt64(r["id"]) == id2)["decisionReason"]! == "Fotoğrafta eksik ürün görülmüyor",
+            "rejection reason is stored and shown to the customer");
+        check(!fake.Calls.Any(c => c.Contains("/refunds")) && fake.Calls.All(c => c.StartsWith("GET ") || c.EndsWith("/notes")),
+            $"HelpNest never calls the WooCommerce refunds API; only order reads and notes ({fake.Calls.Count} calls)");
+        check(db.Number("SELECT count(*) FROM vision_label_queue WHERE iade_id=$p0 AND label='rottentomato'", -id1) == 1,
+            "owner decision with the model suggestion goes to the active-learning label queue");
+
+        // 6) WooCommerce'te iade → iade edildi; uyuşma oranı
+        check(WooReturns.MarkRefunded(db, 1, 300) == 1 && db.Text("SELECT status FROM hn.woo_returns WHERE id=$p0", id1) == "iade_edildi", "a WooCommerce refund marks the approved return as refunded");
+        var agree = JsonSerializer.SerializeToElement(WooReturns.Agreement(db, 1));
+        check(agree.GetProperty("decided").GetInt32() == 1 && agree.GetProperty("agree").GetInt32() == 1 && agree.GetProperty("withoutSuggestion").GetInt32() == 1,
+            "agreement between model suggestion and owner decision is measured (model_yok returns are counted separately)");
+        WooCustomerAuth.EnsureSchema(db);
+        long id3 = await WooReturns.CreateAsync(db, In(300, 3002, [Jpeg(new Rgb24(5, 5, 5))], "ezik"), orders, Analyze, files, 14, DateTimeOffset.UtcNow);
+        await WooReturns.DecideAsync(db, 1, id3, true, "", false, "user:10", orders);
+        WooCustomerAuth.HandleOrderWebhook(db, 1, "d-r1", JsonSerializer.Deserialize<JsonElement>("""{"id":300,"status":"completed","customer_id":7,"refunds":[{"id":9,"total":"-20.00"}]}"""), DateTimeOffset.UtcNow);
+        check(db.Text("SELECT status FROM hn.woo_returns WHERE id=$p0", id3) == "iade_edildi", "an order webhook carrying a refund marks approved returns as refunded");
+
+        // 7) Saklama: karar + 180 gün sonra fotoğraflar silinir, kayıt kalır
+        db.Execute("UPDATE hn.woo_returns SET refunded_at=datetime('now','-200 days') WHERE id=$p0", id1);
+        int deleted = WooReturns.DeleteExpiredPhotos(db, files, 180, DateTime.UtcNow);
+        check(deleted == 1 && !File.Exists(Path.Combine(dir, "uploads", "1", WooReturns.Category, WooReturns.PhotoName(id1, 1)))
+              && File.Exists(Path.Combine(dir, "uploads", "1", WooReturns.Category, WooReturns.PhotoName(id3, 1)))
+              && db.Number("SELECT count(*) FROM hn.woo_returns WHERE id=$p0 AND photos_deleted_at IS NOT NULL", id1) == 1,
+            "return photos are deleted 180 days after the decision; the return record stays");
+        var rep = RetentionJob.Run(db, files, Path.Combine(dir, "uploads"), new RetentionSettings(365, 180, 730), DateTime.UtcNow);
+        check(rep.WooReturnPhotos == 0, "the daily retention job runs the WooCommerce photo cleanup (nothing left to delete)");
+    }
+}

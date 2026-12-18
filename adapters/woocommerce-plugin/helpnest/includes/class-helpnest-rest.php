@@ -27,6 +27,11 @@ class HelpNest_Rest {
 		register_rest_route( self::NS, '/policy-pdf', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'policy_pdf' ), 'permission_callback' => array( __CLASS__, 'can_manage' ) ) );
 		register_rest_route(
 			self::NS,
+			'/return-photo/(?P<id>\d+)/(?P<n>[1-3])',
+			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'return_photo' ), 'permission_callback' => array( __CLASS__, 'can_manage' ) )
+		);
+		register_rest_route(
+			self::NS,
 			'/panel/(?P<path>[A-Za-z0-9_\-/]+)',
 			array(
 				'methods'             => array( 'GET', 'POST', 'PUT' ),
@@ -74,7 +79,7 @@ class HelpNest_Rest {
 			return new WP_REST_Response( array( 'detail' => 'Geçersiz yol.' ), 400 );
 		}
 		$query = array();
-		foreach ( array( 'status', 'q', 'from', 'to', 'limit' ) as $key ) {
+		foreach ( array( 'status', 'q', 'from', 'to', 'limit', 't' ) as $key ) {
 			$value = $request->get_param( $key );
 			if ( null !== $value && '' !== $value && is_scalar( $value ) ) {
 				$query[ $key ] = sanitize_text_field( (string) $value );
@@ -84,6 +89,26 @@ class HelpNest_Rest {
 		$method = $request->get_method();
 		$body   = 'GET' === $method ? null : $request->get_body();
 		return self::respond( HelpNest_Client::signed( $method, $target, $body ) );
+	}
+
+	/** İade fotoğrafını HelpNest'ten alıp görüntü olarak döndürür; belirteç 5 dakika geçerli, HelpNest'te doğrulanır. */
+	public static function return_photo( WP_REST_Request $request ) {
+		$token = sanitize_text_field( (string) $request->get_param( 't' ) );
+		$r     = HelpNest_Client::signed( 'GET', '/api/site/v1/proxy/api/woo-returns/' . (int) $request['id'] . '/photos/' . (int) $request['n'] . '?' . http_build_query( array( 't' => $token ), '', '&', PHP_QUERY_RFC3986 ) );
+		if ( is_wp_error( $r ) || 200 !== $r['status'] || 0 !== strpos( $r['type'], 'image/' ) ) {
+			return new WP_REST_Response( array( 'detail' => __( 'Fotoğraf alınamadı.', 'helpnest' ) ), 404 );
+		}
+		add_filter(
+			'rest_pre_serve_request',
+			function () use ( $r ) {
+				header( 'Content-Type: image/jpeg' );
+				header( 'Cache-Control: private, no-store' );
+				header( 'X-Content-Type-Options: nosniff' );
+				echo $r['raw']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- ikili görüntü verisi
+				return true;
+			}
+		);
+		return new WP_REST_Response( null, 200 );
 	}
 
 	/** Politika PDF'i: WordPress'e yüklenen dosya çok parçalı gövdeyle HelpNest'e iletilir (en fazla 10 MB). */

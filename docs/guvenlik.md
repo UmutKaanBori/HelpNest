@@ -23,7 +23,7 @@ Her madde için HelpNest'teki önlem ve önlemin nerede doğrulandığı verilmi
 - **CSP'de `'unsafe-inline'` var.** Mevcut sayfalarda satır içi betik ve stil bulunduğu için kaldırılamadı. Betikler ayrı dosyalara taşınınca kaldırılmalı.
 - **Çerçeveleme:** `embed.html` yalnızca kayıtlı mağaza kökenlerinde (`HELPNEST_CORS_ORIGINS` ve mağaza bağlantı adresleri) çerçevelenebilir. Diğer sayfalar yalnızca HelpNest'in kendisinde (`frame-ancestors 'self'`).
 - **CORS:** yalnızca kayıtlı mağaza kökenleri ve `HELPNEST_CORS_ORIGINS`. Geliştirmede yerel adresler de açıktır. Önceki sürüm her kökene izin veriyordu.
-- **Yüklemeler:** iade görselleri ImageSharp ile çözülüp yeniden JPEG olarak kodlanır (gömülü içerik ve meta veri atılır). PDF için boyut ve sayfa sınırı uygulanır. Dosya adı yol geçişine karşı denetlenir (`LocalFileStore`).
+- **Yüklemeler:** iade görselleri ImageSharp ile çözülüp yeniden JPEG olarak kodlanır; EXIF (konum dahil), XMP, IPTC ve ICC profilleri açıkça silinir. Eklenti seti Prompt 03'e kadar yeniden kodlama EXIF'i koruyordu; düzeltildi ve testle doğrulanıyor. Tür uzantıdan değil içerikten belirlenir. PDF için boyut ve sayfa sınırı uygulanır. Dosya adı yol geçişine karşı denetlenir (`LocalFileStore`).
 - **Gizli anahtarlar** yalnızca ortam değişkenlerinden okunur: `HELPNEST_WIDGET_SIGNING_KEY`, `HELPNEST_FILE_SIGNING_KEY` ve WooCommerce kimlik bilgisi referansları. `baslat.bat` geliştirme için `.test-runs/woocommerce-local-secret.txt` dosyasını okur. Uygulama kodu dosyadan gizli anahtar okumaz.
 - **Yüz ile giriş** Development dışında kapalıdır. Kullanıcı kararı bekleniyor, bkz. `docs/kvkk/README.md`.
 

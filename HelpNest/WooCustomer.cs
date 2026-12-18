@@ -256,6 +256,9 @@ public static class WooCustomerAuth
         string number = order.TryGetProperty("number", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : orderId.ToString(CultureInfo.InvariantCulture);
         if (orderId <= 0 || status == "") return 0;
         db.Execute("INSERT INTO hn.woo_order_events(store_id,order_id,customer_id,status) VALUES($p0,$p1,$p2,$p3)", store, orderId, customerId, status);
+        // Prompt 03: WooCommerce'te iade kaydı varsa onaylı iade talepleri "iade edildi" olur.
+        if (status == "refunded" || order.TryGetProperty("refunds", out var refunds) && refunds.ValueKind == JsonValueKind.Array && refunds.GetArrayLength() > 0)
+            WooReturns.MarkRefunded(db, store, orderId);
         if (customerId <= 0) return 0;
         var tickets = db.Rows("""
             SELECT b.ticket_id FROM hn.widget_customer_bindings b JOIN hn.tickets t ON t.id=b.ticket_id
@@ -345,8 +348,11 @@ public static class CustomerOrderAssistant
         if (customer == null)
         {
             AuditLog.Write(db, store, "customer", actor, tool, "ticket:" + ticketId, "denied", "misafir");
-            return new("Sipariş bilgileriniz için önce mağazada hesabınıza giriş yapın. Giriş yaptıktan sonra bu pencereden tekrar sorabilirsiniz.",
-                false, "", "Müşteri Doğrulaması", null);
+            string login = db.Number("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='store_connections'") == 0 ? ""
+                : db.Text("SELECT coalesce((SELECT api_base_url FROM store_connections WHERE store_id=$p0),'')", store);
+            string link = login != "" ? $" Giriş: {login.TrimEnd('/')}/my-account/" : "";
+            return new((tool == "request_return" ? "İade için önce mağazada hesabınıza giriş yapın." : "Sipariş bilgileriniz için önce mağazada hesabınıza giriş yapın.")
+                + " Giriş yaptıktan sonra bu pencereden tekrar yazabilirsiniz." + link, false, "", "Müşteri Doğrulaması", null);
         }
         if (!ActionLevels.Allows(level, tool))
         {
@@ -372,24 +378,13 @@ public static class CustomerOrderAssistant
                 AuditLog.Write(db, store, "customer", actor, tool, "order:" + orderId, "ok", o.Status);
                 return new($"Siparişiniz {Describe(o)}.", false, "", "Sipariş Durumu", tool);
             }
-            // request_return
-            if (orderId == null)
-            {
-                AuditLog.Write(db, store, "customer", actor, tool, "ticket:" + ticketId, "need_order");
-                return new("Hangi sipariş için iade talebi açalım? Sipariş numarasını yazın (ör. #1234).", false, "", "İade Talebi", null);
-            }
-            string customerRef = "woo:" + customer.Value;
-            if (db.Number("SELECT count(*) FROM hn.return_requests WHERE store_id=$p0 AND customer_ref=$p1 AND order_id=$p2 AND status='temsilci_onayi_bekliyor'", store, customerRef, orderId.Value) > 0)
-            {
-                AuditLog.Write(db, store, "customer", actor, tool, "order:" + orderId, "duplicate");
-                return new($"#{orderId} numaralı sipariş için zaten temsilci onayı bekleyen bir iade talebiniz var.", false, "", "İade Talebi", tool);
-            }
-            var result = await connector.RequestReturnAsync(store, customer.Value, orderId.Value, PiiMasker.Mask(message), $"{store}:{customerRef}:{orderId}", ct);
-            db.Execute("INSERT OR IGNORE INTO hn.return_requests(store_id,customer_ref,order_id,reason,platform_noted,ticket_id) VALUES($p0,$p1,$p2,$p3,$p4,$p5)",
-                store, customerRef, orderId.Value, PiiMasker.Mask(message.Length > 300 ? message[..300] : message), result.PlatformNoted ? 1 : 0, ticketId);
-            AuditLog.Write(db, store, "customer", actor, tool, "order:" + orderId, "ok", result.PlatformNoted ? "sipariş notu eklendi" : "platform notu yok");
-            return new($"#{orderId} numaralı sipariş için iade talebiniz temsilci onayına gönderildi. Para iadesi bu sohbette yapılmaz; mağaza ekibi talebi inceleyip size dönecek.",
-                false, "", "İade Talebi", tool);
+            // request_return (Prompt 03): fotoğraflı iade formu widget içinde açılır. Sipariş numarası verildiyse önce sahiplik
+            // doğrulanır (başkasının siparişi "bulunamadı"); talep form gönderilince sunucuda yeniden doğrulanır.
+            if (orderId != null) await connector.GetOrderStatusAsync(store, customer.Value, orderId.Value, ct);
+            AuditLog.Write(db, store, "customer", actor, tool, orderId != null ? "order:" + orderId : "ticket:" + ticketId, "form");
+            return new((orderId != null ? $"#{orderId} numaralı sipariş için fotoğraflı" : "Fotoğraflı") +
+                " iade formunu açtım: siparişi ve ürünü seçip 1–3 fotoğraf yükleyin. Para iadesi bu sohbette yapılmaz; mağaza talebi inceleyip size dönecek.",
+                false, "", "İade Talebi", "return_form");
         }
         catch (StoreError e) when (e.Status == 404)
         {

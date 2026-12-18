@@ -2,6 +2,11 @@
 // PHP dahili sunucusu için WordPress yönlendiricisi: var olan dosya doğrudan sunulur, diğer istekler index.php'ye gider
 // (kalıcı bağlantılar ve /wp-json/ için).
 $root = $_SERVER['DOCUMENT_ROOT'];
+// Test kanıtı: WooCommerce REST çağrıları (yöntem + yol) kurulum klasöründeki rest-calls.log dosyasına yazılır.
+// HelpNest'in iade (refunds) uç noktasını hiç çağırmadığı uçtan uca testte bu günlükten denetlenir. Gövde ve sorgu yazılmaz.
+if ( 0 === strpos( (string) parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH ), '/wp-json/wc/' ) ) {
+	file_put_contents( __DIR__ . '/rest-calls.log', gmdate( 'c' ) . ' ' . $_SERVER['REQUEST_METHOD'] . ' ' . parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH ) . "\n", FILE_APPEND | LOCK_EX );
+}
 $path = urldecode( parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH ) );
 // Eklenti klasörü bir dizin bağlantısı (junction) olduğundan realpath kökün dışına çıkar; bu yüzden yol "..' içermiyorsa
 // kök altındaki yol olduğu gibi kullanılır.

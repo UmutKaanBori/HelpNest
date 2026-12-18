@@ -65,6 +65,9 @@ class HelpNest_Settings {
 
 	public static function activate() {
 		self::maybe_migrate();
+		// Hesabım → İade taleplerim uç noktası için kalıcı bağlantı kuralları.
+		add_rewrite_endpoint( 'iade-taleplerim', EP_ROOT | EP_PAGES );
+		flush_rewrite_rules();
 	}
 
 	/**
