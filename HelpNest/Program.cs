@@ -62,8 +62,6 @@ if (!isDevelopment) { builder.Logging.ClearProviders(); builder.Logging.AddJsonC
 if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT")))
     builder.Services.AddOpenTelemetry().WithMetrics(m => m.AddMeter(HelpNestMetrics.MeterName).AddAspNetCoreInstrumentation().AddOtlpExporter());
 builder.Services.AddHostedService(sp => new RetentionService(earlyManavDb, earlyHelpNestDb, sp.GetRequiredService<ILogger<RetentionService>>()));
-// Yüz ile giriş (biyometrik, özel nitelikli veri): kullanıcı kararı gelene kadar yalnızca Development'ta açık; HELPNEST_FACE_LOGIN=1 ile açılır.
-bool faceLoginEnabled = Environment.GetEnvironmentVariable("HELPNEST_FACE_LOGIN") is { } faceFlag ? faceFlag == "1" : isDevelopment;
 // Hız sınırlama (IP başına, sabit pencere): giriş/kayıt 10/dk, sohbet 60/dk, işlem araçları 30/dk. Ortam değişkeniyle ayarlanabilir.
 int RateFromEnv(string name, int fallback) => int.TryParse(Environment.GetEnvironmentVariable(name), out var v) && v > 0 ? v : fallback;
 builder.Services.AddRateLimiter(o =>
@@ -76,7 +74,7 @@ builder.Services.AddRateLimiter(o =>
         string ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "?";
         (string Key, int Limit)? bucket = p switch
         {
-            "/api/auth/login" or "/api/auth/register" or "/api/auth/face-login" or "/api/auth/accept-invite" or "/kayit" or "/giris"
+            "/api/auth/login" or "/api/auth/register" or "/api/auth/accept-invite" or "/kayit" or "/giris"
                 => ("auth:" + ip, RateFromEnv("HELPNEST_RATE_AUTH", 10)),
             "/api/widget/chat" or "/magaza/widget/chat" => ("chat:" + ip, RateFromEnv("HELPNEST_RATE_CHAT", 60)),
             _ when p.StartsWith("/magaza/widget/tools/", StringComparison.Ordinal) => ("tools:" + ip, RateFromEnv("HELPNEST_RATE_TOOLS", 30)),
@@ -93,17 +91,6 @@ var app = builder.Build();
 Operations.UseRequestLogging(app);
 Operations.UseSecurityHeaders(app, StoreOrigins);
 if (!isDevelopment) app.UseHsts();
-// Yüz ile giriş kapalıyken giriş ve kayıt uçları kapanır; mevcut yüz kayıtlarını listeleme/silme açık kalır (silme hakkı).
-app.Use(async (ctx, next) =>
-{
-    if (!faceLoginEnabled && ctx.Request.Path.Value is "/api/auth/face-login" or "/api/face/train")
-    {
-        ctx.Response.StatusCode = 404;
-        await ctx.Response.WriteAsJsonAsync(new { detail = "Yüz ile giriş bu ortamda kapalı." });
-        return;
-    }
-    await next(ctx);
-});
 app.UseCors();
 app.UseRateLimiter();
 // Rol denetimi: geçerli bir yönetim oturumu taşıyan /api istekleri RolePolicy'ye göre sınırlandırılır
@@ -368,13 +355,10 @@ void ApplyExtractedRulesToCommercePolicy(long storeId, ExtractedCommerceRules ru
 
 InitDatabase();
 
-var faceService = new FaceService(projectRoot, dbPath);
 ILLMProvider llmProvider = string.Equals(Environment.GetEnvironmentVariable("HELPNEST_LLM_BACKEND"),
     "llamacpp", StringComparison.OrdinalIgnoreCase)
     ? new LlamaCppLlmProvider()
     : new OllamaLlmProvider();
-faceService.Initialize();
-app.Lifetime.ApplicationStopped.Register(faceService.Dispose);
 
 List<PolicyInput> LoadStorePolicies(SqliteConnection db, long storeId)
 {
@@ -524,7 +508,7 @@ app.MapGet("/health", () => Results.Ok(new
     llm = new { mode = LlmSettings.Name(LlmSettings.FromEnv()), backend = LlmSettings.Backend(Directory.GetParent(resolvedHelpNestDir)!.FullName), stats = LlmStats.Snapshot() }
 }));
 
-// ================= AUTHENTICATION (WITH REGISTRATION PDF POLICY KNOWLEDGE BASE & OPTIONAL MULTI-FACE) =================
+// ================= KİMLİK DOĞRULAMA VE KAYIT (PDF POLİTİKA BİLGİ TABANI İLE) =================
 app.MapPost("/api/auth/register", async (HttpRequest req) =>
 {
     string fullName = "";
@@ -533,28 +517,6 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
     string password = "";
     byte[]? pdfBytes = null;
     string pdfFileName = "magaza_politikasi.pdf";
-    var pendingFaces = new List<(string Name, string Role, List<string> Frames)>();
-
-    void ParseAuthorizedFacesElement(JsonElement authFacesEl)
-    {
-        if (!faceLoginEnabled && authFacesEl.ValueKind == JsonValueKind.Array && authFacesEl.GetArrayLength() > 0)
-            throw new StoreError(400, "Yüz ile giriş bu ortamda kapalı; yüz kaydı alınmaz.");
-        if (authFacesEl.ValueKind != JsonValueKind.Array || authFacesEl.GetArrayLength() > 10)
-            throw new StoreError(400, "En fazla 10 yetkili yüz kaydı ekleyebilirsiniz.");
-        foreach (var item in authFacesEl.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.Object)
-                throw new StoreError(400, "Yetkili yüz kaydı geçersiz.");
-            string authName = StrProp(item, "authorizedName").Trim();
-            string roleTitle = StrProp(item, "roleTitle").Trim();
-            if (!item.TryGetProperty("frames", out var frEl) || frEl.ValueKind != JsonValueKind.Array)
-                throw new StoreError(400, "Yetkili yüz kaydı için 4–20 farklı kare gereklidir.");
-            if (frEl.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.String))
-                throw new StoreError(400, "Yetkili yüz kareleri görsel verisi içermelidir.");
-            var frameList = frEl.EnumerateArray().Select(x => x.GetString() ?? "").ToList();
-            pendingFaces.Add((authName, roleTitle, frameList));
-        }
-    }
 
     if (req.HasFormContentType)
     {
@@ -575,13 +537,6 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
             using var ms = new MemoryStream();
             await pdfFile.CopyToAsync(ms);
             pdfBytes = ms.ToArray();
-        }
-
-        string facesJson = form["authorizedFaces"].ToString();
-        if (!string.IsNullOrWhiteSpace(facesJson))
-        {
-            using var doc = JsonDocument.Parse(facesJson);
-            ParseAuthorizedFacesElement(doc.RootElement);
         }
     }
     else
@@ -607,9 +562,6 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
                 return Results.BadRequest(new { detail = "Geçersiz PDF verisi." });
             }
         }
-
-        if (body.TryGetProperty("authorizedFaces", out var authFacesEl))
-            ParseAuthorizedFacesElement(authFacesEl);
     }
 
     if (fullName.Length < 2 || storeName.Length < 2)
@@ -619,16 +571,11 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
     if (password.Length < 6)
         return Results.BadRequest(new { detail = "Şifre en az 6 karakter olmalıdır." });
 
-    // Pre-validate PDF before creating user/store records so corrupt/scanned PDFs fail cleanly
+    // Hesap kaydından önce PDF'in okunabilir olduğunu doğrula
     if (pdfBytes != null)
     {
         PdfKnowledgeService.ExtractPages(pdfBytes);
     }
-
-    // Resolve face embeddings before creating account records. A bad camera frame
-    // must leave the username free for a corrected registration attempt.
-    var preparedFaces = pendingFaces.Select(face =>
-        faceService.PrepareAuthorizedFace(face.Name, face.Role, face.Frames)).ToList();
 
     using var db = OpenDb();
     using (var check = db.CreateCommand())
@@ -680,33 +627,7 @@ app.MapPost("/api/auth/register", async (HttpRequest req) =>
             insMember.ExecuteNonQuery();
         }
 
-        // Save already validated faces on the same connection as the account.
-        foreach (var face in preparedFaces)
-        {
-            using var faceInsert = db.CreateCommand();
-            faceInsert.CommandText = """
-                INSERT INTO store_authorized_faces(store_id, authorized_name, role_title, embedding, samples, created_at)
-                VALUES($s, $n, $r, $e, $c, $d)
-                """;
-            faceInsert.Parameters.AddWithValue("$s", storeId);
-            faceInsert.Parameters.AddWithValue("$n", face.Name);
-            faceInsert.Parameters.AddWithValue("$r", face.Role);
-            faceInsert.Parameters.AddWithValue("$e", face.Embedding);
-            faceInsert.Parameters.AddWithValue("$c", face.Samples);
-            faceInsert.Parameters.AddWithValue("$d", NowStr());
-            faceInsert.ExecuteNonQuery();
-        }
-        if (preparedFaces.Count > 0)
-        {
-            using var update = db.CreateCommand();
-            update.CommandText = "UPDATE users SET face_trained=1,face_samples=$c,face_trained_at=$d WHERE id=$u";
-            update.Parameters.AddWithValue("$c", preparedFaces.Sum(face => face.Samples));
-            update.Parameters.AddWithValue("$d", NowStr());
-            update.Parameters.AddWithValue("$u", userId);
-            update.ExecuteNonQuery();
-        }
-
-        // Process uploaded store policy PDF -> extract, chunk, vectorize into store knowledge base (no fake hardcoded defaults!)
+        // Yüklenen mağaza politika PDF'ini parçalayıp bilgi tabanına indeksle
         if (pdfBytes != null)
         {
             var indexed = PdfKnowledgeService.IndexPdfForStore(
@@ -783,19 +704,6 @@ app.MapPost("/api/auth/login", (JsonElement body, HttpRequest req) =>
     return Results.Ok(BuildUserSessionPayload(db, uid, "password"));
 });
 
-app.MapPost("/api/auth/face-login", (JsonElement body) =>
-{
-    var match = faceService.Verify(body);
-    using var db = OpenDb();
-    return Results.Ok(new
-    {
-        session = BuildUserSessionPayload(db, match.UserId, "face_model"),
-        authorizedName = match.AuthorizedName,
-        confidence = match.Confidence,
-        detail = $"{match.AuthorizedName}, Hoş Geldin"
-    });
-});
-
 app.MapGet("/api/auth/me", (HttpRequest req) =>
 {
     var auth = RequireAuth(req);
@@ -812,44 +720,7 @@ app.MapPost("/api/auth/logout", (HttpRequest req) =>
     return Results.Ok(new { ok = true });
 });
 
-// ================= FACE RECOGNITION MODEL TRAINING =================
-app.MapPost("/api/face/train", (JsonElement body, HttpRequest req) =>
-{
-    var auth = RequireAuth(req);
-    if (auth == null) return Results.Unauthorized();
-    return Results.Ok(faceService.Enroll(auth.Value.UserId, body));
-});
-
-app.MapGet("/api/face/authorized", (HttpRequest req) =>
-{
-    var auth = RequireAuth(req);
-    if (auth == null) return Results.Unauthorized();
-    using var db = OpenDb();
-    var st = GetStoreByOwner(db, auth.Value.UserId);
-    if (st == null) return Results.NotFound();
-    return Results.Ok(new { items = faceService.ListAuthorizedFaces(st.Value.StoreId) });
-});
-
-app.MapDelete("/api/face/authorized/{faceId:long}", (long faceId, HttpRequest req) =>
-{
-    var auth = RequireAuth(req);
-    if (auth == null) return Results.Unauthorized();
-    using var db = OpenDb();
-    var st = GetStoreByOwner(db, auth.Value.UserId);
-    if (st == null) return Results.NotFound();
-    faceService.DeleteAuthorizedFace(st.Value.StoreId, auth.Value.UserId, faceId);
-    return Results.Ok(new { ok = true });
-});
-
-app.MapDelete("/api/face/reset", (HttpRequest req) =>
-{
-    var auth = RequireAuth(req);
-    if (auth == null) return Results.Unauthorized();
-    faceService.Reset(auth.Value.UserId);
-    return Results.Ok(new { ok = true });
-});
-
-// ================= HELPNEST DASHBOARD, POLICIES, FAQS & C# MODEL TRAINING =================
+// ================= HELPNEST PANEL, POLİTİKALAR, SSS VE C# MODEL EĞİTİMİ =================
 app.MapGet("/api/dashboard", (HttpRequest req) =>
 {
     var auth = RequireAuth(req);
@@ -867,8 +738,6 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
     var faqs = LoadStoreFaqs(db, storeId)
         .Select(f => new { id = f.Id, question = f.Question, answer = f.Answer })
         .ToList();
-
-    var authorizedFaces = faceService.ListAuthorizedFaces(storeId);
 
     long totalTickets = 0, aiResolved = 0, escalated = 0, activeQueue = 0, ratingCount = 0, positiveRatings = 0;
     double? avgRating = null;
@@ -932,15 +801,22 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
 
         foreach (var t in rawTickets)
         {
+            // Temsilciye aktarılan görüşmelerde önceki AI sohbeti yerine yalnızca aktarım sebebi ve sonrası gösterilir.
+            long handoffId = 0;
+            using (var hcmd = db.CreateCommand())
+            {
+                hcmd.CommandText = "SELECT COALESCE(MAX(id), 0) FROM ticket_messages WHERE ticket_id=$tid AND category='handoff'";
+                hcmd.Parameters.AddWithValue("$tid", t.Id);
+                handoffId = Convert.ToInt64(hcmd.ExecuteScalar());
+            }
+
             var msgs = new List<object>();
             using var mcmd = db.CreateCommand();
-            mcmd.CommandText = """
-                SELECT sender, message, category, confidence, created_at
-                FROM ticket_messages
-                WHERE ticket_id=$tid
-                ORDER BY id
-                """;
+            mcmd.CommandText = handoffId > 0
+                ? "SELECT sender, message, category, confidence, created_at FROM ticket_messages WHERE ticket_id=$tid AND id>=$hid ORDER BY id"
+                : "SELECT sender, message, category, confidence, created_at FROM ticket_messages WHERE ticket_id=$tid ORDER BY id";
             mcmd.Parameters.AddWithValue("$tid", t.Id);
+            if (handoffId > 0) mcmd.Parameters.AddWithValue("$hid", handoffId);
             using var mr = mcmd.ExecuteReader();
             while (mr.Read())
             {
@@ -1002,7 +878,6 @@ app.MapGet("/api/dashboard", (HttpRequest req) =>
         policies,
         policyDocuments,
         faqs,
-        authorizedFaces,
         stats = new
         {
             totalTickets,

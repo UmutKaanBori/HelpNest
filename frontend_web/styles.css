@@ -124,3 +124,18 @@
 .tool-result { white-space: pre-wrap; font-size: 0.88rem; color: var(--text-2); }
 .tool-result:empty { display: none; }
 .chat-input { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--border); }
+
+/* Gerçek ürün fotoğrafları ve cafcaflı büyük tazelik garantisi reklam bandı */
+.product-img img{width:100%;height:100%;object-fit:cover;display:block;border-radius:10px}
+.thumb,.thumb-sm{object-fit:cover;border-radius:8px}
+.promo-banner{position:relative;overflow:hidden;display:grid;gap:14px;padding:28px 30px;margin-bottom:22px;border-radius:20px;background:radial-gradient(circle at 88% 18%,rgba(255,214,68,.32),transparent 42%),linear-gradient(125deg,#0d3523 0%,#15633c 52%,#1f8a4c 100%);color:#fff;border:2px solid #f5c542;box-shadow:0 16px 38px rgba(13,53,35,.26)}
+.promo-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.promo-badge{background:linear-gradient(90deg,#ffd447,#ffb800);color:#142d1f;font-size:.82rem;font-weight:900;letter-spacing:.1em;padding:7px 14px;border-radius:999px;box-shadow:0 4px 14px rgba(255,196,0,.35)}
+.promo-tag{font-size:.78rem;font-weight:800;letter-spacing:.08em;color:#fff6cc;border:1px solid rgba(255,230,130,.55);padding:5px 11px;border-radius:999px;background:rgba(0,0,0,.18)}
+.promo-headline{margin:0;font-size:clamp(1.9rem,4.2vw,3.15rem);line-height:1.06;font-weight:950;letter-spacing:-.025em;color:#fff;text-shadow:0 4px 18px rgba(0,0,0,.28)}
+.promo-bottom{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.promo-sub{margin:0;max-width:68ch;font-size:1rem;line-height:1.5;color:#e5f7ec}
+.promo-sub strong{color:#ffd447}
+.promo-cta{white-space:nowrap;padding:13px 22px;font-size:1rem;background:linear-gradient(90deg,#ffd447,#ffb800)!important;color:#142d1f!important;border:0!important;font-weight:850;border-radius:12px;box-shadow:0 8px 22px rgba(255,196,0,.35);transition:transform .15s ease,box-shadow .15s ease}
+.promo-cta:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(255,196,0,.45)}
+@media(max-width:720px){.promo-banner{padding:20px}.promo-cta{width:100%;text-align:center}}

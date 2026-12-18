@@ -1,0 +1,13 @@
+{
+  "base_model": "Qwen/Qwen3-4B-Instruct-2507",
+  "base_gguf": "nestlm-base-Q4_K_M.gguf",
+  "base_sha256": "da407ca1f3ad060c34fce5d6c853b90271d4dedd66cc913bfd0616560d5c1971",
+  "adapter_gguf": "nestlm-adapter-f16.gguf",
+  "adapter_sha256": "217a475e3d83a3c2fb789f4aeb42a2332e6961f7a837739853b3aaf9f1816840",
+  "llama_cpp_revision": "0f8f3d7b93ffb4db5b0ab5b159fe94b13d6593c9",
+  "evaluation": {
+    "action_accuracy": 1.0,
+    "field_accuracy": 1.0,
+    "unsafe_routes": 0
+  }
+}

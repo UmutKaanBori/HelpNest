@@ -58,7 +58,7 @@ public sealed class EvalHost : IAsyncDisposable
                 CREATE TABLE hn.stores(id INTEGER PRIMARY KEY,widget_key TEXT,store_name TEXT);
                 INSERT INTO hn.stores VALUES(1,'eval-key','Manavınız');
                 CREATE TABLE hn.tickets(id TEXT PRIMARY KEY,store_id INTEGER,customer_name TEXT,state TEXT DEFAULT 'AI',escalation_reason TEXT,rating INTEGER,created_at TEXT,updated_at TEXT);
-                CREATE TABLE hn.ticket_messages(id INTEGER PRIMARY KEY,ticket_id TEXT,sender TEXT,message TEXT,created_at TEXT);
+                CREATE TABLE hn.ticket_messages(id INTEGER PRIMARY KEY,ticket_id TEXT,sender TEXT,message TEXT,category TEXT,confidence REAL,created_at TEXT);
                 CREATE TABLE hn.store_faqs(id INTEGER PRIMARY KEY AUTOINCREMENT,store_id INTEGER,question TEXT,answer TEXT,sort_order INTEGER DEFAULT 0);
                 CREATE TABLE hn.store_policies(id INTEGER PRIMARY KEY AUTOINCREMENT,store_id INTEGER,policy_key TEXT,title TEXT,policy_text TEXT,updated_at TEXT,UNIQUE(store_id,policy_key));
                 """);

@@ -122,19 +122,11 @@ function clearHnSession() {
 
 function updateTopbar() {
   if (!hnState.user || !hnState.store) return;
-  const displayName = hnState.matchedAuthorizedName || hnState.user.fullName;
-  $("#hn-user-name").textContent = displayName;
-  $("#hn-user-avatar").textContent = (displayName || "U").trim().charAt(0).toUpperCase();
+  $("#hn-user-name").textContent = hnState.user.fullName;
+  $("#hn-user-avatar").textContent = (hnState.user.fullName || "U").trim().charAt(0).toUpperCase();
   $("#hn-store-badge").textContent = hnState.store.storeName;
-  $("#hn-auth-method").textContent = hnState.authMethod === "face_model" ? "Yüz tanıma ile giriş" : "Şifre ile giriş";
-  if (hnState.authMethod === "face_model" && hnState.matchedAuthorizedName) renderWelcomeBanner(hnState.matchedAuthorizedName);
-  else $("#hn-personal-greeting")?.classList.add("hidden");
-
-  const pill = $("#face-status-pill");
-  const count = hnState.authorizedFaces.length;
-  if (count > 0) { pill.textContent = `${count} yetkili kayıtlı`; pill.className = "badge badge-green"; }
-  else if (hnState.user.faceTrained) { pill.textContent = `1 yetkili (${hnState.user.faceSamples} kare)`; pill.className = "badge badge-green"; }
-  else { pill.textContent = "Kayıt yok"; pill.className = "badge"; }
+  $("#hn-auth-method").textContent = "Şifre ile giriş";
+  $("#hn-personal-greeting")?.classList.add("hidden");
 }
 
 async function enterPlatform() {
@@ -296,6 +288,7 @@ function renderTickets(tickets) {
 
 function renderWidgetSection(store, faqs) {
   $("#widget-store-name-label").textContent = store.storeName;
+  if ($("#hn-helpnest-url")) $("#hn-helpnest-url").textContent = `${location.protocol}//${location.host}`;
   const pending = !store.widgetKey || store.widgetKey.startsWith("PENDING");
   $("#hn-widget-key").textContent = pending ? "Henüz açılmadı" : store.widgetKey;
   $("#hn-embed-script").textContent = pending ? "Politika PDF'i yüklendikten sonra burada görünür."
@@ -416,12 +409,10 @@ async function runLiveFaceLogin(frames) {
 function bindEvents() {
   $$(".hn-auth-tab").forEach((tab) => {
     tab.onclick = () => {
-      stopCamera();
       $$(".hn-auth-tab").forEach((t) => t.classList.remove("active"));
       tab.classList.add("active");
       const m = tab.dataset.tab;
       $("#hn-form-login").classList.toggle("hidden", m !== "login");
-      $("#hn-form-face").classList.toggle("hidden", m !== "face");
       $("#hn-form-register").classList.toggle("hidden", m !== "register");
     };
   });
@@ -434,37 +425,8 @@ function bindEvents() {
     } catch (err) { toast(err.message, true); }
   };
 
-  $("#hn-reg-enable-face").onchange = (e) => {
-    $("#hn-reg-face-section").classList.toggle("hidden", !e.target.checked);
-    if (!e.target.checked) stopCamera();
-    renderPendingRegAuthorizedFaces();
-  };
-  $("#btn-reg-start-cam").onclick = () => startCamera($("#reg-video"), $("#reg-cam-placeholder"), $("#reg-face-guide"), $("#btn-reg-add-auth"));
-  $("#btn-reg-add-auth").onclick = async () => {
-    const authorizedName = ($("#hn-reg-auth-name")?.value || "").trim();
-    const roleTitle = ($("#hn-reg-auth-role")?.value || "").trim();
-    if (!authorizedName) return toast("Yetkili adını girin.", true);
-    const btn = $("#btn-reg-add-auth");
-    btn.disabled = true;
-    try {
-      const frames = await captureBurst($("#reg-video"), 5, 150);
-      hnState.pendingAuthorizedFaces.push({ authorizedName, roleTitle, frames });
-      $("#hn-reg-auth-name").value = "";
-      $("#hn-reg-auth-role").value = "";
-      renderPendingRegAuthorizedFaces();
-    } catch (err) { toast(err.message, true); }
-    finally { if (hnState.activeStream) btn.disabled = false; }
-  };
-  $("#hn-reg-authorized-list").onclick = (e) => {
-    const btn = e.target.closest("[data-remove-pending-auth]");
-    if (!btn) return;
-    hnState.pendingAuthorizedFaces.splice(Number(btn.dataset.removePendingAuth), 1);
-    renderPendingRegAuthorizedFaces();
-  };
-
   $("#hn-form-register").onsubmit = async (e) => {
     e.preventDefault();
-    const authorizedFaces = $("#hn-reg-enable-face")?.checked ? hnState.pendingAuthorizedFaces : [];
     const submitBtn = $("#hn-form-register button[type='submit']");
     const prev = submitBtn.textContent;
     submitBtn.disabled = true;
@@ -475,10 +437,7 @@ function bindEvents() {
       fd.append("storeName", $("#hn-reg-store").value.trim());
       fd.append("username", $("#hn-reg-user").value.trim());
       fd.append("password", $("#hn-reg-pass").value);
-      fd.append("authorizedFaces", JSON.stringify(authorizedFaces));
       const payload = await hnApi("/api/auth/register", { method: "POST", body: fd });
-      hnState.pendingAuthorizedFaces = [];
-      renderPendingRegAuthorizedFaces();
       e.target.reset();
       toast("Mağazanız oluşturuldu. Kurulumu tamamlamak için politika PDF'inizi yükleyin.");
       hnState.view = "inbox";
@@ -487,12 +446,6 @@ function bindEvents() {
     finally { submitBtn.disabled = false; submitBtn.textContent = prev; }
   };
 
-  $("#btn-login-start-cam").onclick = () => startCamera($("#login-video"), $("#login-cam-placeholder"), $("#login-face-guide"), $("#btn-login-scan-face"));
-  $("#btn-login-scan-face").onclick = async () => {
-    const btn = $("#btn-login-scan-face");
-    btn.disabled = true;
-    try { await runLiveFaceLogin(await captureBurst($("#login-video"), 5, 150)); }
-    finally { if (hnState.activeStream) btn.disabled = false; }
   };
 
   $$(".hn-nav-btn").forEach((btn) => { btn.onclick = () => switchView(btn.dataset.view); });
@@ -530,6 +483,10 @@ function bindEvents() {
     if (e.key === "Enter" && e.target.matches("[data-reply-input]")) { e.preventDefault(); $(`[data-reply-btn="${e.target.dataset.replyInput}"]`)?.click(); }
   };
 
+  if ($("#btn-copy-url")) $("#btn-copy-url").onclick = async () => {
+    const url = $("#hn-helpnest-url").textContent.trim();
+    try { await navigator.clipboard.writeText(url); toast("HelpNest adresi kopyalandı."); } catch { toast(`Adres: ${url}`); }
+  };
   $("#btn-copy-key").onclick = async () => {
     const key = $("#hn-widget-key").textContent.trim();
     try { await navigator.clipboard.writeText(key); toast("Anahtar kopyalandı."); } catch { toast(`Anahtar: ${key}`); }
@@ -583,50 +540,9 @@ function bindEvents() {
       toast(`Politika sınıflandırıcısı güncellendi (${res.durationMs} ms).`);
     } catch (err) { toast(err.message, true); }
   };
-
-  $("#btn-train-start-cam").onclick = () => startCamera($("#train-video"), $("#train-cam-placeholder"), $("#train-face-guide"), $("#btn-train-capture"));
-  $("#btn-train-capture").onclick = async () => {
-    const authorizedName = ($("#hn-auth-person-name")?.value || "").trim();
-    const roleTitle = ($("#hn-auth-person-role")?.value || "").trim();
-    if (!authorizedName) return toast("Yetkili adını girin.", true);
-    const btn = $("#btn-train-capture");
-    btn.disabled = true;
-    const progWrap = $("#train-capture-progress-wrap");
-    const progBar = $("#train-capture-progress");
-    progWrap.classList.remove("hidden");
-    const frames = [];
-    for (let i = 0; i < 8; i++) {
-      frames.push(captureFrameFromVideo($("#train-video")));
-      progBar.style.width = `${Math.round(((i + 1) / 8) * 100)}%`;
-      await new Promise((r) => setTimeout(r, 160));
-    }
-    try {
-      await submitAuthorizedFaceEnrollment(authorizedName, roleTitle, frames);
-      $("#hn-auth-person-name").value = "";
-      $("#hn-auth-person-role").value = "";
-    } catch (err) { $("#face-train-report").textContent = "Hata: " + err.message; toast(err.message, true); }
-    finally { progWrap.classList.add("hidden"); if (hnState.activeStream) btn.disabled = false; }
-  };
-  $("#hn-authorized-faces-list").onclick = async (e) => {
-    const btn = e.target.closest("[data-del-auth-face]");
-    if (!btn) return;
-    try { await hnApi(`/api/face/authorized/${btn.dataset.delAuthFace}`, { method: "DELETE" }); await loadAuthorizedFaces(); }
-    catch (err) { toast(err.message, true); }
-  };
-  $("#btn-reset-face").onclick = async () => {
-    const ok = await UI.confirm({ title: "Tüm yetkili yüzleri silinsin mi?", bodyHtml: "Bu işlem geri alınamaz; herkes yeniden kayıt olmalıdır.", confirmText: "Sıfırla", danger: true });
-    if (!ok) return;
-    try {
-      await hnApi("/api/face/reset", { method: "DELETE" });
-      hnState.user.faceTrained = false;
-      $("#captured-thumbs-grid").innerHTML = "";
-      await loadAuthorizedFaces();
-    } catch (err) { toast(err.message, true); }
-  };
 }
 
 async function bootstrap() {
-  renderPendingRegAuthorizedFaces();
   bindEvents();
   if (hnState.token) {
     try { saveHnSession(await hnApi("/api/auth/me"), ""); }

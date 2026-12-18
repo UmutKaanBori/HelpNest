@@ -367,6 +367,10 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
                     var json = JsonSerializer.SerializeToElement(result);
                     state.OrderId = json.GetProperty("siparis_id").GetInt64();
                     state.Status = "COMPLETED";
+                    state.Items.Clear();
+                    state.QuotedTotal = 0;
+                    state.ApprovalKey = "";
+                    state.Missing = "";
                     state.LastToolResult = json.GetRawText();
                     return Finish(GetString(json, "message"));
                 }

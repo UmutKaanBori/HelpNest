@@ -24,7 +24,7 @@ using(var db=new StoreDb(store,hn))
     CREATE TABLE hn.stores(id INTEGER PRIMARY KEY,widget_key TEXT,store_name TEXT);
     INSERT INTO hn.stores VALUES(1,'test-key','Test mağaza');
     CREATE TABLE hn.tickets(id TEXT PRIMARY KEY,store_id INTEGER,customer_name TEXT,state TEXT DEFAULT 'AI',escalation_reason TEXT,rating INTEGER,created_at TEXT,updated_at TEXT);
-    CREATE TABLE hn.ticket_messages(id INTEGER PRIMARY KEY,ticket_id TEXT,sender TEXT,message TEXT,created_at TEXT);
+    CREATE TABLE hn.ticket_messages(id INTEGER PRIMARY KEY,ticket_id TEXT,sender TEXT,message TEXT,category TEXT,confidence REAL,created_at TEXT);
     CREATE TABLE hn.store_faqs(id INTEGER,store_id INTEGER,question TEXT,answer TEXT);
     CREATE TABLE hn.store_policies(store_id INTEGER,policy_key TEXT,title TEXT,policy_text TEXT,updated_at TEXT,UNIQUE(store_id,policy_key));
     """);
@@ -141,7 +141,7 @@ try
     Check(failedChecks.SequenceEqual(new[]{"confidence"}),"return response explains exactly which check failed");
     using(var db=new StoreDb(store,hn))Check(db.Text("SELECT escalation_reason FROM hn.tickets WHERE id=$p0",pending.GetProperty("ticketId").GetString()).StartsWith("Model güveni"),"agent queue reason names the failed check");
     var overview=await Send("/api/ml/overview",token:"owner",method:"GET");
-    Check(overview.GetProperty("returns").GetArrayLength()==2&&overview.GetProperty("models").GetArrayLength()==3,"ML overview lists returns for calibration and model cards");
+    Check(overview.GetProperty("returns").GetArrayLength()==2&&overview.GetProperty("models").GetArrayLength()==2,"ML overview lists returns for calibration and model cards");
     await Send("/api/ml/overview",token:token,method:"GET",expected:401);Check(true,"ML overview is owner-only");
     using(var pre=new MultipartFormDataContent())
     {
@@ -187,17 +187,6 @@ try
     string modelDir=Path.Combine(Directory.GetCurrentDirectory(),"model");
     bool HasModel(string file){bool ok=File.Exists(Path.Combine(modelDir,file));if(!ok)Console.WriteLine($"SKIP {file} bulunamadı; bu görsel model testi atlandı (CI'da model dosyası yoksa beklenir).");return ok;}
     if(HasModel("best.onnx")) using(var vision=new VisionService(Directory.GetCurrentDirectory())){var actual=vision.Classify(Photo());Check(double.IsFinite(actual.Confidence)&&actual.Confidence>=0&&actual.Confidence<=1,"real ONNX model executes in C#");}
-    if(HasModel("face_detection_yunet_2023mar.onnx")) using(var vision=new VisionService(Directory.GetCurrentDirectory()))
-    {
-        try { vision.Face(Convert.ToBase64String(Photo())); throw new Exception("Blank image accepted as face"); }
-        catch(StoreError error) { Check(error.Status==400,"real YuNet executes and rejects images without faces"); }
-    }
-    if(HasModel("face_recognition_sface_2021dec.onnx")) using(var recognition=new Microsoft.ML.OnnxRuntime.InferenceSession(Path.Combine(modelDir,"face_recognition_sface_2021dec.onnx"),new Microsoft.ML.OnnxRuntime.SessionOptions {LogSeverityLevel=Microsoft.ML.OnnxRuntime.OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR}))
-    {
-        var input=new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>(new[]{1,3,112,112});
-        using var output=recognition.Run(new[]{Microsoft.ML.OnnxRuntime.NamedOnnxValue.CreateFromTensor(recognition.InputMetadata.Keys.First(),input)});
-        Check(output.First().AsEnumerable<float>().Count()==128,"SFace model executes in C# and emits 128-dimensional embeddings");
-    }
     var chatTicket=await Send("/magaza/widget/start",new{},token);
     var chat=await Send("/magaza/widget/chat",new{ticketId=chatTicket.GetProperty("ticketId").GetString(),message="Sipariş vermek istiyorum"},token);
     Check(chat.GetProperty("conversation").GetProperty("missing").GetString()=="product"&&
@@ -242,7 +231,9 @@ try
     long beforeAgentOrder=await Balance(token);
     var confirmedOrder=await Send("/magaza/widget/chat",new{ticketId=agentId,message="Evet"},token);
     Check(confirmedOrder.GetProperty("conversation").GetProperty("status").GetString()=="COMPLETED"&&confirmedOrder.GetProperty("conversation").GetProperty("orderId").GetInt64()>0,"natural conversation creates order after confirmation");
-    Check(await Balance(token)==beforeAgentOrder-confirmedOrder.GetProperty("conversation").GetProperty("quotedTotal").GetInt64(),"widget order confirmation debits wallet exactly once");
+    // Sipariş tamamlanınca sohbet sepeti ve teklif tutarı sıfırlanır; düşülen tutar siparişin kayıtlı toplamıyla karşılaştırılır.
+    long confirmedTotal;using(var db=new StoreDb(store,hn))confirmedTotal=db.Number("SELECT toplam_kurus FROM siparisler WHERE id=$p0",confirmedOrder.GetProperty("conversation").GetProperty("orderId").GetInt64());
+    Check(confirmedTotal>0&&await Balance(token)==beforeAgentOrder-confirmedTotal,"widget order confirmation debits wallet exactly once");
     var reload=await Send("/magaza/widget/chat",new{ticketId=agentId},token);
     Check(reload.GetProperty("conversation").GetProperty("orderId").GetInt64()>0,"conversation survives reload");
     long naturalOrderId=confirmedOrder.GetProperty("conversation").GetProperty("orderId").GetInt64();

@@ -9,6 +9,7 @@ model/** -text
 *.py linguist-vendored
 *.onnx linguist-vendored
 *.pt linguist-vendored
+*.gguf -text linguist-vendored
 *.nupkg linguist-vendored
 *.dll linguist-vendored
 local_nuget/** linguist-vendored
