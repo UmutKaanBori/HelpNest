@@ -321,27 +321,14 @@ public static class StoreApi
         // Politika sorusu: belgede yoksa null değil, "devret" bayraklı cevap döner; uydurma yok.
         GroundedReply? PolicyReply(StoreDb db, long uid, long store, string message, string hnPath, string rootDir, TurnTrace trace)
         {
-            var grounded = GroundedAnswerer.AnswerPolicy(db, store, uid, message);
+            // Prompt 05: ortak cevaplayıcı (PDF + öğrenilen site sayfaları; çelişki ve talimat denetimi).
             using var hnConn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = hnPath }.ToString());
             hnConn.Open();
-            var index = KnowledgeService.Index(hnConn, store, rootDir, answerability);
-            if (index == null) return grounded;
-            var ka = KnowledgeService.Answer(index, answerability, message, kbMode, grounded?.Text);
-            trace.Kb = new { answered = ka.Answered, p = Math.Round(ka.Probability, 3), threshold = ka.Threshold, mode = ka.Mode, reason = ka.Reason,
-                embedding = index.UsesEmbedding, candidates = ka.Candidates.Select(c => new { c.Sentence.Text, bm25 = Math.Round(c.Bm25, 3), cos = Math.Round(c.Cosine, 3) }) };
-            if (!ka.Answered)
-                return new("Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem.", [], [], Escalate: true,
-                    EscalationReason: "Bilgi bankasında cevap yok (" + ka.Reason + ")", Kind: "policy_question");
-            // Kişiye özel hesaplanmış bilgi (iade son tarihi vb.) GroundedAnswerer'dan; aynı cümleyi seçtiyse onun cevabı kullanılır.
-            var reply = grounded != null && grounded.Text.Contains(ka.Text, StringComparison.Ordinal)
-                ? grounded
-                : new GroundedReply(ka.Text, [new AnswerSource(ka.Candidates[0].Sentence.Section, ka.Candidates[0].Sentence.Page, ka.Text)], ["Siparişlerim"], Kind: "policy_question");
-            // Sadakat: cevaptaki her sayı kaynak cümlelerde veya veritabanı değerlerinde geçmeli.
-            var sources = ka.Candidates.Select(c => c.Sentence.Text).Concat(reply.Sources.Select(s => s.Quote));
-            if (!Faithfulness.Check(reply.Text, sources, ComputedFacts(db, uid, store), out var unsupported))
-                return new("Bu soruya mağaza kayıtlarıyla doğrulayabildiğim bir cevap oluşturamadım; tahminde bulunmak istemem.", [], [], Escalate: true,
-                    EscalationReason: "Sadakat kontrolü: kaynakta olmayan değer (" + string.Join(", ", unsupported) + ")", Kind: "policy_question");
-            return reply;
+            var res = PolicyAnswerer.Answer(db, hnConn, store, uid, message, rootDir, answerability, kbMode, ComputedFacts(db, uid, store));
+            if (res.Kb is { } ka)
+                trace.Kb = new { answered = ka.Answered, p = Math.Round(ka.Probability, 3), threshold = ka.Threshold, mode = ka.Mode, reason = ka.Reason,
+                    candidates = ka.Candidates.Select(c => new { c.Sentence.Text, bm25 = Math.Round(c.Bm25, 3), cos = Math.Round(c.Cosine, 3), c.Sentence.Url }) };
+            return res.Reply;
         }
 
         // Veritabanından hesaplanan, cevapta geçmesine izin verilen değerler (sipariş no, tarih, tutar, mağaza ayarları).

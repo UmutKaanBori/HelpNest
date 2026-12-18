@@ -153,6 +153,9 @@ app.Use(async (context, next) =>
     }
     await next(context);
 });
+// Prompt 05: demo mağazanın bilgi sayfaları, robots.txt ve sitemap.xml (site haritası tarayıcısının hedefi).
+SiteKnowledgeApi.MapDemoShop(app, Directory.GetParent(resolvedHelpNestDir)!.FullName,
+    () => int.TryParse(Environment.GetEnvironmentVariable("HELPNEST_SHOP_PORT"), out var sp) ? sp : 8000);
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(Path.Combine(Directory.GetParent(resolvedHelpNestDir)!.FullName, "frontend_web")),
@@ -1672,6 +1675,7 @@ app.MapPost("/api/widget/start", (JsonElement body) =>
         customerError = customerCheck is { Ok: false } ? "Müşteri doğrulaması geçersiz veya süresi dolmuş; görüşme misafir olarak başladı." : null });
 });
 
+var WidgetAnswerability = new Lazy<AnswerabilityModel?>(() => AnswerabilityModel.TryLoad(projectRoot, out _));
 app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =>
 {
     string key = StrProp(body, "key").Trim();
@@ -1813,7 +1817,22 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
             string? catalogAnswer = humanRequested || pendingReason != "" || orderReply != null ? null : await AnonymousCatalogService.TryAnswerAsync(
                 st.Value.StoreId, cleanMsg, widgetResolver, ct);
             if (orderReply?.Tool == "return_form") widgetAction = "return_form";
-            var pred = orderReply != null
+            // Prompt 05: mağaza site sayfalarını öğrendiyse politika sorusu ortak cevaplayıcıdan (PDF + site, hibrit arama,
+            // cevaplanabilirlik, sadakat, çelişki ve talimat denetimi). Cevap yoksa eski akış aynen sürer.
+            PolicyPrediction? sitePred = null;
+            if (!humanRequested && pendingReason == "" && orderReply == null && catalogAnswer == null)
+            {
+                using var kbDb = new StoreDb(ManavDbPath(), dbPath);
+                if (SiteKnowledge.HasContent(kbDb, st.Value.StoreId))
+                {
+                    var res = PolicyAnswerer.Answer(kbDb, db, st.Value.StoreId, 0, cleanMsg, projectRoot, WidgetAnswerability.Value, KnowledgeService.ModeFromEnv(), []);
+                    if (res.Reply is { Escalate: false } ok)
+                        sitePred = new PolicyPrediction(false, "", PolicyAnswerer.SourceLabel(ok), ok.Text, res.Kb?.Probability ?? 1.0);
+                    else if (res.Reply is { Escalate: true } esc && (esc.EscalationReason.StartsWith("Çelişki", StringComparison.Ordinal) || esc.EscalationReason.StartsWith("Güvenlik", StringComparison.Ordinal)))
+                        sitePred = new PolicyPrediction(true, esc.EscalationReason, "Temsilci", esc.Text, 1.0);
+                }
+            }
+            var pred = sitePred != null ? sitePred : orderReply != null
                 ? new PolicyPrediction(orderReply.Escalate, orderReply.Reason, orderReply.Category, orderReply.Answer, 1.0)
                 : acceptedHandoff
                 ? new PolicyPrediction(true, pendingReason, "Temsilci", "", pendingConfidence)
@@ -2133,6 +2152,14 @@ StoreApi.Map(app, projectRoot, dbPath, req =>
 
 // Eklenti seti Prompt 02: WordPress eklentisiyle tek tıkla bağlanma, imzalı site istekleri, vekil, SSO.
 SecretBox.ConfigureFromEnvironment(app.Environment.IsDevelopment(), Path.GetDirectoryName(Path.GetFullPath(dbPath))!);
+SiteKnowledgeApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), dbPath, projectRoot, app.Environment.IsDevelopment(), req =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return null;
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, auth.Value.UserId);
+    return st == null ? null : (auth.Value.UserId, st.Value.StoreId);
+});
 SiteConnectApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), dbPath, req =>
 {
     var auth = RequireAuth(req);

@@ -36,28 +36,46 @@ public static class KnowledgeService
     }
 
     /// <summary>GroundedAnswerer ile aynı cümle bölme kuralı (≥ 25 karakter, tekrarsız).</summary>
-    public static List<KbSentence> SplitSentences(IEnumerable<(string Title, int Page, string Text)> chunks)
+    public static List<KbSentence> SplitSentences(IEnumerable<(string Title, int Page, string Text)> chunks) =>
+        SplitSentences(chunks.Select(c => (c.Title, c.Page, c.Text, "")));
+
+    /// <summary>Url: site sayfası parçası (Prompt 05); PDF parçasında boş.</summary>
+    public static List<KbSentence> SplitSentences(IEnumerable<(string Title, int Page, string Text, string Url)> chunks)
     {
         var list = new List<KbSentence>();
         var seen = new HashSet<string>();
-        foreach (var (title, page, text) in chunks)
+        foreach (var (title, page, text, url) in chunks)
             foreach (var raw in Regex.Split(text, @"(?<=[.!?])\s+|\n+"))
             {
                 string s = raw.Trim();
                 if (s.Length < 25 || !seen.Add(s)) continue;
-                list.Add(new KbSentence("s" + list.Count, title, s, page));
+                list.Add(new KbSentence("s" + list.Count, title, s, page, url));
             }
         return list;
     }
 
-    static List<(string, int, string)> Chunks(SqliteConnection db, long store)
+    static List<(string, int, string, string)> Chunks(SqliteConnection db, long store)
     {
-        var rows = new List<(string, int, string)>();
-        using var c = db.CreateCommand();
-        c.CommandText = "SELECT section_title, page_number, chunk_text FROM store_policy_chunks WHERE store_id=$s ORDER BY id";
-        c.Parameters.AddWithValue("$s", store);
-        using var r = c.ExecuteReader();
-        while (r.Read()) rows.Add((r.GetString(0), r.GetInt32(1), r.GetString(2)));
+        var rows = new List<(string, int, string, string)>();
+        using (var c = db.CreateCommand())
+        {
+            c.CommandText = "SELECT section_title, page_number, chunk_text FROM store_policy_chunks WHERE store_id=$s ORDER BY id";
+            c.Parameters.AddWithValue("$s", store);
+            using var r = c.ExecuteReader();
+            while (r.Read()) rows.Add((r.GetString(0), r.GetInt32(1), r.GetString(2), ""));
+        }
+        using (var t = db.CreateCommand())
+        {
+            t.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='site_chunks'";
+            if (Convert.ToInt64(t.ExecuteScalar()) == 0) return rows;
+        }
+        using (var c = db.CreateCommand())
+        {
+            c.CommandText = "SELECT section_title, chunk_text, url FROM site_chunks WHERE store_id=$s ORDER BY id";
+            c.Parameters.AddWithValue("$s", store);
+            using var r = c.ExecuteReader();
+            while (r.Read()) rows.Add((r.GetString(0), 0, r.GetString(1), r.GetString(2)));
+        }
         return rows;
     }
 
@@ -108,14 +126,14 @@ public static class KnowledgeService
     {
         var chunks = Chunks(db, store);
         if (chunks.Count == 0) return null;
-        return FromChunks(chunks, root, ans, $"{store}:" + Hash(string.Join("\n", chunks.Select(c => c.Item3))), db, store);
+        return FromChunks(chunks, root, ans, $"{store}:" + Hash(string.Join("\n", chunks.Select(c => c.Item3 + "\u0001" + c.Item4))), db, store);
     }
 
     /// <summary>Taslak metinden geçici indeks ("yayımlamadan önce dene"): vektörler saklanmaz.</summary>
     public static HybridRetriever? DraftIndex(string draftText, string root, AnswerabilityModel? ans) =>
-        string.IsNullOrWhiteSpace(draftText) ? null : FromChunks([("Taslak", 0, draftText)], root, ans, "draft:" + Hash(draftText), null, 0);
+        string.IsNullOrWhiteSpace(draftText) ? null : FromChunks([("Taslak", 0, draftText, "")], root, ans, "draft:" + Hash(draftText), null, 0);
 
-    static HybridRetriever? FromChunks(List<(string, int, string)> chunks, string root, AnswerabilityModel? ans, string key, SqliteConnection? db, long store)
+    static HybridRetriever? FromChunks(List<(string, int, string, string)> chunks, string root, AnswerabilityModel? ans, string key, SqliteConnection? db, long store)
     {
         var emb = EmbeddingModel.TryLoad(root, out _);
         key += emb == null ? ":bm25" : ":" + emb.Version;

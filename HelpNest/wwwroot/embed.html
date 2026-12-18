@@ -79,7 +79,13 @@
         bubble.className = `b ${x.sender === 'Müşteri' ? 'u' : 'm'}`;
         const sender = document.createElement("strong");
         sender.textContent = `${["HelpNest AI", "Politika Modeli"].includes(x.sender) ? "NestAI" : x.sender}: `;
-        bubble.append(sender, document.createTextNode(x.message || ""));
+        bubble.append(sender);
+        // Prompt 05: "Kaynak: Sayfa → https://…" bağlantısı tıklanabilir (sunucu yalnızca mağazanın kendi alan adını yazar).
+        const text = x.message || "", src = x.sender !== "Müşteri" ? /→ (https?:\/\/[^\s)]+)/.exec(text) : null;
+        if (src) {
+          const a = Object.assign(document.createElement("a"), { href: src[1], textContent: "sayfayı aç", target: "_blank", rel: "noopener noreferrer" });
+          bubble.append(document.createTextNode(text.slice(0, src.index) + "→ "), a, document.createTextNode(text.slice(src.index + src[0].length)));
+        } else bubble.append(document.createTextNode(text));
         m.appendChild(bubble);
       }
       m.scrollTop = m.scrollHeight;

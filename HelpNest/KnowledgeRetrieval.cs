@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace HelpNestApp;
 
-public sealed record KbSentence(string Id, string Section, string Text, int Page = 0);
+public sealed record KbSentence(string Id, string Section, string Text, int Page = 0, string Url = "");
 
 public sealed record KbCandidate(KbSentence Sentence, double Bm25, double Cosine, double Fused, int Rank);
 

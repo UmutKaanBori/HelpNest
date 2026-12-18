@@ -3,7 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace HelpNestApp;
 
-public sealed record AnswerSource(string Title, int Page, string Quote);
+/// <summary>Url: site sayfasından gelen kaynakta sayfa adresi (Prompt 05); PDF kaynağında boş.</summary>
+public sealed record AnswerSource(string Title, int Page, string Quote, string Url = "");
 
 /// <summary>
 /// One assistant reply built only from store data. <see cref="Escalate"/> means "we do not know":
@@ -189,8 +190,24 @@ public static class GroundedAnswerer
         return new(text, sources, cancellable ? ["Siparişimi iptal etmek istiyorum", "Adresimi değiştir"] : ["İade süresi kaç gün?"], Kind: "order_status");
     }
 
-    private static string SectionText(StoreDb db, long store, string title) =>
-        string.Join(" ", db.Rows("SELECT chunk_text FROM hn.store_policy_chunks WHERE store_id=$p0 AND section_title=$p1", store, title).Select(r => Convert.ToString(r["chunk_text"])));
+    private static string SectionText(StoreDb db, long store, string title)
+    {
+        SiteKnowledge.EnsureSchema(db);
+        return string.Join(" ", db.Rows("SELECT chunk_text FROM hn.store_policy_chunks WHERE store_id=$p0 AND section_title=$p1 UNION ALL SELECT chunk_text FROM hn.site_chunks WHERE store_id=$p0 AND section_title=$p1", store, title).Select(r => Convert.ToString(r["chunk_text"])));
+    }
+
+    /// <summary>Metindeki kavram grupları (teslimat, iade, ücret…): soru eşleştirmesiyle aynı kural. Çelişki ve kapsam özetinde kullanılır.</summary>
+    public static HashSet<string> ConceptsOf(string text)
+    {
+        var found = new HashSet<string>();
+        foreach (var w in Tokens(Fold(text)))
+        {
+            string st = Stem(w);
+            var concept = Concepts.FirstOrDefault(c => c.Value.Any(v => Stem(v) == st || (Stem(v).Length >= 4 && w.StartsWith(Stem(v), StringComparison.Ordinal)))).Key;
+            if (concept != null) found.Add(concept);
+        }
+        return found;
+    }
 
     /// <summary>Keeps two sentences of one section in document order, so the answer reads like the policy.</summary>
     private static int SectionOrder(StoreDb db, long store, string sentence)
@@ -200,7 +217,7 @@ public static class GroundedAnswerer
         return i < 0 ? int.MaxValue : i;
     }
 
-    private sealed record Hit(string Text, string Title, int Page, double Score, int Concepts);
+    private sealed record Hit(string Text, string Title, int Page, double Score, int Concepts, string Url = "");
 
     private static GroundedReply? PolicyAnswer(StoreDb db, long store, long uid, string folded, List<string> words)
     {
@@ -247,7 +264,7 @@ public static class GroundedAnswerer
         if (matchedConcepts.Contains("adres")) suggestions.Add("Adresimi değiştir");
         if (suggestions.Count == 0) suggestions.Add("Siparişlerim");
 
-        return new(text, chosen.Select(h => new AnswerSource(h.Title, h.Page, h.Text)).ToList(), suggestions.Distinct().Take(3).ToList(), Kind: "policy_question");
+        return new(text, chosen.Select(h => new AnswerSource(h.Title, h.Page, h.Text, h.Url)).ToList(), suggestions.Distinct().Take(3).ToList(), Kind: "policy_question");
     }
 
     /// <summary>
@@ -258,19 +275,23 @@ public static class GroundedAnswerer
     private static List<Hit> BestSentences(StoreDb db, long store, List<string> words, out HashSet<string> matchedConcepts)
     {
         matchedConcepts = [];
-        var rows = db.Rows("SELECT section_title, page_number, chunk_text FROM hn.store_policy_chunks WHERE store_id=$p0 ORDER BY id", store);
+        // Prompt 05: site sayfalarından öğrenilen parçalar PDF parçalarının ardından aynı aramaya girer (url ile).
+        SiteKnowledge.EnsureSchema(db);
+        var rows = db.Rows("SELECT section_title, page_number, chunk_text, '' url FROM hn.store_policy_chunks WHERE store_id=$p0 ORDER BY id", store);
         if (rows.Count == 0)
-            rows = db.Rows("SELECT title section_title, 0 page_number, policy_text chunk_text FROM hn.store_policies WHERE store_id=$p0", store);
-        var sentences = new List<(string Text, string Title, int Page, HashSet<string> Stems, HashSet<string> TitleStems)>();
+            rows = db.Rows("SELECT title section_title, 0 page_number, policy_text chunk_text, '' url FROM hn.store_policies WHERE store_id=$p0", store);
+        rows.AddRange(db.Rows("SELECT section_title, 0 page_number, chunk_text, url FROM hn.site_chunks WHERE store_id=$p0 ORDER BY id", store));
+        var sentences = new List<(string Text, string Title, int Page, HashSet<string> Stems, HashSet<string> TitleStems, string Url)>();
         foreach (var r in rows)
         {
             string title = Convert.ToString(r["section_title"]) ?? "";
             int page = Convert.ToInt32(r["page_number"] ?? 0);
+            string url = Convert.ToString(r["url"]) ?? "";
             foreach (var raw in Regex.Split(Convert.ToString(r["chunk_text"]) ?? "", @"(?<=[.!?])\s+|\n+"))
             {
                 string s = raw.Trim();
                 if (s.Length < 25 || sentences.Any(x => x.Text == s)) continue;
-                sentences.Add((s, title, page, Tokens(Fold(s)).Select(Stem).ToHashSet(), Tokens(Fold(title)).Select(Stem).ToHashSet()));
+                sentences.Add((s, title, page, Tokens(Fold(s)).Select(Stem).ToHashSet(), Tokens(Fold(title)).Select(Stem).ToHashSet(), url));
             }
         }
         if (sentences.Count == 0) return [];
@@ -313,7 +334,7 @@ public static class GroundedAnswerer
             int needed = Math.Min(2, queryConcepts.Count);
             if (covered.Count >= needed && (original || covered.Count >= 2) && score >= 1.2)
             {
-                hits.Add(new(s.Text, s.Title, s.Page, score, covered.Count));
+                hits.Add(new(s.Text, s.Title, s.Page, score, covered.Count, s.Url));
                 conceptsBySentence[s.Text] = covered;
             }
         }

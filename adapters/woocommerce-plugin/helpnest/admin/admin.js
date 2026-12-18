@@ -225,8 +225,49 @@
 		} catch (e) { fail(el, e); }
 	}
 
+	// ---------- Prompt 05: Siteyi öğren ----------
+	const learnStatus = { ogrenildi: "öğrenildi", haric: "hariç", noindex: "noindex (alınmadı)", urun: "ürün dizininde", bos: "metin yok", bekliyor: "eşzamanlama bekliyor" };
+	const kindTr = { page: "Sayfa", post: "Yazı", product: "Ürün" };
+	async function learn() {
+		const el = $("#helpnest-learn"); if (!el) return;
+		const d = await panel("api/site-knowledge");
+		const pages = d.pages || [];
+		el.innerHTML = `
+			<p><button class="button button-primary" id="hn-learn-run">Siteyi öğren</button> <span class="helpnest-msg" id="hn-learn-msg">${d.lastFullSync ? "Son tam eşzamanlama: " + esc(d.lastFullSync) + " (UTC)" : "Henüz eşzamanlanmadı."}</span></p>
+			${d.coverage && pages.length ? `<p><strong>Kapsam:</strong> ${esc(d.coverage.text)}</p>` : ""}
+			${(d.conflicts || []).map((c) => `<div class="notice notice-warning inline"><p><strong>Çelişki (${esc(c.topic)}):</strong> PDF'te ${esc(c.pdfValue)}, <a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.pageTitle)}</a> sayfasında ${esc(c.siteValue)}. Asistan bu konuda cevap vermiyor, müşteriyi temsilciye aktarıyor. Belgelerden birini düzeltin.</p><p class="description">PDF: “${esc(c.pdfSentence)}” · Site: “${esc(c.siteSentence)}”</p></div>`).join("")}
+			<table class="widefat striped" id="hn-learn-pages"><thead><tr><th>Başlık</th><th>Tür</th><th>Durum</th><th>Parça</th><th>Son eşzamanlama</th><th></th></tr></thead><tbody>
+			${pages.map((p) => `<tr><td><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a>${p.droppedInstruction ? ` <span class="description">(${p.droppedInstruction} talimat cümlesi alınmadı)</span>` : ""}${p.droppedPrice ? ` <span class="description">(${p.droppedPrice} fiyat/stok cümlesi alınmadı)</span>` : ""}</td><td>${esc(kindTr[p.kind] || p.kind)}</td><td>${esc(learnStatus[p.status] || p.status)}</td><td>${p.chunks}</td><td>${esc(p.syncedAt)}</td>
+				<td><button class="button button-small" data-key="${esc(p.key)}" data-ex="${p.excluded ? 0 : 1}">${p.excluded ? "Dahil et" : "Hariç tut"}</button></td></tr>`).join("") || `<tr><td colspan="6">Henüz öğrenilen sayfa yok. "Siteyi öğren" düğmesine basın.</td></tr>`}
+			</tbody></table>
+			<h3>Asistanı sına</h3>
+			<form id="hn-learn-test"><input type="text" name="q" class="regular-text" maxlength="500" placeholder="Örn. Pazar günü teslimat var mı?" required /> <button class="button" type="submit">Sor</button></form>
+			<div id="hn-learn-answer"></div>`;
+		$("#hn-learn-run").onclick = async (ev) => {
+			ev.preventDefault(); const b = ev.target, msg = $("#hn-learn-msg"); b.disabled = true; msg.textContent = "Gönderiliyor…";
+			try { const r = await api("learn", { method: "POST" }); msg.textContent = `${r.total} sayfa; ${r.sent} gönderildi, ${r.unchanged} değişmemiş, ${r.excluded} hariç.`; setTimeout(() => learn().catch((e) => fail(el, e)), 800); }
+			catch (e) { msg.textContent = errText(e); b.disabled = false; }
+		};
+		$("#hn-learn-pages").onclick = async (ev) => {
+			const b = ev.target.closest("[data-key]"); if (!b) return;
+			ev.preventDefault(); b.disabled = true;
+			try { await panel("api/site-knowledge/exclude", { method: "PUT", data: { key: b.dataset.key, excluded: b.dataset.ex === "1" } }); if (b.dataset.ex === "0") await api("learn", { method: "POST" }); await learn(); }
+			catch (e) { b.parentElement.textContent = errText(e); }
+		};
+		$("#hn-learn-test").onsubmit = async (ev) => {
+			ev.preventDefault(); const out = $("#hn-learn-answer"); out.textContent = "…";
+			try {
+				const r = await panel("api/site-knowledge/test", { method: "POST", data: { question: ev.target.q.value } });
+				const s = (r.sources || [])[0];
+				out.innerHTML = r.answered
+					? `<blockquote>${esc(r.text).replace(/\n/g, "<br>")}</blockquote>${s ? `<p class="description">Kaynak: ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)} →</a>` : esc(s.title)}</p>` : ""}`
+					: `<div class="notice notice-info inline"><p>Asistan bu soruyu cevaplamaz ve müşteriyi temsilciye aktarır.</p><p class="description">${esc(r.reason || r.text)}</p></div>`;
+			} catch (e) { out.textContent = errText(e); }
+		};
+	}
+
 	const map = { helpnest: ["#helpnest-overview", overview], "helpnest-inbox": ["#helpnest-inbox", inbox], "helpnest-train": ["#helpnest-train", train], "helpnest-models": ["#helpnest-models", models], "helpnest-returns": ["#helpnest-returns", returns] };
-	if (cfg.page === "helpnest-setup" && cfg.connected) { setup(); productClasses(); }
+	if (cfg.page === "helpnest-setup" && cfg.connected) { setup(); productClasses(); learn().catch((e) => fail($("#helpnest-learn"), e)); }
 	const entry = map[cfg.page];
 	if (entry && cfg.connected) { const el = $(entry[0]); if (el) entry[1](el).catch((e) => fail(el, e)); }
 })();

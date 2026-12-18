@@ -229,7 +229,8 @@ return;
 
 <div class="card helpnest-card">
 <h2><?php esc_html_e( 'Siteyi öğren', 'helpnest' ); ?></h2>
-<p class="description"><?php esc_html_e( 'Hakkımızda, SSS ve teslimat sayfalarından bilgi bankası oluşturma bir sonraki sürümde eklenecek.', 'helpnest' ); ?></p>
+<p class="description"><?php esc_html_e( 'Asistan yayımlanmış sayfa, yazı ve ürünlerinizden öğrenir ve cevapta kaynak sayfayı gösterir. Sepet, ödeme, hesabım, şifreli, taslak ve noindex sayfalar hiç gönderilmez. Sayfa kaydettiğinizde değişiklik kendiliğinden gönderilir.', 'helpnest' ); ?></p>
+<div id="helpnest-learn"><p class="description"><?php esc_html_e( 'Yükleniyor…', 'helpnest' ); ?></p></div>
 </div>
 
 <div class="card helpnest-card">

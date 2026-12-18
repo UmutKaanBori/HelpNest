@@ -19,6 +19,7 @@ Kaynak: kod ve veritabanı şeması (Prompt 11). "Nerede" sütunu bugünkü kuru
 | WooCommerce iade fotoğrafı ve maskelenmiş açıklama | WooCommerce müşterisi | İade kararı (sahip) | `uploads/{mağaza}/woo-iade/`, `woo_returns` | Karardan 180 gün sonra fotoğraf silinir |
 | İade fotoğrafının algısal özeti (pHash/dHash, 64 bit; fotoğraf değil) | WooCommerce müşterisi | Aynı fotoğrafın başka talepte tekrar kullanılmasını sahibe bildirmek (Prompt 04) | `woo_return_photo_hashes` | Fotoğrafla birlikte silinir |
 | Kötüye kullanım uyarısı ve sahibin geri bildirimi | WooCommerce müşterisi (talep üzerinden) | Sahibe inceleme önerisi; uyarı kesinliğini ölçmek | `woo_return_alerts` | Süre belirlenmedi (talep kaydıyla birlikte) |
+| Site sayfası metni (yayımlanmış sayfa, yazı, ürün açıklaması) | Mağaza (herkese açık içerik) | Asistanın siteden öğrenmesi (Prompt 05) | `site_pages`, `site_chunks`, `site_products` | Sayfa silinince ya da hariç tutulunca silinir. Sepet/ödeme/hesap, şifreli, taslak, özel ve noindex sayfalar alınmaz |
 | İstek logu (rota, durum, süre, istek kimliği) | — | İşletim ve hata ayıklama | Sunucu konsolu / log toplayıcı | Log altyapısına bağlı (belirlenmedi) |
 
 Bu verilerin hiçbiri reklam veya üçüncü tarafla paylaşım için kullanılmaz. Yerel LLM (llama.cpp) aynı sunucuda çalışır. Mesajlar harici bir LLM servisine gönderilmez.

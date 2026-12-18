@@ -30,6 +30,7 @@ Bu eklenti, mağazanızın bağlandığı HelpNest sunucusuna (Kurulum ekranınd
 * Ürün ve sipariş bilgileri: bağlantıda üretilen WooCommerce REST anahtarıyla, müşterinin sorusu üzerine HelpNest tarafından okunur.
 * Sipariş durumu değişiklikleri (WooCommerce webhook'u).
 * Mağaza yöneticisinin yüklediği politika PDF'i ve yönetim ekranlarındaki işlemler.
+* Siteyi öğren: yayımlanmış sayfa, yazı ve ürünlerin başlığı, adresi ve metni (ürünlerde fiyat ve stok gönderilmez). Sepet, ödeme, hesabım, şifreli, taslak, özel ve noindex sayfalar hiç gönderilmez. Kurulum ekranında hariç tuttuğunuz sayfaların içeriği gönderilmez.
 
 HelpNest kullanım koşulları ve gizlilik politikası: barındırma kararı verildiğinde eklenecek (taslaklar docs/kvkk/ altında, avukat onayı bekliyor).
 

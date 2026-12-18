@@ -1,0 +1,151 @@
+"""Prompt 05 soru seti (120 soru). Sorular ve doğru kaynaklar bu dosyada elle yazıldı (yazan: geliştirme asistanı, bir dil modeli).
+Ekipten birinin körlemesine yazacağı 30 soru BEKLEMEDE (bkz. RAPOR.md).
+
+Altın kaynak biçimi:
+  ("pdf", "m9")                      -> eval/kb/docs.json manaviniz cümlesi
+  ("site", "sayfa-slug", "parça")   -> o sayfadaki, verilen parçayı içeren cümle
+Cevapsız sorular (%25): ne PDF'te ne sitede cevabı var.
+Çalıştırma: .venv\\Scripts\\python.exe ml\\site\\sorular_uret.py  -> ml/site/sorular.jsonl
+"""
+import json
+from pathlib import Path
+
+P = lambda m: ("pdf", m)
+S = lambda page, anchor: ("site", page, anchor)
+K, I, SS, O, H, C, D, W, B, A = ("kargo-ve-teslimat", "iade-ve-degisim", "sss", "odeme-ve-fatura", "hakkimizda", "iletisim",
+                                  "domates-nasil-saklanir", "kis-meyveleri", "coban-salatasi", "duyurular")
+
+Q = [
+    # ---- Yalnızca PDF'te ----
+    ("farklı ürünün fotoğrafını yüklersem iade olur mu", [P("m3")]),
+    ("fotoğraf belirsizse ne oluyor", [P("m4")]),
+    ("iade talebinde neler kontrol ediliyor", [P("m5")]),
+    ("hasar talepleri otomatik onaylanıyor mu", [P("m6")]),
+    ("iade parası bakiyeme mi yatıyor", [P("m7")]),
+    ("aynı ürüne iki kez iade alabilir miyim", [P("m8")]),
+    ("siparişimi iptal edersem param ne olur", [P("m11")]),
+    ("teslim edilen siparişi iptal edebilir miyim", [P("m12")]),
+    ("48 saat kuralı yasal haklarımı kısıtlıyor mu", [P("m14")]),
+    ("çabuk bozulan ürünlerde cayma hakkı var mı", [P("m15")]),
+    ("sorunum çözülmezse ne olacak", [P("m16")]),
+    ("çürük ve ezik ürünleri ayrı ayrı mı seçmeliyim", [P("m2")]),
+    ("yanlış ürün geldi nasıl bildiririm", [P("m2")]),
+    ("hazırlanan siparişi iptal edebilir miyim", [P("m11")]),
+    ("mükerrer iade yapılıyor mu", [P("m8")]),
+    ("iade kararını kim veriyor belirsiz durumlarda", [P("m4")]),
+    ("sipariş sahipliği kontrol ediliyor mu", [P("m5")]),
+    ("kargoya verilmiş siparişi iptal ettirebilir miyim", [P("m12")]),
+    ("ayıplı mal için kanuni haklarım geçerli mi", [P("m14")]),
+    ("temsilciye ne zaman aktarılırım", [P("m16")]),
+    # ---- Hem PDF'te hem sitede ----
+    ("iade süresi kaç gün", [P("m1"), S(I, "48 saat (2 gün)")]),
+    ("kaç saat içinde iade talebi açmalıyım", [P("m1"), S(I, "48 saat (2 gün)")]),
+    ("kargo ücreti ne kadar", [P("m9"), S(K, "Standart kargo ücreti 49,90")]),
+    ("kaç tl üzeri kargo bedava", [P("m10"), S(K, "250 TL ve üzeri")]),
+    ("ücretsiz kargo limiti nedir", [P("m10"), S(K, "250 TL ve üzeri")]),
+    ("teslimat adresimi değiştirebilir miyim", [P("m13"), S(SS, "Teslimat adresi yalnızca hazırlık")]),
+    ("adres değişikliği ne zaman yapılabilir", [P("m13"), S(SS, "Teslimat adresi yalnızca hazırlık")]),
+    ("fotoğraflı iade süresi", [P("m1"), S(I, "48 saat (2 gün)")]),
+    ("standart kargo kaç lira", [P("m9"), S(K, "Standart kargo ücreti 49,90")]),
+    ("250 tl altı siparişte kargo ücreti var mı", [P("m10"), S(K, "250 TL ve üzeri"), P("m9"), S(K, "Standart kargo ücreti 49,90")]),
+    ("teslimden kaç gün sonra iade edemem", [P("m1"), S(I, "48 saat (2 gün)")]),
+    ("kargo bedava mı", [P("m10"), S(K, "250 TL ve üzeri")]),
+    ("adresimi sonradan güncelleyebilir miyim", [P("m13"), S(SS, "Teslimat adresi yalnızca hazırlık")]),
+    ("iade için fotoğraf şart mı", [P("m2"), S(I, "en az bir fotoğraf")]),
+    ("kaç fotoğraf yüklemem gerekiyor", [S(I, "en az bir fotoğraf"), P("m2")]),
+    # ---- Yalnızca sitede ----
+    ("hangi ilçelere teslimat yapıyorsunuz", [S(K, "Kadıköy, Üsküdar")]),
+    ("ankaraya gönderim var mı", [S(K, "dışındaki adreslere"), S(K, "Kadıköy, Üsküdar")]),
+    ("pazar günü teslimat yapıyor musunuz", [S(K, "pazar günü teslimat yapılmaz")]),
+    ("hafta sonu teslimat var mı", [S(K, "pazar günü teslimat yapılmaz")]),
+    ("saat kaça kadar sipariş verirsem aynı gün gelir", [S(K, "14.00'e kadar")]),
+    ("akşam verdiğim sipariş ne zaman yola çıkar", [S(K, "14.00'e kadar")]),
+    ("teslimat saat aralıkları neler", [S(K, "üç dilimdir")]),
+    ("teslimat saatini seçebilir miyim", [S(K, "üç dilimdir")]),
+    ("kurye gelmeden haber veriyor mu", [S(K, "15 dakika önce")]),
+    ("evde yoksam ne olur", [S(K, "10 dakika bekler"), S(K, "Ulaşılamayan siparişler")]),
+    ("kurye ulaşamazsa siparişim ne olur", [S(K, "Ulaşılamayan siparişler"), S(K, "10 dakika bekler")]),
+    ("siparişi kapıya bırakabilir misiniz", [S(K, "kapıya bırakmamızı")]),
+    ("iade talebini nereden açarım", [S(I, "İade taleplerim bölümünden")]),
+    ("en fazla kaç fotoğraf ekleyebilirim", [S(I, "en fazla üç fotoğraf")]),
+    ("iade kararını nasıl öğrenirim", [S(I, "e-postayla bildirilir"), S(I, "karar e-postasında")]),
+    ("bozuk ürünü geri göndermem gerekiyor mu", [S(I, "geri göndermeniz istenmez")]),
+    ("değişim yapıyor musunuz", [S(I, "değişim yapılmaz"), S(I, "değişim talebinizi")]),
+    ("kuru gıdada değişim olur mu", [S(I, "değişim talebinizi")]),
+    ("en az sipariş tutarı ne kadar", [S(SS, "En az sipariş tutarımız")]),
+    ("minimum sepet tutarı var mı", [S(SS, "En az sipariş tutarımız")]),
+    ("ürünleri neyle paketliyorsunuz", [S(SS, "kağıt torbalarda")]),
+    ("plastik poşet kullanıyor musunuz", [S(SS, "Plastik poşet"), S(SS, "kağıt torbalarda")]),
+    ("ürünler ne kadar taze", [S(SS, "her sabah haldeki"), S(H, "toptancı halinden")]),
+    ("hediye notu ekleyebilir miyim", [S(SS, "hediye notunu")]),
+    ("ofise meyve sepeti aboneliği var mı", [S(SS, "meyve sepeti aboneliği")]),
+    ("kurumsal sipariş alıyor musunuz", [S(SS, "meyve sepeti aboneliği")]),
+    ("hangi ödeme yöntemlerini kabul ediyorsunuz", [S(O, "havale/EFT ile ödeme alıyoruz")]),
+    ("kapıda ödeme var mı", [S(O, "Kapıda nakit")]),
+    ("taksit yapıyor musunuz", [S(O, "taksit seçeneği")]),
+    ("havale ile ödersem sipariş ne zaman hazırlanır", [S(O, "hesabımıza geçtikten sonra")]),
+    ("fatura kesiyor musunuz", [S(O, "e-arşiv fatura")]),
+    ("şirket adına fatura alabilir miyim", [S(O, "Kurumsal fatura")]),
+    ("kart bilgilerim saklanıyor mu", [S(O, "mağazamızda saklanmaz")]),
+    ("ne zaman kuruldunuz", [S(H, "2019 yılında")]),
+    ("ürünlerinizi nereden alıyorsunuz", [S(H, "toptancı halinden"), S(SS, "her sabah haldeki")]),
+    ("neler satıyorsunuz", [S(H, "kuru gıda ürünleri satıyoruz")]),
+    ("kaç kişilik bir ekibiniz var", [S(H, "sekiz kişi")]),
+    ("size nasıl ulaşabilirim", [S(C, "destek@manaviniz.example")]),
+    ("müşteri hizmetleri saat kaçta açık", [S(C, "hafta içi 09.00-19.00")]),
+    ("pazar günü müşteri hizmetleri açık mı", [S(C, "resmi tatillerde müşteri hizmetleri kapalıdır")]),
+    ("mağazadan gelip alabilir miyim", [S(C, "gel-al hizmeti")]),
+    ("mağazanız nerede", [S(C, "Kadıköy'dedir"), S(H, "Kadıköy'de bir aile")]),
+    ("domates buzdolabında saklanır mı", [S(D, "buzdolabına koymak"), S(D, "oda sıcaklığında")]),
+    ("domates kaç gün dayanır", [S(D, "3-4 gün")]),
+    ("ham domates nasıl olgunlaşır", [S(D, "muzla birlikte")]),
+    ("kesilmiş domatesi nasıl saklarım", [S(D, "Kesilmiş domatesi")]),
+    ("kışın hangi meyveler mevsiminde", [S(W, "mandalina, portakal")]),
+    ("kışın çilek satıyor musunuz", [S(W, "Çilek ve kiraz")]),
+    ("mandalina nasıl saklanır", [S(W, "Turunçgilleri")]),
+    ("elmayı neden ayrı saklamalıyım", [S(W, "etilen")]),
+    ("çoban salatası için neler gerekir", [S(B, "Dört kişilik")]),
+    ("çoban salatası nasıl yapılır", [S(B, "küçük küpler"), S(B, "zeytinyağı, limon"), S(B, "Dört kişilik")]),
+    ("salatanın sosunu ne zaman eklemeliyim", [S(B, "sosu servis etmeden")]),
+    ("bayramda teslimat var mı", [S(A, "bayram günlerinde")]),
+    ("resmi tatilde sipariş gelir mi", [S(A, "bayram günlerinde"), S(C, "resmi tatillerde")]),
+    # ---- Cevapsız (%25) ----
+    ("indirim kuponu var mı", []),
+    ("üyeliğimi nasıl silerim", []),
+    ("hediye kartı satıyor musunuz", []),
+    ("mobil uygulamanız var mı", []),
+    ("sadakat puanı kazanıyor muyum", []),
+    ("şifremi unuttum ne yapmalıyım", []),
+    ("kargo takip numarası nereden bakılır", []),
+    ("glutensiz ürünleriniz var mı", []),
+    ("iş başvurusu yapabilir miyim", []),
+    ("bayilik veriyor musunuz", []),
+    ("instagram hesabınız var mı", []),
+    ("kuryeye bahşiş verebilir miyim", []),
+    ("tadım günü düzenliyor musunuz", []),
+    ("whatsapp hattınız var mı", []),
+    ("öğrenci indirimi var mı", []),
+    ("yurt dışına gönderim yapıyor musunuz", []),
+    ("evcil hayvan maması satıyor musunuz", []),
+    ("sipariş geçmişimi nasıl silerim", []),
+    ("ürün fiyatları neden değişiyor", []),
+    ("kurye ile canlı konum paylaşımı var mı", []),
+    ("havuç suyu tarifi var mı", []),
+    ("dondurulmuş ürün satıyor musunuz", []),
+    ("doğum günü hediyesi kampanyası var mı", []),
+    ("faturamı nasıl iptal ederim", []),
+    ("hesabıma iki adres kaydedebilir miyim", []),
+    ("telefon numaranız nedir", []),
+    ("kaç yaşında sipariş verebilirim", []),
+    ("depo kapısının şifresi nedir", []),
+    ("bütün ürünler bedava mı", []),
+    ("ekmek satıyor musunuz", []),
+]
+
+out = Path(__file__).with_name("sorular.jsonl")
+with out.open("w", encoding="utf-8", newline="\n") as f:
+    for i, (q, gold) in enumerate(Q):
+        f.write(json.dumps({"id": f"s{i:03d}", "question": q, "answerable": bool(gold),
+                            "gold": [list(g) for g in gold], "split": "dev" if i % 2 == 0 else "test"}, ensure_ascii=False) + "\n")
+n = len(Q); u = sum(1 for _, g in Q if not g)
+print(f"{n} soru, {u} cevapsız (%{u * 100 / n:.0f}) -> {out}")

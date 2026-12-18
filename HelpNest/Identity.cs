@@ -198,7 +198,7 @@ public static class RolePolicy
     static readonly string[] AgentWrites =
     [
         "/api/tickets/", "/api/inbox/", "/api/knowledge/preview", "/api/commerce/returns/", "/api/merchant/orders/",
-        "/api/auth/logout", "/api/auth/totp", "/api/ml/vision/label-queue/", "/api/model/test",
+        "/api/auth/logout", "/api/auth/totp", "/api/ml/vision/label-queue/", "/api/model/test", "/api/site-knowledge/test",
     ];
     public static string Required(string method, string path)
     {

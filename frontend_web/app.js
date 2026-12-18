@@ -564,7 +564,7 @@ async function syncHelpNestWidget(extra = {}) {
     // Where the answer came from: the store's own document or its live data.
     const sources = (meta.sources || []).filter((s) => s.title);
     const src = sources.length
-      ? `<div class="msg-source">Kaynak: ${sources.map((s) => esc(s.title) + (s.page ? `, sayfa ${s.page}` : "")).filter((v, k, a) => a.indexOf(v) === k).join(" · ")}</div>`
+      ? `<div class="msg-source">Kaynak: ${sources.map((s) => (/^https?:\/\//.test(s.url || "") ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)} →</a>` : esc(s.title)) + (s.page ? `, sayfa ${s.page}` : "")).filter((v, k, a) => a.indexOf(v) === k).join(" · ")}</div>`
       : "";
     // Quick replies only under the newest assistant message, and only while the assistant is answering.
     const quick = open && i === lastBot && i === messages.length - 1 && (meta.suggestions || []).length

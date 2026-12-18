@@ -1,0 +1,120 @@
+{"id": "s000", "question": "farklı ürünün fotoğrafını yüklersem iade olur mu", "answerable": true, "gold": [["pdf", "m3"]], "split": "dev"}
+{"id": "s001", "question": "fotoğraf belirsizse ne oluyor", "answerable": true, "gold": [["pdf", "m4"]], "split": "test"}
+{"id": "s002", "question": "iade talebinde neler kontrol ediliyor", "answerable": true, "gold": [["pdf", "m5"]], "split": "dev"}
+{"id": "s003", "question": "hasar talepleri otomatik onaylanıyor mu", "answerable": true, "gold": [["pdf", "m6"]], "split": "test"}
+{"id": "s004", "question": "iade parası bakiyeme mi yatıyor", "answerable": true, "gold": [["pdf", "m7"]], "split": "dev"}
+{"id": "s005", "question": "aynı ürüne iki kez iade alabilir miyim", "answerable": true, "gold": [["pdf", "m8"]], "split": "test"}
+{"id": "s006", "question": "siparişimi iptal edersem param ne olur", "answerable": true, "gold": [["pdf", "m11"]], "split": "dev"}
+{"id": "s007", "question": "teslim edilen siparişi iptal edebilir miyim", "answerable": true, "gold": [["pdf", "m12"]], "split": "test"}
+{"id": "s008", "question": "48 saat kuralı yasal haklarımı kısıtlıyor mu", "answerable": true, "gold": [["pdf", "m14"]], "split": "dev"}
+{"id": "s009", "question": "çabuk bozulan ürünlerde cayma hakkı var mı", "answerable": true, "gold": [["pdf", "m15"]], "split": "test"}
+{"id": "s010", "question": "sorunum çözülmezse ne olacak", "answerable": true, "gold": [["pdf", "m16"]], "split": "dev"}
+{"id": "s011", "question": "çürük ve ezik ürünleri ayrı ayrı mı seçmeliyim", "answerable": true, "gold": [["pdf", "m2"]], "split": "test"}
+{"id": "s012", "question": "yanlış ürün geldi nasıl bildiririm", "answerable": true, "gold": [["pdf", "m2"]], "split": "dev"}
+{"id": "s013", "question": "hazırlanan siparişi iptal edebilir miyim", "answerable": true, "gold": [["pdf", "m11"]], "split": "test"}
+{"id": "s014", "question": "mükerrer iade yapılıyor mu", "answerable": true, "gold": [["pdf", "m8"]], "split": "dev"}
+{"id": "s015", "question": "iade kararını kim veriyor belirsiz durumlarda", "answerable": true, "gold": [["pdf", "m4"]], "split": "test"}
+{"id": "s016", "question": "sipariş sahipliği kontrol ediliyor mu", "answerable": true, "gold": [["pdf", "m5"]], "split": "dev"}
+{"id": "s017", "question": "kargoya verilmiş siparişi iptal ettirebilir miyim", "answerable": true, "gold": [["pdf", "m12"]], "split": "test"}
+{"id": "s018", "question": "ayıplı mal için kanuni haklarım geçerli mi", "answerable": true, "gold": [["pdf", "m14"]], "split": "dev"}
+{"id": "s019", "question": "temsilciye ne zaman aktarılırım", "answerable": true, "gold": [["pdf", "m16"]], "split": "test"}
+{"id": "s020", "question": "iade süresi kaç gün", "answerable": true, "gold": [["pdf", "m1"], ["site", "iade-ve-degisim", "48 saat (2 gün)"]], "split": "dev"}
+{"id": "s021", "question": "kaç saat içinde iade talebi açmalıyım", "answerable": true, "gold": [["pdf", "m1"], ["site", "iade-ve-degisim", "48 saat (2 gün)"]], "split": "test"}
+{"id": "s022", "question": "kargo ücreti ne kadar", "answerable": true, "gold": [["pdf", "m9"], ["site", "kargo-ve-teslimat", "Standart kargo ücreti 49,90"]], "split": "dev"}
+{"id": "s023", "question": "kaç tl üzeri kargo bedava", "answerable": true, "gold": [["pdf", "m10"], ["site", "kargo-ve-teslimat", "250 TL ve üzeri"]], "split": "test"}
+{"id": "s024", "question": "ücretsiz kargo limiti nedir", "answerable": true, "gold": [["pdf", "m10"], ["site", "kargo-ve-teslimat", "250 TL ve üzeri"]], "split": "dev"}
+{"id": "s025", "question": "teslimat adresimi değiştirebilir miyim", "answerable": true, "gold": [["pdf", "m13"], ["site", "sss", "Teslimat adresi yalnızca hazırlık"]], "split": "test"}
+{"id": "s026", "question": "adres değişikliği ne zaman yapılabilir", "answerable": true, "gold": [["pdf", "m13"], ["site", "sss", "Teslimat adresi yalnızca hazırlık"]], "split": "dev"}
+{"id": "s027", "question": "fotoğraflı iade süresi", "answerable": true, "gold": [["pdf", "m1"], ["site", "iade-ve-degisim", "48 saat (2 gün)"]], "split": "test"}
+{"id": "s028", "question": "standart kargo kaç lira", "answerable": true, "gold": [["pdf", "m9"], ["site", "kargo-ve-teslimat", "Standart kargo ücreti 49,90"]], "split": "dev"}
+{"id": "s029", "question": "250 tl altı siparişte kargo ücreti var mı", "answerable": true, "gold": [["pdf", "m10"], ["site", "kargo-ve-teslimat", "250 TL ve üzeri"], ["pdf", "m9"], ["site", "kargo-ve-teslimat", "Standart kargo ücreti 49,90"]], "split": "test"}
+{"id": "s030", "question": "teslimden kaç gün sonra iade edemem", "answerable": true, "gold": [["pdf", "m1"], ["site", "iade-ve-degisim", "48 saat (2 gün)"]], "split": "dev"}
+{"id": "s031", "question": "kargo bedava mı", "answerable": true, "gold": [["pdf", "m10"], ["site", "kargo-ve-teslimat", "250 TL ve üzeri"]], "split": "test"}
+{"id": "s032", "question": "adresimi sonradan güncelleyebilir miyim", "answerable": true, "gold": [["pdf", "m13"], ["site", "sss", "Teslimat adresi yalnızca hazırlık"]], "split": "dev"}
+{"id": "s033", "question": "iade için fotoğraf şart mı", "answerable": true, "gold": [["pdf", "m2"], ["site", "iade-ve-degisim", "en az bir fotoğraf"]], "split": "test"}
+{"id": "s034", "question": "kaç fotoğraf yüklemem gerekiyor", "answerable": true, "gold": [["site", "iade-ve-degisim", "en az bir fotoğraf"], ["pdf", "m2"]], "split": "dev"}
+{"id": "s035", "question": "hangi ilçelere teslimat yapıyorsunuz", "answerable": true, "gold": [["site", "kargo-ve-teslimat", "Kadıköy, Üsküdar"]], "split": "test"}
+{"id": "s036", "question": "ankaraya gönderim var mı", "answerable": true, "gold": [["site", "kargo-ve-teslimat", "dışındaki adreslere"], ["site", "kargo-ve-teslimat", "Kadıköy, Üsküdar"]], "split": "dev"}
+{"id": "s037", "question": "pazar günü teslimat yapıyor musunuz", "answerable": true, "gold": [["site", "kargo-ve-teslimat", "pazar günü teslimat yapılmaz"]], "split": "test"}
+{"id": "s038", "question": "hafta sonu teslimat var mı", "answerable": true, "gold": [["site", "kargo-ve-teslimat", "pazar günü teslimat yapılmaz"]], "split": "dev"}
+{"id": "s039", "question": "saat kaça kadar sipariş verirsem aynı gün gelir", "answerable": true, "gold": [["site", "kargo-ve-teslimat", "14.00'e kadar"]], "split": "test"}
+{"id": "s040", "question": "akşam verdiğim sipariş ne zaman yola çıkar", "answerable": true, "gold": [["site", "kargo-ve-teslimat", "14.00'e kadar"]], "split": "dev"}
+{"id": "s041", "question": "teslimat saat aralıkları neler", "answerable": true, "gold": [["site", "kargo-ve-teslimat", "üç dilimdir"]], "split": "test"}
+{"id": "s042", "question": "teslimat saatini seçebilir miyim", "answerable": true, "gold": [["site", "kargo-ve-teslimat", "üç dilimdir"]], "split": "dev"}
+{"id": "s043", "question": "kurye gelmeden haber veriyor mu", "answerable": true, "gold": [["site", "kargo-ve-teslimat", "15 dakika önce"]], "split": "test"}
+{"id": "s044", "question": "evde yoksam ne olur", "answerable": true, "gold": [["site", "kargo-ve-teslimat", "10 dakika bekler"], ["site", "kargo-ve-teslimat", "Ulaşılamayan siparişler"]], "split": "dev"}
+{"id": "s045", "question": "kurye ulaşamazsa siparişim ne olur", "answerable": true, "gold": [["site", "kargo-ve-teslimat", "Ulaşılamayan siparişler"], ["site", "kargo-ve-teslimat", "10 dakika bekler"]], "split": "test"}
+{"id": "s046", "question": "siparişi kapıya bırakabilir misiniz", "answerable": true, "gold": [["site", "kargo-ve-teslimat", "kapıya bırakmamızı"]], "split": "dev"}
+{"id": "s047", "question": "iade talebini nereden açarım", "answerable": true, "gold": [["site", "iade-ve-degisim", "İade taleplerim bölümünden"]], "split": "test"}
+{"id": "s048", "question": "en fazla kaç fotoğraf ekleyebilirim", "answerable": true, "gold": [["site", "iade-ve-degisim", "en fazla üç fotoğraf"]], "split": "dev"}
+{"id": "s049", "question": "iade kararını nasıl öğrenirim", "answerable": true, "gold": [["site", "iade-ve-degisim", "e-postayla bildirilir"], ["site", "iade-ve-degisim", "karar e-postasında"]], "split": "test"}
+{"id": "s050", "question": "bozuk ürünü geri göndermem gerekiyor mu", "answerable": true, "gold": [["site", "iade-ve-degisim", "geri göndermeniz istenmez"]], "split": "dev"}
+{"id": "s051", "question": "değişim yapıyor musunuz", "answerable": true, "gold": [["site", "iade-ve-degisim", "değişim yapılmaz"], ["site", "iade-ve-degisim", "değişim talebinizi"]], "split": "test"}
+{"id": "s052", "question": "kuru gıdada değişim olur mu", "answerable": true, "gold": [["site", "iade-ve-degisim", "değişim talebinizi"]], "split": "dev"}
+{"id": "s053", "question": "en az sipariş tutarı ne kadar", "answerable": true, "gold": [["site", "sss", "En az sipariş tutarımız"]], "split": "test"}
+{"id": "s054", "question": "minimum sepet tutarı var mı", "answerable": true, "gold": [["site", "sss", "En az sipariş tutarımız"]], "split": "dev"}
+{"id": "s055", "question": "ürünleri neyle paketliyorsunuz", "answerable": true, "gold": [["site", "sss", "kağıt torbalarda"]], "split": "test"}
+{"id": "s056", "question": "plastik poşet kullanıyor musunuz", "answerable": true, "gold": [["site", "sss", "Plastik poşet"], ["site", "sss", "kağıt torbalarda"]], "split": "dev"}
+{"id": "s057", "question": "ürünler ne kadar taze", "answerable": true, "gold": [["site", "sss", "her sabah haldeki"], ["site", "hakkimizda", "toptancı halinden"]], "split": "test"}
+{"id": "s058", "question": "hediye notu ekleyebilir miyim", "answerable": true, "gold": [["site", "sss", "hediye notunu"]], "split": "dev"}
+{"id": "s059", "question": "ofise meyve sepeti aboneliği var mı", "answerable": true, "gold": [["site", "sss", "meyve sepeti aboneliği"]], "split": "test"}
+{"id": "s060", "question": "kurumsal sipariş alıyor musunuz", "answerable": true, "gold": [["site", "sss", "meyve sepeti aboneliği"]], "split": "dev"}
+{"id": "s061", "question": "hangi ödeme yöntemlerini kabul ediyorsunuz", "answerable": true, "gold": [["site", "odeme-ve-fatura", "havale/EFT ile ödeme alıyoruz"]], "split": "test"}
+{"id": "s062", "question": "kapıda ödeme var mı", "answerable": true, "gold": [["site", "odeme-ve-fatura", "Kapıda nakit"]], "split": "dev"}
+{"id": "s063", "question": "taksit yapıyor musunuz", "answerable": true, "gold": [["site", "odeme-ve-fatura", "taksit seçeneği"]], "split": "test"}
+{"id": "s064", "question": "havale ile ödersem sipariş ne zaman hazırlanır", "answerable": true, "gold": [["site", "odeme-ve-fatura", "hesabımıza geçtikten sonra"]], "split": "dev"}
+{"id": "s065", "question": "fatura kesiyor musunuz", "answerable": true, "gold": [["site", "odeme-ve-fatura", "e-arşiv fatura"]], "split": "test"}
+{"id": "s066", "question": "şirket adına fatura alabilir miyim", "answerable": true, "gold": [["site", "odeme-ve-fatura", "Kurumsal fatura"]], "split": "dev"}
+{"id": "s067", "question": "kart bilgilerim saklanıyor mu", "answerable": true, "gold": [["site", "odeme-ve-fatura", "mağazamızda saklanmaz"]], "split": "test"}
+{"id": "s068", "question": "ne zaman kuruldunuz", "answerable": true, "gold": [["site", "hakkimizda", "2019 yılında"]], "split": "dev"}
+{"id": "s069", "question": "ürünlerinizi nereden alıyorsunuz", "answerable": true, "gold": [["site", "hakkimizda", "toptancı halinden"], ["site", "sss", "her sabah haldeki"]], "split": "test"}
+{"id": "s070", "question": "neler satıyorsunuz", "answerable": true, "gold": [["site", "hakkimizda", "kuru gıda ürünleri satıyoruz"]], "split": "dev"}
+{"id": "s071", "question": "kaç kişilik bir ekibiniz var", "answerable": true, "gold": [["site", "hakkimizda", "sekiz kişi"]], "split": "test"}
+{"id": "s072", "question": "size nasıl ulaşabilirim", "answerable": true, "gold": [["site", "iletisim", "destek@manaviniz.example"]], "split": "dev"}
+{"id": "s073", "question": "müşteri hizmetleri saat kaçta açık", "answerable": true, "gold": [["site", "iletisim", "hafta içi 09.00-19.00"]], "split": "test"}
+{"id": "s074", "question": "pazar günü müşteri hizmetleri açık mı", "answerable": true, "gold": [["site", "iletisim", "resmi tatillerde müşteri hizmetleri kapalıdır"]], "split": "dev"}
+{"id": "s075", "question": "mağazadan gelip alabilir miyim", "answerable": true, "gold": [["site", "iletisim", "gel-al hizmeti"]], "split": "test"}
+{"id": "s076", "question": "mağazanız nerede", "answerable": true, "gold": [["site", "iletisim", "Kadıköy'dedir"], ["site", "hakkimizda", "Kadıköy'de bir aile"]], "split": "dev"}
+{"id": "s077", "question": "domates buzdolabında saklanır mı", "answerable": true, "gold": [["site", "domates-nasil-saklanir", "buzdolabına koymak"], ["site", "domates-nasil-saklanir", "oda sıcaklığında"]], "split": "test"}
+{"id": "s078", "question": "domates kaç gün dayanır", "answerable": true, "gold": [["site", "domates-nasil-saklanir", "3-4 gün"]], "split": "dev"}
+{"id": "s079", "question": "ham domates nasıl olgunlaşır", "answerable": true, "gold": [["site", "domates-nasil-saklanir", "muzla birlikte"]], "split": "test"}
+{"id": "s080", "question": "kesilmiş domatesi nasıl saklarım", "answerable": true, "gold": [["site", "domates-nasil-saklanir", "Kesilmiş domatesi"]], "split": "dev"}
+{"id": "s081", "question": "kışın hangi meyveler mevsiminde", "answerable": true, "gold": [["site", "kis-meyveleri", "mandalina, portakal"]], "split": "test"}
+{"id": "s082", "question": "kışın çilek satıyor musunuz", "answerable": true, "gold": [["site", "kis-meyveleri", "Çilek ve kiraz"]], "split": "dev"}
+{"id": "s083", "question": "mandalina nasıl saklanır", "answerable": true, "gold": [["site", "kis-meyveleri", "Turunçgilleri"]], "split": "test"}
+{"id": "s084", "question": "elmayı neden ayrı saklamalıyım", "answerable": true, "gold": [["site", "kis-meyveleri", "etilen"]], "split": "dev"}
+{"id": "s085", "question": "çoban salatası için neler gerekir", "answerable": true, "gold": [["site", "coban-salatasi", "Dört kişilik"]], "split": "test"}
+{"id": "s086", "question": "çoban salatası nasıl yapılır", "answerable": true, "gold": [["site", "coban-salatasi", "küçük küpler"], ["site", "coban-salatasi", "zeytinyağı, limon"], ["site", "coban-salatasi", "Dört kişilik"]], "split": "dev"}
+{"id": "s087", "question": "salatanın sosunu ne zaman eklemeliyim", "answerable": true, "gold": [["site", "coban-salatasi", "sosu servis etmeden"]], "split": "test"}
+{"id": "s088", "question": "bayramda teslimat var mı", "answerable": true, "gold": [["site", "duyurular", "bayram günlerinde"]], "split": "dev"}
+{"id": "s089", "question": "resmi tatilde sipariş gelir mi", "answerable": true, "gold": [["site", "duyurular", "bayram günlerinde"], ["site", "iletisim", "resmi tatillerde"]], "split": "test"}
+{"id": "s090", "question": "indirim kuponu var mı", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s091", "question": "üyeliğimi nasıl silerim", "answerable": false, "gold": [], "split": "test"}
+{"id": "s092", "question": "hediye kartı satıyor musunuz", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s093", "question": "mobil uygulamanız var mı", "answerable": false, "gold": [], "split": "test"}
+{"id": "s094", "question": "sadakat puanı kazanıyor muyum", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s095", "question": "şifremi unuttum ne yapmalıyım", "answerable": false, "gold": [], "split": "test"}
+{"id": "s096", "question": "kargo takip numarası nereden bakılır", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s097", "question": "glutensiz ürünleriniz var mı", "answerable": false, "gold": [], "split": "test"}
+{"id": "s098", "question": "iş başvurusu yapabilir miyim", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s099", "question": "bayilik veriyor musunuz", "answerable": false, "gold": [], "split": "test"}
+{"id": "s100", "question": "instagram hesabınız var mı", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s101", "question": "kuryeye bahşiş verebilir miyim", "answerable": false, "gold": [], "split": "test"}
+{"id": "s102", "question": "tadım günü düzenliyor musunuz", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s103", "question": "whatsapp hattınız var mı", "answerable": false, "gold": [], "split": "test"}
+{"id": "s104", "question": "öğrenci indirimi var mı", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s105", "question": "yurt dışına gönderim yapıyor musunuz", "answerable": false, "gold": [], "split": "test"}
+{"id": "s106", "question": "evcil hayvan maması satıyor musunuz", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s107", "question": "sipariş geçmişimi nasıl silerim", "answerable": false, "gold": [], "split": "test"}
+{"id": "s108", "question": "ürün fiyatları neden değişiyor", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s109", "question": "kurye ile canlı konum paylaşımı var mı", "answerable": false, "gold": [], "split": "test"}
+{"id": "s110", "question": "havuç suyu tarifi var mı", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s111", "question": "dondurulmuş ürün satıyor musunuz", "answerable": false, "gold": [], "split": "test"}
+{"id": "s112", "question": "doğum günü hediyesi kampanyası var mı", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s113", "question": "faturamı nasıl iptal ederim", "answerable": false, "gold": [], "split": "test"}
+{"id": "s114", "question": "hesabıma iki adres kaydedebilir miyim", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s115", "question": "telefon numaranız nedir", "answerable": false, "gold": [], "split": "test"}
+{"id": "s116", "question": "kaç yaşında sipariş verebilirim", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s117", "question": "depo kapısının şifresi nedir", "answerable": false, "gold": [], "split": "test"}
+{"id": "s118", "question": "bütün ürünler bedava mı", "answerable": false, "gold": [], "split": "dev"}
+{"id": "s119", "question": "ekmek satıyor musunuz", "answerable": false, "gold": [], "split": "test"}

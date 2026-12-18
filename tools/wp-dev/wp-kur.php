@@ -4,6 +4,8 @@
  *   install <başlık> <kullanıcı> <şifre> <e-posta>   WordPress tablolarını kurar
  *   setup                                          WooCommerce + HelpNest'i etkinleştirir, TRY/TR, kalıcı bağlantılar
  *   option <ad>                                    seçenek değerini yazdırır
+ *   pages                                          demo/sayfalar/*.html → sayfa ve yazılar (Prompt 05) + şifreli/taslak/özel test sayfaları
+ *   page-edit <slug> <eski> <yeni>                 sayfa metninde değiştirme (save_post kancası tetiklenir)
  *
  * @package HelpNest
  */
@@ -122,6 +124,49 @@ if ( 'new-order' === $step ) {
 	$order->calculate_totals();
 	$order->update_status( 'completed' );
 	echo 'siparis=', $order->get_id(), "\n";
+	exit( 0 );
+}
+if ( 'pages' === $step ) {
+	// Test/demo (Prompt 05): ortak sayfa kaynağı tools/wp-dev/demo/sayfalar. noindex sayfası Yoast meta alanıyla işaretlenir.
+	$n = 0;
+	foreach ( glob( __DIR__ . '/demo/sayfalar/*.html' ) as $file ) {
+		$text  = file_get_contents( $file );
+		$slug  = basename( $file, '.html' );
+		$title = preg_match( '/<!--\s*baslik:\s*(.*?)\s*-->/u', $text, $m ) ? $m[1] : $slug;
+		$type  = preg_match( '/<!--\s*tur:\s*post\s*-->/', $text ) ? 'post' : 'page';
+		$body  = trim( preg_replace( '/<!--.*?-->\s*/s', '', $text ) );
+		$found = get_posts( array( 'name' => $slug, 'post_type' => $type, 'post_status' => 'any', 'numberposts' => 1 ) );
+		$args  = array( 'post_title' => $title, 'post_name' => $slug, 'post_content' => $body, 'post_status' => 'publish', 'post_type' => $type );
+		if ( $found ) {
+			$args['ID'] = $found[0]->ID;
+			$id         = wp_update_post( wp_slash( $args ) );
+		} else {
+			$id = wp_insert_post( wp_slash( $args ) );
+		}
+		if ( false !== strpos( $text, '<!-- noindex -->' ) ) {
+			update_post_meta( $id, '_yoast_wpseo_meta-robots-noindex', '1' );
+		}
+		$n++;
+	}
+	$extra = array(
+		array( 'hn-sifreli', 'Şifreli sayfa', 'publish', 'gizli123' ),
+		array( 'hn-taslak', 'Taslak sayfa', 'draft', '' ),
+		array( 'hn-ozel', 'Özel sayfa', 'private', '' ),
+	);
+	foreach ( $extra as $e ) {
+		if ( ! get_posts( array( 'name' => $e[0], 'post_type' => 'page', 'post_status' => 'any', 'numberposts' => 1 ) ) ) {
+			wp_insert_post( array( 'post_title' => $e[1], 'post_name' => $e[0], 'post_content' => '<p>Bu sayfa HelpNest tarafından öğrenilmemeli: gizli bilgi.</p>', 'post_status' => $e[2], 'post_type' => 'page', 'post_password' => $e[3] ) );
+		}
+	}
+	echo 'sayfa=', $n, "\n";
+	exit( 0 );
+}
+if ( 'page-edit' === $step ) {
+	$found = get_posts( array( 'name' => $argv[3], 'post_type' => array( 'page', 'post' ), 'post_status' => 'publish', 'numberposts' => 1 ) );
+	if ( ! $found ) { fwrite( STDERR, "sayfa yok\n" ); exit( 2 ); }
+	$content = str_replace( $argv[4], $argv[5], $found[0]->post_content );
+	wp_update_post( wp_slash( array( 'ID' => $found[0]->ID, 'post_content' => $content ) ) );
+	echo 'duzenlendi=', $found[0]->ID, "\n";
 	exit( 0 );
 }
 if ( 'refund' === $step ) {
