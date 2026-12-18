@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -310,7 +310,16 @@ public static class StoreApi
             }
             else intentModel = lr;
         }
-        app.Logger.LogInformation("Niyet modeli: {Status}", intentStatus);
+        // Prompt 08: NestLM kademesi. Varsayılan off (hiçbir yolda LLM çağrılmaz). LLM erişilemez ya da geçersiz yanıt verirse lr kararı korunur.
+        var llmMode = LlmSettings.FromEnv();
+        var llmForTier = llmProvider ?? new OllamaLlmProvider();
+        if (intentModel != null && (llmMode.HasFlag(LlmMode.Cascade) || intentEngine is "nestlm" or "lr+nestlm"))
+        {
+            var nest = new LlmIntentClassifier(llmForTier, IntentModel.TryLoad(root, out _)?.Classes ?? []);
+            intentModel = intentEngine == "nestlm" ? nest : new LlmCascadeIntentClassifier(intentModel, nest, LlmSettings.Tau);
+            intentStatus += "; nestlm: " + (intentEngine == "nestlm" ? "tek başına" : "kademeli");
+        }
+        app.Logger.LogInformation("Niyet modeli: {Status}; LLM modu: {Mode}", intentStatus, LlmSettings.Name(llmMode));
 
         // Bilgi bankası (Prompt 04): hibrit arama + cevaplanabilirlik + sadakat kontrolü.
         var answerability = AnswerabilityModel.TryLoad(root, out var answerabilityStatus);
@@ -328,7 +337,12 @@ public static class StoreApi
             if (res.Kb is { } ka)
                 trace.Kb = new { answered = ka.Answered, p = Math.Round(ka.Probability, 3), threshold = ka.Threshold, mode = ka.Mode, reason = ka.Reason,
                     candidates = ka.Candidates.Select(c => new { c.Sentence.Text, bm25 = Math.Round(c.Bm25, 3), cos = Math.Round(c.Cosine, 3), c.Sentence.Url }) };
-            return res.Reply;
+            // Prompt 08: yalnızca kaynak cümleden oluşan cevap doğallaştırılabilir (mod rephrase iken). Korumalar: Rephraser.Check; reddedilirse özgün cümle.
+            var reply0 = res.Reply;
+            if (llmMode.HasFlag(LlmMode.Rephrase) && reply0 is { Escalate: false, Kind: "policy_question" } && reply0.Sources.Count > 0 && !reply0.Text.Contains('\n')
+                && reply0.Text == string.Join(' ', reply0.Sources.Select(s => s.Quote)))
+                return reply0 with { Text = Rephraser.Apply(llmForTier, reply0.Text, message) };
+            return reply0;
         }
 
         // Veritabanından hesaplanan, cevapta geçmesine izin verilen değerler (sipariş no, tarih, tutar, mağaza ayarları).

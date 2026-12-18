@@ -2,6 +2,29 @@
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
+rem 0. Arka uc secimi: NVIDIA ekran karti ve llama.cpp CUDA surumu varsa CUDA (-ngl 99, baglam 4096), yoksa CPU (-ngl 0, baglam 2048).
+rem    CUDA paketi KENDILIGINDEN INDIRILMEZ (dosya adi ve boyut kullaniciya sorulmadan indirme yapilmaz); asagidaki klasorlerden birine acin:
+rem    %~dp0.test-runs\llama-cuda\  veya  %~dp0llama-cuda\  veya LLAMA_SERVER_CUDA ortam degiskeni.
+rem    Kaynak: https://github.com/ggml-org/llama.cpp/releases  (llama-*-bin-win-cuda-*-x64.zip + ayni surumun cudart-llama-bin-win-cuda-*-x64.zip)
+rem    Port 8080 (WordPress yerel sitesi 8090, HelpNest 5095/8010 kullanir; cakisma yok).
+set "LLAMA_BACKEND=cpu"
+set "NGL=0"
+set "CTX=2048"
+where nvidia-smi >nul 2>nul
+if not errorlevel 1 (
+  if defined LLAMA_SERVER_CUDA if not exist "%LLAMA_SERVER_CUDA%" set "LLAMA_SERVER_CUDA="
+  if not defined LLAMA_SERVER_CUDA if exist "%~dp0.test-runs\llama-cuda\llama-server.exe" set "LLAMA_SERVER_CUDA=%~dp0.test-runs\llama-cuda\llama-server.exe"
+  if not defined LLAMA_SERVER_CUDA if exist "%~dp0llama-cuda\llama-server.exe" set "LLAMA_SERVER_CUDA=%~dp0llama-cuda\llama-server.exe"
+  if defined LLAMA_SERVER_CUDA (
+    set "LLAMA_SERVER=%LLAMA_SERVER_CUDA%"
+    set "LLAMA_BACKEND=cuda"
+    set "NGL=99"
+    set "CTX=4096"
+  ) else (
+    echo NVIDIA ekran karti bulundu ama llama.cpp CUDA surumu yok; CPU surumu kullanilacak.
+    echo CUDA surumunu su klasore acarsaniz sonraki acilista kullanilir: %~dp0.test-runs\llama-cuda\
+  )
+)
 
 rem 1. llama-server.exe konumunu bul (yerel klasorler -> PATH -> otomatik indir)
 if defined LLAMA_SERVER if not exist "%LLAMA_SERVER%" set "LLAMA_SERVER="
@@ -65,14 +88,18 @@ if defined NESTLM_ADAPTER (
   echo UYARI  : nestlm-adapter-f16.gguf bulunamadi; temel model LoRA olmadan baslatiliyor.
 )
 echo NestLM yukleniyor. Ilk acilis birkac saniye surebilir...
+echo Arka uc : %LLAMA_BACKEND%  ^(-ngl %NGL%, baglam %CTX%^)
 echo Hazir oldugunda adres: http://127.0.0.1:8080/health
+if not exist "%~dp0model" mkdir "%~dp0model"
+>"%~dp0model\.llm-backend" echo %LLAMA_BACKEND%
 
 if defined NESTLM_ADAPTER (
-  "%LLAMA_SERVER%" -m "%NESTLM_BASE%" --lora "%NESTLM_ADAPTER%" --alias helpnest --host 127.0.0.1 --port 8080 --ctx-size 2048 -ngl 0 -lv 1
+  "%LLAMA_SERVER%" -m "%NESTLM_BASE%" --lora "%NESTLM_ADAPTER%" --alias helpnest --host 127.0.0.1 --port 8080 --ctx-size %CTX% -ngl %NGL% -lv 1
 ) else (
-  "%LLAMA_SERVER%" -m "%NESTLM_BASE%" --alias helpnest --host 127.0.0.1 --port 8080 --ctx-size 2048 -ngl 0 -lv 1
+  "%LLAMA_SERVER%" -m "%NESTLM_BASE%" --alias helpnest --host 127.0.0.1 --port 8080 --ctx-size %CTX% -ngl %NGL% -lv 1
 )
 
+del "%~dp0model\.llm-backend" >nul 2>nul
 if errorlevel 1 (
   echo.
   echo HATA: Yerel model sunucusu baslatilamadi. Yukaridaki mesaji kontrol edin.

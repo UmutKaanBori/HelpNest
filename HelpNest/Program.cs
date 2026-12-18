@@ -519,7 +519,9 @@ app.MapGet("/health", () => Results.Ok(new
 {
     durum = "hazir",
     platform = "HelpNest Platformu (C# ASP.NET Core .NET 11)",
-    offline = true
+    offline = true,
+    // Prompt 08: dil modeli kademesi. mode=off iken LLM hiçbir yolda çağrılmaz; backend, pencere-2-yerel-model.bat'ın yazdığı model/.llm-backend dosyasından (cuda | cpu | yok).
+    llm = new { mode = LlmSettings.Name(LlmSettings.FromEnv()), backend = LlmSettings.Backend(Directory.GetParent(resolvedHelpNestDir)!.FullName), stats = LlmStats.Snapshot() }
 }));
 
 // ================= AUTHENTICATION (WITH REGISTRATION PDF POLICY KNOWLEDGE BASE & OPTIONAL MULTI-FACE) =================

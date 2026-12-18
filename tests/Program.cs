@@ -10,6 +10,7 @@ if(args.Contains("--smoke")){ await SmokeTests.Run(); return; }
 if(args.Contains("--isolation")){ Environment.ExitCode = await IsolationTests.Run(); return; }
 if(args.Contains("--site-eval")){ Environment.ExitCode = SiteEval.Run(Directory.GetCurrentDirectory()); return; }
 if(args.Contains("--product-eval")){ Environment.ExitCode = ProductEval.Run(Directory.GetCurrentDirectory()); return; }
+if(args.Contains("--rephrase-eval")){ Environment.ExitCode = RephraseEval.Run(Directory.GetCurrentDirectory()); return; }
 if(args.Contains("--load")){ Environment.ExitCode = await LoadTest.Run(); return; }
 SQLitePCL.Batteries_V2.Init();
 Environment.SetEnvironmentVariable("HELPNEST_LLM_MODEL", "");
@@ -446,6 +447,7 @@ await WooReturnAlertsTests.Run(Directory.GetCurrentDirectory(), Check);
 await SiteKnowledgeTests.Run(Directory.GetCurrentDirectory(), Check);
 await RecommendTests.Run(Directory.GetCurrentDirectory(), Check);
 await InsightsTests.Run(Directory.GetCurrentDirectory(), Check);
+LlmTierTests.Run(Check);
     await PanelTests.Run(Directory.GetCurrentDirectory(), hn, client, Check);
     var offline=new OllamaLlmProvider("test-model","http://127.0.0.1:19999");
     Check(await offline.CompleteAsync("system","user",[],CancellationToken.None)==null,"local LLM outage returns safe fallback signal");
