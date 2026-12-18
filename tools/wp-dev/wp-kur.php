@@ -311,6 +311,55 @@ if ( 'demo-sayfalar' === $step ) {
 	echo 'sayfa=', $n + 1, "\n";
 	exit( 0 );
 }
+if ( 'demo-gorunum' === $step ) {
+	// [kaynak dil klasörü]: site dili Türkçe, mağaza metinleri Türkçe (mu-plugin), sade menü, ana sayfa mağaza. İnternet gerekmez:
+	// WordPress çekirdeği ve tema çevirileri yerel kaynak kurulumdan kopyalanır (varsa); WooCommerce metinleri demo eklentisinden gelir.
+	$src = isset( $argv[3] ) ? rtrim( $argv[3], '/\\' ) : '';
+	$dst = WP_CONTENT_DIR . '/languages';
+	$copied = 0;
+	if ( '' !== $src && is_dir( $src ) ) {
+		foreach ( array( '', '/themes' ) as $sub ) {
+			wp_mkdir_p( $dst . $sub );
+			foreach ( glob( $src . $sub . '/*tr_TR*' ) as $f ) {
+				if ( is_file( $f ) && ( '' === $sub || 0 === strpos( basename( $f ), 'twentytwentyfive-' ) ) ) { copy( $f, $dst . $sub . '/' . basename( $f ) ); $copied++; }
+			}
+		}
+	}
+	update_option( 'WPLANG', 'tr_TR' );
+	// Manav yalnızca Türkiye'ye satar: ödeme sayfasında 250 ülkelik liste yerine Türkiye.
+	update_option( 'woocommerce_allowed_countries', 'specific' );
+	update_option( 'woocommerce_specific_allowed_countries', array( 'TR' ) );
+	update_option( 'woocommerce_ship_to_countries', '' );
+	wp_mkdir_p( WPMU_PLUGIN_DIR );
+	copy( __DIR__ . '/demo/helpnest-demo-tr.php', WPMU_PLUGIN_DIR . '/helpnest-demo-tr.php' );
+	// WooCommerce sayfa başlıkları (adresler değişmez: /cart/, /checkout/, /my-account/).
+	foreach ( array( 'shop' => 'Mağaza', 'cart' => 'Sepet', 'checkout' => 'Ödeme', 'myaccount' => 'Hesabım' ) as $key => $title ) {
+		$id = wc_get_page_id( $key );
+		if ( $id > 0 ) { wp_update_post( array( 'ID' => $id, 'post_title' => $title ) ); }
+	}
+	// WordPress'in örnek sayfası ve ilk yazısı demoda yer almaz (çöp kutusuna).
+	foreach ( array( array( 'ornek-sayfa', 'page' ), array( 'sample-page', 'page' ), array( 'hello-world', 'post' ), array( 'merhaba-dunya', 'post' ) ) as $p ) {
+		foreach ( get_posts( array( 'name' => $p[0], 'post_type' => $p[1], 'post_status' => 'any', 'numberposts' => 1 ) ) as $old ) { wp_trash_post( $old->ID ); }
+	}
+	// Ana sayfa mağaza listesi; menü yalnızca müşterinin işine yarayan sayfalar (sepet ve hesap üst barda simge olarak zaten var).
+	update_option( 'show_on_front', 'page' );
+	update_option( 'page_on_front', wc_get_page_id( 'shop' ) );
+	$links = '';
+	foreach ( array( 'shop' => 'Mağaza', 'kargo-ve-teslimat' => 'Kargo ve Teslimat', 'iade-ve-degisim' => 'İade ve Değişim', 'sss' => 'Sık Sorulan Sorular', 'hakkimizda' => 'Hakkımızda', 'iletisim' => 'İletişim' ) as $slug => $label ) {
+		$id = 'shop' === $slug ? wc_get_page_id( 'shop' ) : ( ( $pg = get_page_by_path( $slug ) ) ? $pg->ID : 0 );
+		if ( $id > 0 ) {
+			$links .= '<!-- wp:navigation-link ' . wp_json_encode( array( 'label' => $label, 'type' => 'page', 'id' => $id, 'url' => get_permalink( $id ), 'kind' => 'post-type' ) ) . ' /-->';
+		}
+	}
+	$navs = get_posts( array( 'post_type' => 'wp_navigation', 'post_status' => 'publish', 'numberposts' => -1 ) );
+	if ( $navs ) {
+		foreach ( $navs as $nav ) { wp_update_post( wp_slash( array( 'ID' => $nav->ID, 'post_content' => $links ) ) ); }
+	} else {
+		wp_insert_post( wp_slash( array( 'post_type' => 'wp_navigation', 'post_status' => 'publish', 'post_title' => 'Ana menü', 'post_content' => $links ) ) );
+	}
+	echo 'gorunum tamam dil_dosyasi=', $copied, "\n";
+	exit( 0 );
+}
 if ( 'demo-hesaplar' === $step ) {
 	// <sifre dosyasi>: 5 demo müşteri (rastgele şifre, dosya git dışında) ve her birine iade süresi içinde tamamlanmış örnek sipariş.
 	$lines = array();

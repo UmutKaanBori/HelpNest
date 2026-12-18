@@ -299,12 +299,18 @@ public static class CustomerOrderAssistant
     static readonly Regex OrderNumber = new(@"(?:#\s*|sipari[sş]\w*\s*(?:no|numaras[ıi]|numara)?\s*[:.]?\s*)(\d{1,10})\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly Regex NumberedOrder = new(@"\b(\d{1,10})\s*(?:numaral[ıi]|nolu|no'?lu|no\.?\s|numaral[ıi]\s+sipari[sş])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly Regex BareNumber = new(@"^\s*#?\s*(\d{1,10})\s*$");
+    static readonly Regex OrderCue = new(@"\b(siparis\w*|kargo\w*|paket\w*|teslim\w*|kurye\w*|gonderi\w*|takip\w*|nerede|verdigim|aldigim)\b", RegexOptions.Compiled);
 
     public static string? PersonalIntent(string message, IntentModel? model)
     {
         if (model != null)
         {
             var p = model.Predict(message);
+            // "Akşam misafir gelecek, salata için ne önerirsin?" gibi alışveriş soruları "gelecek" yüzünden sipariş durumu sanılabiliyor:
+            // mesajda sipariş numarası ya da sipariş/kargo sözcüğü yoksa ve ürün sorusuna benziyorsa kişisel araç çalışmaz, ürün araması cevaplar.
+            if (p.Intent == "order_status" && ExtractOrderId(message) == null && !OrderCue.IsMatch(IntentRouter.Fold(message))
+                && ShopAssistant.LooksLikeProductQuestion(message))
+                return null;
             return p.Intent is "order_status" or "create_return" or "cancel_order" ? p.Intent : null;
         }
         string f = PolicyMlEngine.FoldTurkishAscii(PolicyMlEngine.NormalizeTurkish(message));

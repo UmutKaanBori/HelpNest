@@ -25,6 +25,7 @@ Step 'Ürün görselleri (sade çizim, telifsiz)' { & $Py "$PSScriptRoot\demo\go
 Step 'Mağaza ayarları ve çevrimdışı ödeme' { Wp @('demo-ayar') | Out-Host }
 Step 'Ürünler (46) ve görseller' { & $Py "$Repo\ml\data\generate_orders.py" --sample-products "$Repo\adapters\woocommerce-plugin\sample-products.csv" | Out-Null; Wp @('demo-urunler', "$Repo\adapters\woocommerce-plugin\sample-products.csv", "$PSScriptRoot\demo\gorseller") | Out-Host }
 Step 'Sayfalar, tarifler ve KVKK metni' { Wp @('demo-sayfalar') | Out-Host }
+Step 'Türkçe arayüz, sade menü, ana sayfa mağaza' { Wp @('demo-gorunum', (Join-Path $SourceWp 'wp-content\languages')) | Out-Host }
 Step 'Demo müşteri hesapları' { Wp @('demo-hesaplar', $Accounts) | Out-Host }
 Step 'Sentetik sipariş geçmişi (12 ay)' {
     $json = Join-Path $Repo '.test-runs\demo-siparisler.json'

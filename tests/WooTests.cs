@@ -188,6 +188,9 @@ static class WooTests
         // ---------- 3) Asistan: misafir, işlem seviyesi, sahiplik, injection, denetim kaydı ----------
         var model = IntentModel.TryLoad(root, out _);
         check(model != null, "intent model is available for order tool selection");
+        check(CustomerOrderAssistant.PersonalIntent("Akşam misafir gelecek, salata yapmak istiyorum ne önerirsin?", model) == null
+              && CustomerOrderAssistant.PersonalIntent("Siparişim ne zaman gelecek?", model) == "order_status",
+            "shopping question with 'gelecek' goes to product search; a real order question still reaches the order tool");
         int ticketNo = 0;
         string NewTicket(bool bound)
         {
