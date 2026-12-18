@@ -35,7 +35,8 @@ if not defined LLAMA_SERVER (
   goto failed
 )
 
-rem 2. Temel GGUF modelini bul (proje koku -> model\ -> Masaustu\NestLM)
+rem 2. Temel GGUF modelini bul (proje koku -> model\ -> Masaustu\NestLM -> Hugging Face otomatik indir)
+set "NESTLM_HF_URL=https://huggingface.co/UmutKaanBori/nestlm-base-gguf/resolve/main/nestlm-base-Q4_K_M.gguf"
 if defined NESTLM_BASE if not exist "%NESTLM_BASE%" set "NESTLM_BASE="
 if not defined NESTLM_BASE if exist "%~dp0nestlm-base-Q4_K_M.gguf" set "NESTLM_BASE=%~dp0nestlm-base-Q4_K_M.gguf"
 if not defined NESTLM_BASE if exist "%~dp0model\nestlm-base-Q4_K_M.gguf" set "NESTLM_BASE=%~dp0model\nestlm-base-Q4_K_M.gguf"
@@ -43,10 +44,42 @@ if not defined NESTLM_BASE if exist "%USERPROFILE%\Desktop\NestLM\nestlm-base-Q4
 if not defined NESTLM_BASE if exist "%USERPROFILE%\OneDrive\Desktop\NestLM\nestlm-base-Q4_K_M.gguf" set "NESTLM_BASE=%USERPROFILE%\OneDrive\Desktop\NestLM\nestlm-base-Q4_K_M.gguf"
 
 if not defined NESTLM_BASE (
+  echo nestlm-base-Q4_K_M.gguf bulunamadi; Hugging Face uzerinden indiriliyor ^(~2.33 GB^)...
+  if not exist "%~dp0model" mkdir "%~dp0model"
+  if exist "%SystemRoot%\System32\curl.exe" (
+    "%SystemRoot%\System32\curl.exe" -L --fail --retry 3 -C - -o "%~dp0model\nestlm-base-Q4_K_M.gguf.part" "%NESTLM_HF_URL%"
+    if errorlevel 1 (
+      del /f /q "%~dp0model\nestlm-base-Q4_K_M.gguf.part" >nul 2>&1
+      "%SystemRoot%\System32\curl.exe" -L --fail --retry 3 -o "%~dp0model\nestlm-base-Q4_K_M.gguf.part" "%NESTLM_HF_URL%"
+    )
+  ) else (
+    powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+      "$ErrorActionPreference='Stop';" ^
+      "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12;" ^
+      "$wc = New-Object System.Net.WebClient;" ^
+      "$wc.DownloadFile('%NESTLM_HF_URL%', (Join-Path (Get-Location) 'model\nestlm-base-Q4_K_M.gguf.part'))"
+  )
+  if exist "%~dp0model\nestlm-base-Q4_K_M.gguf.part" (
+    echo Indirilen modelin SHA-256 butunlugu dogrulaniyor...
+    powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+      "$ErrorActionPreference='Stop';" ^
+      "$part = Join-Path (Get-Location) 'model\nestlm-base-Q4_K_M.gguf.part';" ^
+      "$dest = Join-Path (Get-Location) 'model\nestlm-base-Q4_K_M.gguf';" ^
+      "$manifestPath = Join-Path (Get-Location) 'model\gguf_manifest.json';" ^
+      "$expected = 'da407ca1f3ad060c34fce5d6c853b90271d4dedd66cc913bfd0616560d5c1971';" ^
+      "if (Test-Path $manifestPath) { $m = Get-Content $manifestPath -Raw | ConvertFrom-Json; if ($m.base_sha256) { $expected = $m.base_sha256.ToLower() } };" ^
+      "$actual = (Get-FileHash -Path $part -Algorithm SHA256).Hash.ToLower();" ^
+      "if ($actual -ne $expected) { Remove-Item $part -Force -ErrorAction SilentlyContinue; throw ('SHA-256 uyusmadi! Beklenen: ' + $expected + ', Bulunan: ' + $actual) };" ^
+      "Move-Item -Path $part -Destination $dest -Force"
+  )
+  if exist "%~dp0model\nestlm-base-Q4_K_M.gguf" set "NESTLM_BASE=%~dp0model\nestlm-base-Q4_K_M.gguf"
+)
+
+if not defined NESTLM_BASE (
   echo.
-  echo HATA: Temel model dosyasi ^(nestlm-base-Q4_K_M.gguf^) bulunamadi.
-  echo Buyuk GGUF model dosyalari Git reposunda tutulmaz.
-  echo Dosyayi proje klasorune ^(%~dp0^) veya Masaustu\NestLM klasorune kopyalayin.
+  echo HATA: Temel model dosyasi ^(nestlm-base-Q4_K_M.gguf^) bulunamadi ve otomatik indirilemedi.
+  echo Internet baglantinizi kontrol edin veya dosyayi su adresten indirip model\ klasorune koyun:
+  echo https://huggingface.co/UmutKaanBori/nestlm-base-gguf
   goto failed
 )
 

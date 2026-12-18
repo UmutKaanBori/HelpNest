@@ -26,7 +26,7 @@ Windows x64 ve .NET 10 SDK gereklidir.
 .\pencere-2-yerel-model.bat
 ```
 
-`pencere-2-yerel-model.bat`, yerel klasörde `llama-server.exe` yoksa GitHub'dan resmi `llama.cpp` Windows x64 CPU sürümünü `.test-runs/llama-cpu/` altına otomatik indirir. Model sunucusu kapalıysa `baslat.bat` tek başına sorunsuz çalışır.
+`pencere-2-yerel-model.bat`, yerel klasörde `llama-server.exe` yoksa GitHub'dan resmi `llama.cpp` Windows x64 CPU sürümünü `.test-runs/llama-cpu/` altına, temel model dosyası (`nestlm-base-Q4_K_M.gguf`) yoksa Hugging Face'ten ([UmutKaanBori/nestlm-base-gguf](https://huggingface.co/UmutKaanBori/nestlm-base-gguf)) `model/` klasörüne otomatik indirir ve `model/gguf_manifest.json` ile SHA-256 doğrulaması yapar. Eğitilmiş LoRA adaptörü (`model/nestlm-adapter-f16.gguf`) doğrudan bu repoda yer alır. Model sunucusu kapalıysa `baslat.bat` tek başına sorunsuz çalışır.
 
 | Arayüz | Adres |
 | --- | --- |
@@ -42,7 +42,7 @@ HelpNest konsolunda **Entegrasyonlar** bölümünden **HelpNest adresi** ve **Wi
 | --- | --- | --- | --- |
 | Ürün tazelik sınıflandırıcısı | `model/best.onnx` | 12 ürün × sağlam/bozulmuş (24 sınıf) | ONNX Runtime (CPU) |
 | Türkçe niyet & cevaplanabilirlik | `model/intent/`, `model/answerability/`, `model/handoff/` | Niyet sınıflandırma, cevaplanabilirlik ve aktarım riski | C# |
-| NestLM Yerel Dil Modeli (LLM) | `nestlm-base-Q4_K_M.gguf` + LoRA | Belirsiz Türkçe niyet yönlendirme & PDF kural önerisi | `llama.cpp` (port 8080) |
+| NestLM Yerel Dil Modeli (LLM) | `model/nestlm-adapter-f16.gguf` (LoRA) + [nestlm-base-Q4_K_M.gguf](https://huggingface.co/UmutKaanBori/nestlm-base-gguf) | Belirsiz Türkçe niyet yönlendirme & PDF kural önerisi | `llama.cpp` (port 8080) |
 
 ## Derleme ve test
 
