@@ -41,6 +41,35 @@ function helpnest_customer_token( $secret, $widget_key, $customer_id, $email, $e
 	return $body . '.' . hash_hmac( 'sha256', $body, (string) $secret );
 }
 
+/**
+ * Prompt 06: HelpNest'in imzaladığı sepet belirteci. Biçim: c1.{base64url(json)}.{hex(HMAC-SHA256(link_secret, "cart|" + gövde))}.
+ * İçerik: p ürün kimliği, q miktar, t görüşme, x son kullanma, n nonce. Fiyat taşınmaz. Dönüş: array( p, q, n, x ) ya da hata dizgesi.
+ *
+ * @param string $secret Bağlantı gizli anahtarı.
+ * @param string $token  Belirteç.
+ * @param int    $now    Şimdiki zaman (unix).
+ */
+function helpnest_verify_cart_token( $secret, $token, $now ) {
+	if ( '' === (string) $secret || ! is_string( $token ) || ! preg_match( '/^c1\.([A-Za-z0-9_-]{10,600})\.([0-9a-f]{64})$/', $token, $m ) ) {
+		return 'biçim';
+	}
+	$expected = hash_hmac( 'sha256', 'cart|c1.' . $m[1], (string) $secret );
+	if ( ! hash_equals( $expected, $m[2] ) ) {
+		return 'imza';
+	}
+	$json = json_decode( (string) base64_decode( strtr( $m[1], '-_', '+/' ) ), true );
+	if ( ! is_array( $json ) || ! isset( $json['p'], $json['q'], $json['x'], $json['n'] ) ) {
+		return 'biçim';
+	}
+	if ( (int) $json['x'] < (int) $now ) {
+		return 'süresi dolmuş';
+	}
+	$q = (int) $json['q'];
+	if ( (int) $json['p'] <= 0 || $q < 1 || $q > 20 || ! preg_match( '/^[0-9a-f]{16,64}$/', (string) $json['n'] ) ) {
+		return 'biçim';
+	}
+	return array( 'p' => (int) $json['p'], 'q' => $q, 'n' => (string) $json['n'], 'x' => (int) $json['x'] );
+}
 /** HelpNest sunucu adresi: HTTPS ya da yerel HTTP, yol ve sorgu yok. Geçersizse boş dizge. */
 function helpnest_normalize_server_url( $url ) {
 	$parts = parse_url( trim( (string) $url ) );

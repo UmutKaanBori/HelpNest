@@ -266,7 +266,37 @@
 		};
 	}
 
-	const map = { helpnest: ["#helpnest-overview", overview], "helpnest-inbox": ["#helpnest-inbox", inbox], "helpnest-train": ["#helpnest-train", train], "helpnest-models": ["#helpnest-models", models], "helpnest-returns": ["#helpnest-returns", returns] };
+	// ---------- Prompt 06: satış katkısı ve öneri ayarları ----------
+	async function insights(el) {
+		const [r, m] = await Promise.all([panel("api/recommend/report"), panel("api/recommend/models")]);
+		const ex = r.experiment || {}, sh = ex.shown || {}, ho = ex.holdout || {};
+		const rate = (g) => g.sessions ? `%${(g.cartRate * 100).toFixed(1)} (${g.cartedSessions}/${g.sessions} oturum; %95 aralık %${(g.ci[0] * 100).toFixed(1)}–%${(g.ci[1] * 100).toFixed(1)})` : "veri yok";
+		const kinds = { sohbet_sepet: "Doğrudan sohbetten eklenen", oneri_kabul: "Öneri kabul edilen" };
+		el.innerHTML = `<div class="card helpnest-card" id="hn-attr"><h2>Asistanın satışa katkısı (${esc(r.month)})</h2>
+			<p><strong>Bu ay asistan önerisinden ya da sohbetten sonra alınan ürünler: ${r.items} kalem, ${tl(r.totalKurus)}</strong></p>
+			<ul class="ul-disc">${Object.entries(r.byKind || {}).map(([k, v]) => `<li>${esc(kinds[k] || k)}: ${v.items} kalem, ${tl(v.totalKurus)}</li>`).join("") || "<li>Henüz eşleşen sipariş yok.</li>"}</ul>
+			<p class="description"><strong>${esc(r.note)}</strong></p></div>
+			<div class="card helpnest-card"><h2>Öneriler</h2>
+			<form id="hn-rec"><p><label><input type="checkbox" name="enabled" ${r.settings.enabled ? "checked" : ""}> Sohbette "birlikte alınan" önerisi yap (sepete eklemeden sonra en fazla bir öneri, müşteri onayıyla)</label></p>
+			<p><label><input type="checkbox" name="holdout" ${r.settings.holdoutPct ? "checked" : ""}> Bekletme grubu: oturumların %10'una öneri gösterme (gerçek etkiyi ölçmek için)</label></p>
+			<p><button class="button" type="submit">Kaydet</button> <span class="helpnest-msg"></span></p></form>
+			<h3>Deney</h3><p>Sohbetten sepete ekleme oranı — öneri gösterilen: ${rate(sh)}; bekletme grubu: ${rate(ho)}.</p><p class="description">${esc(ex.note || "")}</p>
+			<h3>Model</h3><p>Genel model: ${m.global ? esc(m.global.version) : "yok"}. ${(m.store || []).map((x) => `${esc(x.version)} → ${esc(x.status)}`).join(", ") || "Mağaza siparişleriyle henüz eğitilmedi."}</p>
+			<p><button class="button" id="hn-retrain" ${m.python ? "" : "disabled"}>Siparişlerle yeniden eğit</button> <span class="helpnest-msg" id="hn-retrain-msg">${m.training ? esc(m.training.state + (m.training.result ? ": " + m.training.result : "") + (m.training.error ? ": " + m.training.error : "")) : ""}</span></p>
+			<p class="description">Yeni model önce gölgede değerlendirilir; son iki ayın siparişlerinde eskisinden kötüyse etkinleşmez. Eğitimde yalnızca sipariş tarihi ve ürün kimlikleri kullanılır.</p></div>`;
+		$("#hn-rec").onsubmit = async (ev) => {
+			ev.preventDefault(); const f = ev.target, msg = $(".helpnest-msg", f);
+			try { await panel("api/recommend/settings", { method: "PUT", data: { enabled: f.enabled.checked, holdoutPct: f.holdout.checked ? 10 : 0 } }); msg.textContent = "Kaydedildi."; }
+			catch (e) { msg.textContent = errText(e); }
+		};
+		$("#hn-retrain").onclick = async (ev) => {
+			ev.preventDefault();
+			try { await panel("api/recommend/retrain", { method: "POST" }); $("#hn-retrain-msg").textContent = "Eğitim başladı…"; }
+			catch (e) { $("#hn-retrain-msg").textContent = errText(e); }
+		};
+	}
+
+	const map = { helpnest: ["#helpnest-overview", overview], "helpnest-insights": ["#helpnest-insights", insights], "helpnest-inbox": ["#helpnest-inbox", inbox], "helpnest-train": ["#helpnest-train", train], "helpnest-models": ["#helpnest-models", models], "helpnest-returns": ["#helpnest-returns", returns] };
 	if (cfg.page === "helpnest-setup" && cfg.connected) { setup(); productClasses(); learn().catch((e) => fail($("#helpnest-learn"), e)); }
 	const entry = map[cfg.page];
 	if (entry && cfg.connected) { const el = $(entry[0]); if (el) entry[1](el).catch((e) => fail(el, e)); }

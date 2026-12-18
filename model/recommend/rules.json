@@ -1,0 +1,1221 @@
+{
+ "name": "recommend-assoc",
+ "version": "2026.12.18-2224",
+ "method": "rules",
+ "min_count": 20,
+ "trained_on": {
+  "source": "sentetik (ml/data/generate_orders.py, tohum 7)",
+  "synthetic": true,
+  "baskets": 7074,
+  "start": "2025-01-01",
+  "end": "2025-12-31"
+ },
+ "split": {
+  "train_baskets": 5119,
+  "test_baskets": 1955,
+  "dev_baskets": 937,
+  "rule": "zamana göre: son 2 ay test, ondan önceki ay dev"
+ },
+ "dev_grid": [
+  {
+   "method": "rules",
+   "min_count": 1,
+   "n": 894,
+   "hit_at_3": 0.6521,
+   "mrr_at_10": 0.5297,
+   "coverage": 0.5435
+  },
+  {
+   "method": "itemcf",
+   "min_count": 1,
+   "n": 894,
+   "hit_at_3": 0.6063,
+   "mrr_at_10": 0.4928,
+   "coverage": 0.6304
+  },
+  {
+   "method": "rules",
+   "min_count": 2,
+   "n": 894,
+   "hit_at_3": 0.6521,
+   "mrr_at_10": 0.5297,
+   "coverage": 0.5435
+  },
+  {
+   "method": "itemcf",
+   "min_count": 2,
+   "n": 894,
+   "hit_at_3": 0.6063,
+   "mrr_at_10": 0.4928,
+   "coverage": 0.6304
+  },
+  {
+   "method": "rules",
+   "min_count": 3,
+   "n": 894,
+   "hit_at_3": 0.6521,
+   "mrr_at_10": 0.5297,
+   "coverage": 0.5435
+  },
+  {
+   "method": "itemcf",
+   "min_count": 3,
+   "n": 894,
+   "hit_at_3": 0.6063,
+   "mrr_at_10": 0.4928,
+   "coverage": 0.6304
+  },
+  {
+   "method": "rules",
+   "min_count": 5,
+   "n": 894,
+   "hit_at_3": 0.6521,
+   "mrr_at_10": 0.5295,
+   "coverage": 0.5435
+  },
+  {
+   "method": "itemcf",
+   "min_count": 5,
+   "n": 894,
+   "hit_at_3": 0.6063,
+   "mrr_at_10": 0.4929,
+   "coverage": 0.6304
+  },
+  {
+   "method": "rules",
+   "min_count": 10,
+   "n": 894,
+   "hit_at_3": 0.6532,
+   "mrr_at_10": 0.526,
+   "coverage": 0.4783
+  },
+  {
+   "method": "itemcf",
+   "min_count": 10,
+   "n": 894,
+   "hit_at_3": 0.6152,
+   "mrr_at_10": 0.4927,
+   "coverage": 0.5652
+  },
+  {
+   "method": "rules",
+   "min_count": 20,
+   "n": 894,
+   "hit_at_3": 0.6611,
+   "mrr_at_10": 0.5271,
+   "coverage": 0.4348
+  },
+  {
+   "method": "itemcf",
+   "min_count": 20,
+   "n": 894,
+   "hit_at_3": 0.6186,
+   "mrr_at_10": 0.4945,
+   "coverage": 0.5435
+  },
+  {
+   "method": "rules",
+   "min_count": 40,
+   "n": 894,
+   "hit_at_3": 0.6611,
+   "mrr_at_10": 0.5264,
+   "coverage": 0.3913
+  },
+  {
+   "method": "itemcf",
+   "min_count": 40,
+   "n": 894,
+   "hit_at_3": 0.6197,
+   "mrr_at_10": 0.4939,
+   "coverage": 0.5217
+  }
+ ],
+ "test": {
+  "model": {
+   "n": 1885,
+   "hit_at_3": 0.5947,
+   "mrr_at_10": 0.4975,
+   "coverage": 0.413
+  },
+  "popular": {
+   "n": 1885,
+   "hit_at_3": 0.3825,
+   "mrr_at_10": 0.3328,
+   "coverage": 0.2391
+  },
+  "random_same_category": {
+   "n": 1885,
+   "hit_at_3": 0.1114,
+   "mrr_at_10": 0.1088,
+   "coverage": 1.0
+  },
+  "itemcf": {
+   "n": 1885,
+   "hit_at_3": 0.5549,
+   "mrr_at_10": 0.4565,
+   "coverage": 0.5652
+  }
+ },
+ "shadow": null,
+ "promote": true,
+ "promote_reason": "popülerlik tabanını geçti",
+ "table": {
+  "salatalik": [
+   [
+    "domates",
+    0.7844
+   ],
+   [
+    "maydanoz",
+    0.4179
+   ],
+   [
+    "limon",
+    0.2832
+   ],
+   [
+    "yesil-sogan",
+    0.245
+   ],
+   [
+    "marul",
+    0.2142
+   ]
+  ],
+  "yesil-sogan": [
+   [
+    "domates",
+    0.8086
+   ],
+   [
+    "salatalik",
+    0.7568
+   ],
+   [
+    "maydanoz",
+    0.4432
+   ],
+   [
+    "marul",
+    0.2616
+   ],
+   [
+    "limon",
+    0.2443
+   ]
+  ],
+  "zeytin": [
+   [
+    "domates",
+    0.721
+   ],
+   [
+    "salatalik",
+    0.6506
+   ],
+   [
+    "sivri-biber",
+    0.3494
+   ],
+   [
+    "yesil-sogan",
+    0.3052
+   ],
+   [
+    "maydanoz",
+    0.2403
+   ]
+  ],
+  "dereotu": [
+   [
+    "domates",
+    0.7989
+   ],
+   [
+    "salatalik",
+    0.7224
+   ],
+   [
+    "maydanoz",
+    0.5099
+   ],
+   [
+    "sogan",
+    0.4731
+   ],
+   [
+    "limon",
+    0.3994
+   ]
+  ],
+  "elma": [
+   [
+    "muz",
+    0.5453
+   ],
+   [
+    "patates",
+    0.2991
+   ],
+   [
+    "portakal",
+    0.1833
+   ],
+   [
+    "mandalina",
+    0.1807
+   ],
+   [
+    "dolmalik-biber",
+    0.1416
+   ]
+  ],
+  "greyfurt": [
+   [
+    "patates",
+    0.7097
+   ],
+   [
+    "sogan",
+    0.6452
+   ],
+   [
+    "domates",
+    0.6452
+   ],
+   [
+    "elma",
+    0.4839
+   ],
+   [
+    "muz",
+    0.4355
+   ]
+  ],
+  "havuc": [
+   [
+    "sogan",
+    0.7024
+   ],
+   [
+    "patates",
+    0.5835
+   ],
+   [
+    "mercimek",
+    0.5093
+   ],
+   [
+    "limon",
+    0.378
+   ],
+   [
+    "dolmalik-biber",
+    0.11
+   ]
+  ],
+  "pirinc": [
+   [
+    "domates",
+    0.7086
+   ],
+   [
+    "patates",
+    0.66
+   ],
+   [
+    "sogan",
+    0.66
+   ],
+   [
+    "salatalik",
+    0.5114
+   ],
+   [
+    "muz",
+    0.4486
+   ]
+  ],
+  "portakal": [
+   [
+    "elma",
+    0.5676
+   ],
+   [
+    "muz",
+    0.5492
+   ],
+   [
+    "mandalina",
+    0.334
+   ],
+   [
+    "kivi",
+    0.1475
+   ],
+   [
+    "dolmalik-biber",
+    0.1373
+   ]
+  ],
+  "sarimsak": [
+   [
+    "patates",
+    0.7345
+   ],
+   [
+    "domates",
+    0.7124
+   ],
+   [
+    "sogan",
+    0.6858
+   ],
+   [
+    "salatalik",
+    0.5088
+   ],
+   [
+    "muz",
+    0.4735
+   ]
+  ],
+  "mango": [
+   [
+    "elma",
+    0.5991
+   ],
+   [
+    "muz",
+    0.5853
+   ],
+   [
+    "mandalina",
+    0.2028
+   ],
+   [
+    "portakal",
+    0.1797
+   ],
+   [
+    "uzum",
+    0.1567
+   ]
+  ],
+  "muz": [
+   [
+    "elma",
+    0.5258
+   ],
+   [
+    "patates",
+    0.2827
+   ],
+   [
+    "mandalina",
+    0.1812
+   ],
+   [
+    "portakal",
+    0.171
+   ],
+   [
+    "sarimsak",
+    0.1366
+   ]
+  ],
+  "domates": [
+   [
+    "salatalik",
+    0.604
+   ],
+   [
+    "maydanoz",
+    0.3701
+   ],
+   [
+    "sogan",
+    0.3633
+   ],
+   [
+    "limon",
+    0.2973
+   ],
+   [
+    "patates",
+    0.2491
+   ]
+  ],
+  "maydanoz": [
+   [
+    "domates",
+    0.8266
+   ],
+   [
+    "salatalik",
+    0.7188
+   ],
+   [
+    "sogan",
+    0.339
+   ],
+   [
+    "limon",
+    0.3371
+   ],
+   [
+    "marul",
+    0.2637
+   ]
+  ],
+  "roka": [
+   [
+    "domates",
+    0.9144
+   ],
+   [
+    "salatalik",
+    0.8634
+   ],
+   [
+    "maydanoz",
+    0.6088
+   ],
+   [
+    "marul",
+    0.4861
+   ],
+   [
+    "limon",
+    0.4676
+   ]
+  ],
+  "sogan": [
+   [
+    "domates",
+    0.5736
+   ],
+   [
+    "patates",
+    0.506
+   ],
+   [
+    "havuc",
+    0.4349
+   ],
+   [
+    "limon",
+    0.3809
+   ],
+   [
+    "mercimek",
+    0.3111
+   ]
+  ],
+  "brokoli": [
+   [
+    "sogan",
+    0.6941
+   ],
+   [
+    "patates",
+    0.6621
+   ],
+   [
+    "havuc",
+    0.4977
+   ],
+   [
+    "mercimek",
+    0.411
+   ],
+   [
+    "limon",
+    0.379
+   ]
+  ],
+  "bulgur": [
+   [
+    "domates",
+    0.7005
+   ],
+   [
+    "patates",
+    0.6978
+   ],
+   [
+    "sogan",
+    0.6346
+   ],
+   [
+    "salatalik",
+    0.5137
+   ],
+   [
+    "muz",
+    0.4698
+   ]
+  ],
+  "karnabahar": [
+   [
+    "domates",
+    0.7358
+   ],
+   [
+    "sogan",
+    0.6415
+   ],
+   [
+    "patates",
+    0.5943
+   ],
+   [
+    "salatalik",
+    0.5755
+   ],
+   [
+    "muz",
+    0.5283
+   ]
+  ],
+  "patates": [
+   [
+    "sogan",
+    0.6767
+   ],
+   [
+    "domates",
+    0.5259
+   ],
+   [
+    "havuc",
+    0.4832
+   ],
+   [
+    "limon",
+    0.3534
+   ],
+   [
+    "mercimek",
+    0.3324
+   ]
+  ],
+  "ispanak": [
+   [
+    "domates",
+    0.7286
+   ],
+   [
+    "patates",
+    0.7
+   ],
+   [
+    "salatalik",
+    0.5786
+   ],
+   [
+    "sogan",
+    0.5643
+   ],
+   [
+    "elma",
+    0.4571
+   ]
+  ],
+  "limon": [
+   [
+    "domates",
+    0.6484
+   ],
+   [
+    "sogan",
+    0.5262
+   ],
+   [
+    "salatalik",
+    0.4756
+   ],
+   [
+    "patates",
+    0.3651
+   ],
+   [
+    "maydanoz",
+    0.3292
+   ]
+  ],
+  "mercimek": [
+   [
+    "havuc",
+    0.7118
+   ],
+   [
+    "sogan",
+    0.7022
+   ],
+   [
+    "patates",
+    0.561
+   ],
+   [
+    "limon",
+    0.3871
+   ],
+   [
+    "pirasa",
+    0.0922
+   ]
+  ],
+  "nar": [
+   [
+    "salatalik",
+    0.4063
+   ],
+   [
+    "maydanoz",
+    0.3238
+   ],
+   [
+    "elma",
+    0.2921
+   ],
+   [
+    "muz",
+    0.2921
+   ],
+   [
+    "marul",
+    0.2571
+   ]
+  ],
+  "bal": [
+   [
+    "domates",
+    0.7233
+   ],
+   [
+    "salatalik",
+    0.6478
+   ],
+   [
+    "zeytin",
+    0.5346
+   ],
+   [
+    "sivri-biber",
+    0.3616
+   ],
+   [
+    "yesil-sogan",
+    0.3239
+   ]
+  ],
+  "sivri-biber": [
+   [
+    "domates",
+    0.7045
+   ],
+   [
+    "salatalik",
+    0.6296
+   ],
+   [
+    "zeytin",
+    0.5418
+   ],
+   [
+    "yesil-sogan",
+    0.3233
+   ],
+   [
+    "bal",
+    0.2463
+   ]
+  ],
+  "dolmalik-biber": [
+   [
+    "domates",
+    0.7244
+   ],
+   [
+    "sogan",
+    0.6831
+   ],
+   [
+    "patates",
+    0.6772
+   ],
+   [
+    "salatalik",
+    0.5059
+   ],
+   [
+    "elma",
+    0.4213
+   ]
+  ],
+  "mandalina": [
+   [
+    "muz",
+    0.5493
+   ],
+   [
+    "elma",
+    0.528
+   ],
+   [
+    "portakal",
+    0.3153
+   ],
+   [
+    "patates",
+    0.2515
+   ],
+   [
+    "kivi",
+    0.1896
+   ]
+  ],
+  "mantar": [
+   [
+    "domates",
+    0.6986
+   ],
+   [
+    "patates",
+    0.6712
+   ],
+   [
+    "sogan",
+    0.6575
+   ],
+   [
+    "salatalik",
+    0.4863
+   ],
+   [
+    "muz",
+    0.4349
+   ]
+  ],
+  "nane": [
+   [
+    "domates",
+    0.6897
+   ],
+   [
+    "patates",
+    0.6759
+   ],
+   [
+    "sogan",
+    0.669
+   ],
+   [
+    "salatalik",
+    0.5448
+   ],
+   [
+    "elma",
+    0.4138
+   ]
+  ],
+  "avokado": [
+   [
+    "domates",
+    0.7143
+   ],
+   [
+    "salatalik",
+    0.6639
+   ],
+   [
+    "zeytin",
+    0.4958
+   ],
+   [
+    "sivri-biber",
+    0.3151
+   ],
+   [
+    "yesil-sogan",
+    0.3109
+   ]
+  ],
+  "marul": [
+   [
+    "domates",
+    0.9026
+   ],
+   [
+    "salatalik",
+    0.8512
+   ],
+   [
+    "maydanoz",
+    0.6092
+   ],
+   [
+    "limon",
+    0.4506
+   ],
+   [
+    "yesil-sogan",
+    0.3366
+   ]
+  ],
+  "kivi": [
+   [
+    "muz",
+    0.6068
+   ],
+   [
+    "elma",
+    0.5922
+   ],
+   [
+    "mandalina",
+    0.4757
+   ],
+   [
+    "portakal",
+    0.3495
+   ],
+   [
+    "armut",
+    0.165
+   ]
+  ],
+  "ceviz": [
+   [
+    "salatalik",
+    0.6959
+   ],
+   [
+    "domates",
+    0.6858
+   ],
+   [
+    "zeytin",
+    0.5372
+   ],
+   [
+    "sivri-biber",
+    0.3176
+   ],
+   [
+    "yesil-sogan",
+    0.3176
+   ]
+  ],
+  "pirasa": [
+   [
+    "mercimek",
+    0.7619
+   ],
+   [
+    "sogan",
+    0.7302
+   ],
+   [
+    "havuc",
+    0.7143
+   ],
+   [
+    "patates",
+    0.5714
+   ],
+   [
+    "limon",
+    0.373
+   ]
+  ],
+  "kayisi": [
+   [
+    "sogan",
+    0.6947
+   ],
+   [
+    "patates",
+    0.6794
+   ],
+   [
+    "domates",
+    0.626
+   ],
+   [
+    "salatalik",
+    0.5267
+   ],
+   [
+    "muz",
+    0.4504
+   ]
+  ],
+  "cilek": [
+   [
+    "muz",
+    0.6471
+   ],
+   [
+    "elma",
+    0.5784
+   ],
+   [
+    "karpuz",
+    0.2353
+   ],
+   [
+    "kiraz",
+    0.1863
+   ],
+   [
+    "seftali",
+    0.1814
+   ]
+  ],
+  "kabak": [
+   [
+    "sogan",
+    0.7531
+   ],
+   [
+    "patates",
+    0.7469
+   ],
+   [
+    "domates",
+    0.6975
+   ],
+   [
+    "salatalik",
+    0.5741
+   ],
+   [
+    "muz",
+    0.5432
+   ]
+  ],
+  "kiraz": [
+   [
+    "elma",
+    0.6383
+   ],
+   [
+    "muz",
+    0.5638
+   ],
+   [
+    "cilek",
+    0.4043
+   ],
+   [
+    "seftali",
+    0.3511
+   ],
+   [
+    "karpuz",
+    0.3511
+   ]
+  ],
+  "seftali": [
+   [
+    "muz",
+    0.687
+   ],
+   [
+    "elma",
+    0.5725
+   ],
+   [
+    "karpuz",
+    0.3664
+   ],
+   [
+    "cilek",
+    0.2824
+   ],
+   [
+    "kiraz",
+    0.2519
+   ]
+  ],
+  "karpuz": [
+   [
+    "muz",
+    0.6732
+   ],
+   [
+    "elma",
+    0.5556
+   ],
+   [
+    "seftali",
+    0.3137
+   ],
+   [
+    "cilek",
+    0.3137
+   ],
+   [
+    "kiraz",
+    0.2157
+   ]
+  ],
+  "patlican": [
+   [
+    "sogan",
+    0.6978
+   ],
+   [
+    "domates",
+    0.6906
+   ],
+   [
+    "patates",
+    0.5827
+   ],
+   [
+    "salatalik",
+    0.5755
+   ],
+   [
+    "muz",
+    0.4388
+   ]
+  ],
+  "bamya": [
+   [
+    "sogan",
+    0.7556
+   ],
+   [
+    "patates",
+    0.7111
+   ],
+   [
+    "domates",
+    0.6667
+   ],
+   [
+    "salatalik",
+    0.5778
+   ],
+   [
+    "limon",
+    0.4444
+   ]
+  ],
+  "kudret-nari": [],
+  "uzum": [
+   [
+    "muz",
+    0.6447
+   ],
+   [
+    "elma",
+    0.5714
+   ],
+   [
+    "armut",
+    0.2674
+   ],
+   [
+    "mandalina",
+    0.1502
+   ],
+   [
+    "mango",
+    0.1245
+   ]
+  ],
+  "armut": [
+   [
+    "muz",
+    0.6163
+   ],
+   [
+    "elma",
+    0.5878
+   ],
+   [
+    "uzum",
+    0.298
+   ],
+   [
+    "mandalina",
+    0.2816
+   ],
+   [
+    "portakal",
+    0.1878
+   ]
+  ]
+ },
+ "popular": [
+  "domates",
+  "salatalik",
+  "sogan",
+  "patates",
+  "limon",
+  "maydanoz",
+  "muz",
+  "elma",
+  "havuc",
+  "mercimek",
+  "yesil-sogan",
+  "zeytin",
+  "marul",
+  "mandalina",
+  "dolmalik-biber",
+  "portakal",
+  "sivri-biber",
+  "sarimsak",
+  "roka",
+  "bulgur"
+ ],
+ "category_popular": {
+  "Sebze": [
+   "domates",
+   "salatalik",
+   "sogan",
+   "patates",
+   "havuc",
+   "dolmalik-biber",
+   "sivri-biber",
+   "sarimsak",
+   "mantar",
+   "brokoli"
+  ],
+  "Meyve": [
+   "limon",
+   "muz",
+   "elma",
+   "mandalina",
+   "portakal",
+   "nar",
+   "uzum",
+   "armut",
+   "avokado",
+   "mango"
+  ],
+  "Yeşillik": [
+   "maydanoz",
+   "yesil-sogan",
+   "marul",
+   "roka",
+   "dereotu",
+   "nane"
+  ],
+  "Kuru gıda": [
+   "mercimek",
+   "zeytin",
+   "bulgur",
+   "pirinc",
+   "bal",
+   "ceviz",
+   "kayisi"
+  ]
+ },
+ "note": "SENTETİK veride bulunan birliktelikler üreteçte bilerek konuldu (ml/data/DATA_CARD.md); başarı değil beklenen sonuçtur."
+}

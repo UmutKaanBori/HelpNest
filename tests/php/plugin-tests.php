@@ -18,6 +18,11 @@ if ( isset( $argv[1] ) && 'sign' === $argv[1] ) {
 	exit( 0 );
 }
 
+if ( isset( $argv[1] ) && 'cart' === $argv[1] ) {
+	// Prompt 06 uyumu: HelpNest'in ürettiği sepet belirtecini doğrular: php plugin-tests.php cart <gizli> <belirteç> <zaman>
+	echo json_encode( helpnest_verify_cart_token( $argv[2], $argv[3], (int) $argv[4] ) );
+	exit( 0 );
+}
 $fails = 0; $n = 0;
 function check( $ok, $what ) { global $fails, $n; $n++; if ( ! $ok ) { $fails++; } echo ( $ok ? 'PASS ' : 'FAIL ' ), $what, "\n"; }
 
@@ -54,5 +59,17 @@ check( HelpNest_Settings::is_connected(), 'site id + server + site secret means 
 HelpNest_Settings::clear_connection();
 check( ! HelpNest_Settings::is_connected() && false === get_option( 'helpnest_secrets' ) && false === HelpNest_Settings::get()['enabled'], 'clearing the connection deletes secrets and hides the widget' );
 
+// Prompt 06: sepet belirteci (imza, süre, biçim, fiyat yok)
+function hn_cart_token( $secret, $p, $q, $x, $n ) {
+	$body = 'c1.' . helpnest_base64url( json_encode( array( 'p' => $p, 'q' => $q, 't' => 'tk', 'x' => $x, 'n' => $n ) ) );
+	return $body . '.' . hash_hmac( 'sha256', 'cart|' . $body, $secret );
+}
+$good = hn_cart_token( 'gizli', 42, 2, 2000000000, 'abcdef0123456789' );
+$ok   = helpnest_verify_cart_token( 'gizli', $good, 1900000000 );
+check( is_array( $ok ) && 42 === $ok['p'] && 2 === $ok['q'] && ! isset( $ok['price'] ), 'valid cart token yields product and quantity only (no price)' );
+check( 'imza' === helpnest_verify_cart_token( 'başka', $good, 1900000000 ), 'cart token signed with another secret is rejected' );
+check( 'imza' === helpnest_verify_cart_token( 'gizli', substr( $good, 0, -1 ) . ( 'a' === substr( $good, -1 ) ? 'b' : 'a' ), 1900000000 ), 'tampered cart token is rejected' );
+check( 'süresi dolmuş' === helpnest_verify_cart_token( 'gizli', $good, 2000000001 ), 'expired cart token is rejected' );
+check( 'biçim' === helpnest_verify_cart_token( 'gizli', 'merhaba', 1 ) && 'biçim' === helpnest_verify_cart_token( 'gizli', hn_cart_token( 'gizli', 42, 500, 2000000000, 'abcdef0123456789' ), 1 ), 'unsigned or out-of-range cart token is rejected' );
 echo $fails ? "FAILED: {$fails}/{$n}\n" : "SUCCESS: {$n} plugin tests\n";
 exit( $fails ? 1 : 0 );

@@ -19,7 +19,12 @@
     .bar select { border: 1px solid #cbd5e1; background: #fff; padding: 4px 6px; border-radius: 8px; font-size: 0.75rem; }
     form { display: flex; gap: 6px; padding: 10px; background: #fff; border-top: 1px solid #e2e8f0; }
     input { flex: 1; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 0.86rem; }
-    #ret { display: none; margin: 0 10px 8px; padding: 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 0.8rem; }
+    #shop { display: none; margin: 0 10px 8px; padding: 8px 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 0.8rem; max-height: 190px; overflow: auto; }
+#shop.open { display: block; }
+#shop .p { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid #f1f5f9; }
+#shop button { padding: 4px 10px; border-radius: 999px; border: 0; background: #2f6f4f; color: #fff; font: inherit; cursor: pointer; }
+#shop button.no { background: #e2e8f0; color: #111; }
+#ret { display: none; margin: 0 10px 8px; padding: 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 0.8rem; }
     #ret.open { display: block; }
     #ret label { display: block; margin: 6px 0 2px; font-weight: 600; }
     #ret select, #ret textarea, #ret input[type=number] { width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
@@ -41,6 +46,7 @@
       <option value="3">3 / 5</option><option value="4">4 / 5</option><option value="5">5 / 5</option>
     </select>
   </div>
+  <div id="shop" aria-label="Ürünler ve sepete ekleme" aria-live="polite"></div>
   <div id="ret" aria-label="Fotoğraflı iade formu">
     <strong>Fotoğraflı iade talebi</strong>
     <div id="ret-body">Siparişleriniz yükleniyor…</div>
@@ -68,6 +74,7 @@
         sessionStorage.setItem("hn_embed_cust_" + key, s.customer ? "1" : "0");
       }
       const d = await post("/api/widget/chat", { key, ticketId, ...extra });
+      if (extra.message !== undefined) shopCards(d.products || []);
       document.getElementById("st-sub").textContent = d.state === "TEMSILCI" ? "Müşteri temsilcisi bağlı" : d.state === "AI" ? "NestAI çevrimiçi" : "Görüşme tamamlandı";
       document.getElementById("res-btn").hidden = d.state !== "AI";
       document.getElementById("rating-select").hidden = d.state === "AI";
@@ -91,6 +98,48 @@
       m.scrollTop = m.scrollHeight;
       if (d.action === "return_form") openReturnForm();
     }
+    // Prompt 06: ürün kartları ve sepete ekleme. Çerçeve mağazanın sepetine erişemez: imzalı belirteç, sayfanın kökenine postMessage ile
+    // gönderilir; eklentinin vitrin betiği imzayı WordPress'te doğrular ve WooCommerce Store API'siyle ekler. Fiyat tarayıcıdan gönderilmez.
+    const parentOrigin = (() => { const o = new URLSearchParams(location.search).get("po") || ""; return /^https?:\/\/[^/\s]+$/.test(o) ? o : ""; })();
+    const pending = new Map();
+    const tl = (k) => (Number(k) / 100).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " TL";
+    const shopBox = () => document.getElementById("shop");
+    function shopNote(t) { const n = document.createElement("div"); n.className = "p"; n.textContent = t; shopBox().prepend(n); shopBox().classList.add("open"); }
+    function shopCards(products) {
+      const box = shopBox(); box.replaceChildren();
+      for (const p of products) {
+        const row = document.createElement("div"); row.className = "p";
+        const label = document.createElement("span"); label.textContent = `${p.name} · ${tl(p.priceKurus)}${p.inStock ? "" : " (stokta yok)"}`;
+        row.append(label);
+        if (p.token) { const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Sepete ekle" }); b.onclick = () => requestAdd(p, "sohbet_sepet", 0); row.append(b); }
+        box.append(row);
+      }
+      box.classList.toggle("open", products.length > 0);
+    }
+    function requestAdd(p, kind, baseId) {
+      if (!parentOrigin || window.parent === window) { shopNote("Sepete ekleme bu sayfada kullanılamıyor."); return; }
+      pending.set(p.token, { id: p.id, name: p.name, kind, baseId });
+      window.parent.postMessage({ type: "helpnest-cart-add", token: p.token }, parentOrigin);
+    }
+    function showSuggestion(s) {
+      const row = document.createElement("div"); row.className = "p";
+      const t = document.createElement("span"); t.textContent = s.text;
+      const yes = Object.assign(document.createElement("button"), { type: "button", textContent: "Evet" });
+      const no = Object.assign(document.createElement("button"), { type: "button", textContent: "Hayır", className: "no" });
+      yes.onclick = () => { row.remove(); requestAdd({ id: s.product.id, name: s.product.name, token: s.product.token }, "oneri_kabul", s.product.baseProductId); };
+      no.onclick = async () => { row.remove(); await post("/api/widget/cart-event", { key, ticketId, productId: s.product.id, kind: "oneri_red" }); shopNote("Tamam, önermeyeceğim."); };
+      row.append(t, yes, no); shopBox().prepend(row); shopBox().classList.add("open");
+    }
+    window.addEventListener("message", async (e) => {
+      if (!parentOrigin || e.origin !== parentOrigin || e.source !== window.parent) return;
+      const d = e.data || {};
+      if (d.type !== "helpnest-cart-result" || typeof d.token !== "string" || !pending.has(d.token)) return;
+      const p = pending.get(d.token); pending.delete(d.token);
+      if (!d.ok) { shopNote(d.error || "Sepete eklenemedi."); return; }
+      shopNote(`Sepete eklendi: ${p.name}`);
+      const r = await post("/api/widget/cart-event", { key, ticketId, productId: p.id, kind: p.kind, baseProductId: p.baseId || 0 });
+      if (r && r.suggestion) showSuggestion(r.suggestion);
+    });
     // Prompt 03: oturum açmış WooCommerce müşterisi için iade formu. Sahiplik ve süre sunucuda yeniden doğrulanır.
     async function openReturnForm() {
       const box = document.getElementById("ret"), body = document.getElementById("ret-body");

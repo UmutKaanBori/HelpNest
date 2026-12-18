@@ -6,6 +6,9 @@
  *   option <ad>                                    seçenek değerini yazdırır
  *   pages                                          demo/sayfalar/*.html → sayfa ve yazılar (Prompt 05) + şifreli/taslak/özel test sayfaları
  *   page-edit <slug> <eski> <yeni>                 sayfa metninde değiştirme (save_post kancası tetiklenir)
+ *   products <csv>                                 WooCommerce içe aktarma CSV'si (SKU ile ekle/güncelle; Prompt 06 kataloğu)
+ *   import-orders <json> [limit]                   SENTETİK siparişler (generate_orders.py --woo-json); her siparişte _helpnest_synthetic=1
+ *   count-synthetic                                sentetik sipariş sayısı
  *
  * @package HelpNest
  */
@@ -113,13 +116,71 @@ if ( 'complete' === $step ) {
 	echo 'tamamlandi=', $order->get_id(), ' ', $order->get_date_completed(), "\n";
 	exit( 0 );
 }
+if ( 'products' === $step ) {
+	$fh = fopen( $argv[3], 'r' );
+	$head = fgetcsv( $fh, 0, ',', '"', '\\' );
+	$n = 0;
+	while ( ( $row = fgetcsv( $fh, 0, ',', '"', '\\' ) ) !== false ) {
+		if ( count( $row ) !== count( $head ) ) { continue; }
+		$r  = array_combine( $head, $row );
+		$id = wc_get_product_id_by_sku( $r['SKU'] );
+		$p  = $id ? wc_get_product( $id ) : new WC_Product_Simple();
+		$p->set_sku( $r['SKU'] ); $p->set_name( $r['Name'] ); $p->set_status( 'publish' ); $p->set_short_description( $r['Short description'] ); $p->set_description( $r['Description'] );
+		$p->set_regular_price( $r['Regular price'] ); $p->set_manage_stock( true ); $p->set_stock_quantity( (int) $r['Stock'] );
+		$cat = get_term_by( 'name', $r['Categories'], 'product_cat' );
+		if ( ! $cat ) { $t = wp_insert_term( $r['Categories'], 'product_cat' ); $cat_id = is_wp_error( $t ) ? 0 : $t['term_id']; } else { $cat_id = $cat->term_id; }
+		if ( $cat_id ) { $p->set_category_ids( array( $cat_id ) ); }
+		$tag_ids = array();
+		foreach ( array_filter( array_map( 'trim', explode( ',', $r['Tags'] ) ) ) as $tag ) {
+			$t = get_term_by( 'name', $tag, 'product_tag' );
+			if ( ! $t ) { $t = wp_insert_term( $tag, 'product_tag' ); $tag_ids[] = is_wp_error( $t ) ? 0 : $t['term_id']; } else { $tag_ids[] = $t->term_id; }
+		}
+		$p->set_tag_ids( array_filter( $tag_ids ) );
+		$p->save();
+		$n++;
+	}
+	echo 'urun=', $n, "\n";
+	exit( 0 );
+}
+if ( 'import-orders' === $step ) {
+	// SENTETİK siparişler: misafir, kişisel bilgi yok; tarih geçmişe çekilir, durum tamamlandı. Webhook'lar tetiklenmesin diye
+	// HelpNest kancaları bu adımda çalışmaz (yalnızca toplu veri aktarımı).
+	$list  = json_decode( file_get_contents( $argv[3] ), true );
+	$limit = isset( $argv[4] ) ? (int) $argv[4] : 300;
+	$done  = 0;
+	add_filter( 'woocommerce_webhook_should_deliver', '__return_false' );
+	foreach ( array_slice( $list, -$limit ) as $o ) {
+		$existing = wc_get_orders( array( 'limit' => 1, 'return' => 'ids', 'meta_key' => '_helpnest_synthetic_ref', 'meta_value' => (string) $o['ref'] ) );
+		if ( $existing ) { continue; }
+		$order = wc_create_order();
+		foreach ( $o['lines'] as $l ) {
+			$pid = wc_get_product_id_by_sku( $l['sku'] );
+			if ( $pid ) { $order->add_product( wc_get_product( $pid ), (int) $l['qty'] ); }
+		}
+		if ( ! $order->get_items() ) { $order->delete( true ); continue; }
+		$order->set_date_created( strtotime( $o['created_at'] . ' UTC' ) );
+		$order->update_meta_data( '_helpnest_synthetic', '1' );
+		$order->update_meta_data( '_helpnest_synthetic_ref', (string) $o['ref'] );
+		$order->update_meta_data( '_helpnest_customer_hash', (string) $o['customer_hash'] );
+		$order->calculate_totals();
+		$order->set_status( 'completed' );
+		$order->save();
+		$done++;
+	}
+	echo 'siparis=', $done, "\n";
+	exit( 0 );
+}
+if ( 'count-synthetic' === $step ) {
+	echo 'sentetik=', count( wc_get_orders( array( 'limit' => -1, 'return' => 'ids', 'meta_key' => '_helpnest_synthetic', 'meta_value' => '1' ) ) ), "\n";
+	exit( 0 );
+}
 if ( 'new-order' === $step ) {
 	// Test (Prompt 04): test müşterisine Domates içeren yeni bir tamamlanmış sipariş açar.
 	$user  = get_user_by( 'email', 'musteri@helpnest.local' );
-	$found = wc_get_products( array( 'name' => 'Domates', 'limit' => 1 ) );
+	$found = isset( $argv[3] ) ? array_filter( array( wc_get_product( wc_get_product_id_by_sku( $argv[3] ) ) ) ) : wc_get_products( array( 'name' => 'Domates', 'limit' => 1 ) );
 	if ( ! $user || ! $found ) { fwrite( STDERR, "önce seed çalıştırın\n" ); exit( 2 ); }
 	$order = wc_create_order( array( 'customer_id' => $user->ID ) );
-	$order->add_product( $found[0], 1 );
+	$order->add_product( reset( $found ), 1 );
 	$order->set_billing_email( 'musteri@helpnest.local' ); $order->set_billing_first_name( 'Ayşe' ); $order->set_billing_country( 'TR' );
 	$order->calculate_totals();
 	$order->update_status( 'completed' );

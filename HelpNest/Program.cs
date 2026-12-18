@@ -1705,6 +1705,8 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
     string escalationReason = "";
     int? rating = null;
     string? widgetAction = null;
+    string? smartAnswer = null;
+    List<ShopAssistant.ProductCard>? widgetProducts = null;
 
     using (var tcmd = db.CreateCommand())
     {
@@ -1814,8 +1816,23 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                     widgetIntentModel, wooConnector, widgetResolver.GetActionLevel(st.Value.StoreId), DateTimeOffset.UtcNow, ct);
             }
             // Anonim widget yalnızca mağazanın canlı, salt okuma kataloğunu sorgular.
-            string? catalogAnswer = humanRequested || pendingReason != "" || orderReply != null ? null : await AnonymousCatalogService.TryAnswerAsync(
-                st.Value.StoreId, cleanMsg, widgetResolver, ct);
+            // Prompt 06: anlamsal ürün arama (BM25 + e5), canlı fiyat/stok ve "Sepete ekle" belirteçleri. Politika sözcüğü içeren soru ürün aramasına gitmez.
+            if (!humanRequested && pendingReason == "" && orderReply == null && ShopAssistant.LooksLikeProductQuestion(cleanMsg)
+                && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
+            {
+                try
+                {
+                    if (widgetResolver.Resolve(st.Value.StoreId) is WooCommerceConnector shopWoo)
+                    {
+                        using var shopDb = new StoreDb(ManavDbPath(), dbPath);
+                        var smart = await ShopAssistant.SearchAsync(shopDb, st.Value.StoreId, ticketId, cleanMsg, shopWoo, projectRoot, ct);
+                        if (smart != null) { smartAnswer = smart.Text; widgetProducts = smart.Products; }
+                    }
+                }
+                catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
+            }
+            string? catalogAnswer = smartAnswer ?? (humanRequested || pendingReason != "" || orderReply != null || ShopAssistant.LooksLikePolicyQuestion(cleanMsg) ? null : await AnonymousCatalogService.TryAnswerAsync(
+                st.Value.StoreId, cleanMsg, widgetResolver, ct));
             if (orderReply?.Tool == "return_form") widgetAction = "return_form";
             // Prompt 05: mağaza site sayfalarını öğrendiyse politika sorusu ortak cevaplayıcıdan (PDF + site, hibrit arama,
             // cevaplanabilirlik, sadakat, çelişki ve talimat denetimi). Cevap yoksa eski akış aynen sürer.
@@ -1982,6 +1999,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
         rating,
         escalationReason,
         action = widgetAction,
+        products = widgetProducts?.Select(p => new { id = p.Id, name = p.Name, priceKurus = p.PriceKurus, inStock = p.InStock, quantity = p.Quantity, token = p.Token }),
         messages = allMessages
     });
 });
@@ -2016,7 +2034,8 @@ app.MapGet("/widget.js", (HttpRequest req) =>
       // Prompt 10: WordPress eklentisi oturum açmış müşteri için sunucuda imzalı, ≤ 10 dk geçerli anahtar yazar (window.HelpNestCustomer.token).
       const CT = (window.HelpNestCustomer && typeof window.HelpNestCustomer.token === "string") ? window.HelpNestCustomer.token : "";
       // Sohbet çerçevesi ilk tıklamada yüklenir: sayfa açılışını yavaşlatmaz.
-      const SRC = `${HOST}/embed.html?key=${encodeURIComponent(KEY)}` + (CT ? `#ct=${encodeURIComponent(CT)}` : "");
+      // Prompt 06: sayfanın kökeni, sepete ekleme mesajının hedef kökeni olarak çerçeveye verilir (postMessage).
+      const SRC = `${HOST}/embed.html?key=${encodeURIComponent(KEY)}&po=${encodeURIComponent(location.origin)}` + (CT ? `#ct=${encodeURIComponent(CT)}` : "");
       Object.assign(box.style, {position:"fixed",{{side}}:"20px",bottom:"76px",width:"min(380px,94vw)",height:"540px",border:"1px solid #cbd5e1",borderRadius:"18px",zIndex:9999,display:"none",background:"#fff",boxShadow:"0 20px 45px rgba(0,0,0,.2)"});
       btn.onclick = () => { if (!box.src) box.src = SRC; box.style.display = box.style.display === "none" ? "block" : "none"; };
       document.body.append(btn, box);
@@ -2152,6 +2171,18 @@ StoreApi.Map(app, projectRoot, dbPath, req =>
 
 // Eklenti seti Prompt 02: WordPress eklentisiyle tek tıkla bağlanma, imzalı site istekleri, vekil, SSO.
 SecretBox.ConfigureFromEnvironment(app.Environment.IsDevelopment(), Path.GetDirectoryName(Path.GetFullPath(dbPath))!);
+RecommendApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), projectRoot, Path.GetDirectoryName(Path.GetFullPath(ManavDbPath()))!, req =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return null;
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, auth.Value.UserId);
+    return st == null ? null : (auth.Value.UserId, st.Value.StoreId);
+}, store =>
+{
+    var resolver = new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath);
+    try { return resolver.GetConnectionInfo(store).ConnectorType == "woocommerce" ? resolver.Resolve(store) : null; } catch (StoreError) { return null; }
+});
 SiteKnowledgeApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), dbPath, projectRoot, app.Environment.IsDevelopment(), req =>
 {
     var auth = RequireAuth(req);

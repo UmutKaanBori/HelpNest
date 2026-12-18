@@ -1,0 +1,1243 @@
+{
+  "note": "Sorgular geliştirme asistanı (bir dil modeli) tarafından katalog görülerek yazıldı; körlemesine 30 sorgu beklemede.",
+  "embedding": "1.0.0",
+  "selected": {
+    "foundCosine": 0.86,
+    "nearCosine": 0.82
+  },
+  "devGrid": [
+    {
+      "found": 0.78,
+      "near": 0.74,
+      "ndcg": 0.881,
+      "notFound": 0
+    },
+    {
+      "found": 0.78,
+      "near": 0.76,
+      "ndcg": 0.881,
+      "notFound": 0
+    },
+    {
+      "found": 0.78,
+      "near": 0.78,
+      "ndcg": 0.881,
+      "notFound": 0
+    },
+    {
+      "found": 0.79,
+      "near": 0.75,
+      "ndcg": 0.881,
+      "notFound": 0.154
+    },
+    {
+      "found": 0.79,
+      "near": 0.77,
+      "ndcg": 0.881,
+      "notFound": 0.154
+    },
+    {
+      "found": 0.79,
+      "near": 0.79,
+      "ndcg": 0.881,
+      "notFound": 0.154
+    },
+    {
+      "found": 0.8,
+      "near": 0.76,
+      "ndcg": 0.881,
+      "notFound": 0.231
+    },
+    {
+      "found": 0.8,
+      "near": 0.78,
+      "ndcg": 0.881,
+      "notFound": 0.231
+    },
+    {
+      "found": 0.8,
+      "near": 0.8,
+      "ndcg": 0.881,
+      "notFound": 0.231
+    },
+    {
+      "found": 0.81,
+      "near": 0.77,
+      "ndcg": 0.881,
+      "notFound": 0.462
+    },
+    {
+      "found": 0.81,
+      "near": 0.79,
+      "ndcg": 0.881,
+      "notFound": 0.462
+    },
+    {
+      "found": 0.81,
+      "near": 0.81,
+      "ndcg": 0.881,
+      "notFound": 0.462
+    },
+    {
+      "found": 0.82,
+      "near": 0.78,
+      "ndcg": 0.881,
+      "notFound": 0.538
+    },
+    {
+      "found": 0.82,
+      "near": 0.8,
+      "ndcg": 0.881,
+      "notFound": 0.538
+    },
+    {
+      "found": 0.82,
+      "near": 0.82,
+      "ndcg": 0.881,
+      "notFound": 0.538
+    },
+    {
+      "found": 0.83,
+      "near": 0.79,
+      "ndcg": 0.881,
+      "notFound": 0.769
+    },
+    {
+      "found": 0.83,
+      "near": 0.81,
+      "ndcg": 0.881,
+      "notFound": 0.769
+    },
+    {
+      "found": 0.83,
+      "near": 0.83,
+      "ndcg": 0.881,
+      "notFound": 0.769
+    },
+    {
+      "found": 0.84,
+      "near": 0.8,
+      "ndcg": 0.881,
+      "notFound": 0.846
+    },
+    {
+      "found": 0.84,
+      "near": 0.82,
+      "ndcg": 0.881,
+      "notFound": 0.846
+    },
+    {
+      "found": 0.84,
+      "near": 0.84,
+      "ndcg": 0.881,
+      "notFound": 0.846
+    },
+    {
+      "found": 0.85,
+      "near": 0.81,
+      "ndcg": 0.881,
+      "notFound": 0.846
+    },
+    {
+      "found": 0.85,
+      "near": 0.83,
+      "ndcg": 0.881,
+      "notFound": 0.846
+    },
+    {
+      "found": 0.85,
+      "near": 0.85,
+      "ndcg": 0.881,
+      "notFound": 0.846
+    },
+    {
+      "found": 0.86,
+      "near": 0.82,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    },
+    {
+      "found": 0.86,
+      "near": 0.84,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    },
+    {
+      "found": 0.86,
+      "near": 0.86,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    },
+    {
+      "found": 0.87,
+      "near": 0.83,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    },
+    {
+      "found": 0.87,
+      "near": 0.85,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    },
+    {
+      "found": 0.87,
+      "near": 0.87,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    },
+    {
+      "found": 0.88,
+      "near": 0.84,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    },
+    {
+      "found": 0.88,
+      "near": 0.86,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    },
+    {
+      "found": 0.88,
+      "near": 0.88,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    },
+    {
+      "found": 0.89,
+      "near": 0.85,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    },
+    {
+      "found": 0.89,
+      "near": 0.87,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    },
+    {
+      "found": 0.89,
+      "near": 0.89,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    },
+    {
+      "found": 0.9,
+      "near": 0.86,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    },
+    {
+      "found": 0.9,
+      "near": 0.88,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    },
+    {
+      "found": 0.9,
+      "near": 0.9,
+      "ndcg": 0.881,
+      "notFound": 0.923
+    }
+  ],
+  "test": {
+    "model": {
+      "n": 60,
+      "recallAt5": 0.847,
+      "mrr": 0.945,
+      "ndcgAt5": 0.88,
+      "notFoundCorrect": 0.75,
+      "byType": {
+        "ad": {
+          "n": 12,
+          "recallAt5": 0.875,
+          "mrr": 0.917,
+          "ndcgAt5": 0.902
+        },
+        "yazim": {
+          "n": 12,
+          "recallAt5": 1,
+          "mrr": 1,
+          "ndcgAt5": 1
+        },
+        "amac": {
+          "n": 12,
+          "recallAt5": 0.721,
+          "mrr": 0.958,
+          "ndcgAt5": 0.807
+        },
+        "ozellik": {
+          "n": 12,
+          "recallAt5": 0.844,
+          "mrr": 1,
+          "ndcgAt5": 0.898
+        },
+        "olumsuz": {
+          "n": 12,
+          "recallAt5": 0.796,
+          "mrr": 0.85,
+          "ndcgAt5": 0.792
+        },
+        "katalogda_yok": {
+          "n": 12,
+          "notFoundCorrect": 0.75
+        }
+      }
+    },
+    "baseline": {
+      "n": 60,
+      "recallAt5": 0.332,
+      "mrr": 0.438,
+      "ndcgAt5": 0.366,
+      "notFoundCorrect": 0.75,
+      "byType": {
+        "ad": {
+          "n": 12,
+          "recallAt5": 0.833,
+          "mrr": 0.854,
+          "ndcgAt5": 0.84
+        },
+        "yazim": {
+          "n": 12,
+          "recallAt5": 0.25,
+          "mrr": 0.25,
+          "ndcgAt5": 0.25
+        },
+        "amac": {
+          "n": 12,
+          "recallAt5": 0.188,
+          "mrr": 0.333,
+          "ndcgAt5": 0.273
+        },
+        "ozellik": {
+          "n": 12,
+          "recallAt5": 0.307,
+          "mrr": 0.667,
+          "ndcgAt5": 0.385
+        },
+        "olumsuz": {
+          "n": 12,
+          "recallAt5": 0.083,
+          "mrr": 0.083,
+          "ndcgAt5": 0.083
+        },
+        "katalogda_yok": {
+          "n": 12,
+          "notFoundCorrect": 0.75
+        }
+      }
+    }
+  },
+  "dev": {
+    "model": {
+      "n": 65,
+      "recallAt5": 0.858,
+      "mrr": 0.946,
+      "ndcgAt5": 0.881,
+      "notFoundCorrect": 0.923,
+      "byType": {
+        "ad": {
+          "n": 13,
+          "recallAt5": 1,
+          "mrr": 1,
+          "ndcgAt5": 1
+        },
+        "yazim": {
+          "n": 13,
+          "recallAt5": 1,
+          "mrr": 0.962,
+          "ndcgAt5": 0.972
+        },
+        "amac": {
+          "n": 13,
+          "recallAt5": 0.756,
+          "mrr": 1,
+          "ndcgAt5": 0.837
+        },
+        "ozellik": {
+          "n": 13,
+          "recallAt5": 0.781,
+          "mrr": 1,
+          "ndcgAt5": 0.897
+        },
+        "olumsuz": {
+          "n": 13,
+          "recallAt5": 0.754,
+          "mrr": 0.769,
+          "ndcgAt5": 0.699
+        },
+        "katalogda_yok": {
+          "n": 13,
+          "notFoundCorrect": 0.923
+        }
+      }
+    },
+    "baseline": {
+      "n": 65,
+      "recallAt5": 0.324,
+      "mrr": 0.412,
+      "ndcgAt5": 0.346,
+      "notFoundCorrect": 0.846,
+      "byType": {
+        "ad": {
+          "n": 13,
+          "recallAt5": 0.846,
+          "mrr": 0.788,
+          "ndcgAt5": 0.802
+        },
+        "yazim": {
+          "n": 13,
+          "recallAt5": 0.308,
+          "mrr": 0.308,
+          "ndcgAt5": 0.308
+        },
+        "amac": {
+          "n": 13,
+          "recallAt5": 0.159,
+          "mrr": 0.385,
+          "ndcgAt5": 0.245
+        },
+        "ozellik": {
+          "n": 13,
+          "recallAt5": 0.228,
+          "mrr": 0.5,
+          "ndcgAt5": 0.299
+        },
+        "olumsuz": {
+          "n": 13,
+          "recallAt5": 0.077,
+          "mrr": 0.077,
+          "ndcgAt5": 0.077
+        },
+        "katalogda_yok": {
+          "n": 13,
+          "notFoundCorrect": 0.846
+        }
+      }
+    }
+  },
+  "latencyMs": {
+    "p50": 7.5,
+    "p95": 9.1,
+    "indexBuildMs": 623
+  },
+  "detail": [
+    {
+      "Id": "ad-01",
+      "Type": "ad",
+      "Query": "elma",
+      "ours": [
+        "elma"
+      ],
+      "baseline": [
+        "elma"
+      ]
+    },
+    {
+      "Id": "ad-03",
+      "Type": "ad",
+      "Query": "portakal",
+      "ours": [
+        "portakal"
+      ],
+      "baseline": [
+        "portakal"
+      ]
+    },
+    {
+      "Id": "ad-05",
+      "Type": "ad",
+      "Query": "patates",
+      "ours": [
+        "patates"
+      ],
+      "baseline": [
+        "patates"
+      ]
+    },
+    {
+      "Id": "ad-07",
+      "Type": "ad",
+      "Query": "havuç",
+      "ours": [
+        "havuc"
+      ],
+      "baseline": [
+        "havuc"
+      ]
+    },
+    {
+      "Id": "ad-09",
+      "Type": "ad",
+      "Query": "kırmızı mercimek",
+      "ours": [
+        "mercimek",
+        "greyfurt",
+        "elma"
+      ],
+      "baseline": [
+        "mercimek"
+      ]
+    },
+    {
+      "Id": "ad-11",
+      "Type": "ad",
+      "Query": "dolmalık biber",
+      "ours": [
+        "dolmalik-biber",
+        "sivri-biber",
+        "pirinc"
+      ],
+      "baseline": [
+        "dolmalik-biber"
+      ]
+    },
+    {
+      "Id": "ad-13",
+      "Type": "ad",
+      "Query": "bal",
+      "ours": [],
+      "baseline": [
+        "sogan",
+        "pirasa",
+        "pirinc",
+        "bal"
+      ]
+    },
+    {
+      "Id": "ad-15",
+      "Type": "ad",
+      "Query": "mandalina",
+      "ours": [
+        "mandalina"
+      ],
+      "baseline": [
+        "mandalina"
+      ]
+    },
+    {
+      "Id": "ad-17",
+      "Type": "ad",
+      "Query": "bamya",
+      "ours": [
+        "bamya"
+      ],
+      "baseline": [
+        "bamya"
+      ]
+    },
+    {
+      "Id": "ad-19",
+      "Type": "ad",
+      "Query": "roka",
+      "ours": [
+        "roka"
+      ],
+      "baseline": [
+        "roka"
+      ]
+    },
+    {
+      "Id": "ad-21",
+      "Type": "ad",
+      "Query": "1 kg patates",
+      "ours": [
+        "patates"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "ad-23",
+      "Type": "ad",
+      "Query": "pirinç",
+      "ours": [
+        "pirinc"
+      ],
+      "baseline": [
+        "pirinc"
+      ]
+    },
+    {
+      "Id": "yazim-01",
+      "Type": "yazim",
+      "Query": "salatlık",
+      "ours": [
+        "salatalik",
+        "maydanoz",
+        "marul",
+        "yesil-sogan",
+        "dereotu"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "yazim-03",
+      "Type": "yazim",
+      "Query": "portakl",
+      "ours": [
+        "portakal"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "yazim-05",
+      "Type": "yazim",
+      "Query": "mandelina",
+      "ours": [
+        "mandalina"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "yazim-07",
+      "Type": "yazim",
+      "Query": "maydonoz",
+      "ours": [
+        "maydanoz"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "yazim-09",
+      "Type": "yazim",
+      "Query": "ıspanak",
+      "ours": [
+        "ispanak"
+      ],
+      "baseline": [
+        "ispanak"
+      ]
+    },
+    {
+      "Id": "yazim-11",
+      "Type": "yazim",
+      "Query": "pırasa",
+      "ours": [
+        "pirasa"
+      ],
+      "baseline": [
+        "pirasa"
+      ]
+    },
+    {
+      "Id": "yazim-13",
+      "Type": "yazim",
+      "Query": "sarmısak",
+      "ours": [
+        "sarimsak"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "yazim-15",
+      "Type": "yazim",
+      "Query": "bulgr",
+      "ours": [
+        "bulgur"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "yazim-17",
+      "Type": "yazim",
+      "Query": "kudretnarı",
+      "ours": [
+        "kudret-nari"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "yazim-19",
+      "Type": "yazim",
+      "Query": "seftali",
+      "ours": [
+        "seftali"
+      ],
+      "baseline": [
+        "seftali"
+      ]
+    },
+    {
+      "Id": "yazim-21",
+      "Type": "yazim",
+      "Query": "armt",
+      "ours": [
+        "armut"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "yazim-23",
+      "Type": "yazim",
+      "Query": "kirazz",
+      "ours": [
+        "kiraz"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "amac-01",
+      "Type": "amac",
+      "Query": "çoban salatası malzemeleri",
+      "ours": [
+        "maydanoz",
+        "salatalik",
+        "sogan",
+        "yesil-sogan",
+        "marul"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "amac-03",
+      "Type": "amac",
+      "Query": "menemen yapacağım",
+      "ours": [
+        "domates",
+        "sivri-biber",
+        "sogan"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "amac-05",
+      "Type": "amac",
+      "Query": "mercimek çorbası",
+      "ours": [
+        "mercimek",
+        "pirasa",
+        "sogan",
+        "havuc",
+        "domates"
+      ],
+      "baseline": [
+        "mercimek"
+      ]
+    },
+    {
+      "Id": "amac-07",
+      "Type": "amac",
+      "Query": "taze sıkma meyve suyu",
+      "ours": [
+        "portakal",
+        "nane",
+        "nar",
+        "cilek",
+        "maydanoz"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "amac-09",
+      "Type": "amac",
+      "Query": "cacık için",
+      "ours": [
+        "dereotu",
+        "salatalik",
+        "nane",
+        "sarimsak",
+        "ceviz"
+      ],
+      "baseline": [
+        "salatalik",
+        "dereotu"
+      ]
+    },
+    {
+      "Id": "amac-11",
+      "Type": "amac",
+      "Query": "kızartma için",
+      "ours": [
+        "karnabahar",
+        "patates",
+        "ceviz"
+      ],
+      "baseline": [
+        "patates",
+        "karnabahar"
+      ]
+    },
+    {
+      "Id": "amac-13",
+      "Type": "amac",
+      "Query": "reçel yapmak için meyve",
+      "ours": [
+        "seftali",
+        "cilek",
+        "ceviz",
+        "kivi",
+        "kiraz"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "amac-15",
+      "Type": "amac",
+      "Query": "fırın yemeği için sebze",
+      "ours": [
+        "ispanak",
+        "karnabahar",
+        "patlican",
+        "kabak",
+        "sogan"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "amac-17",
+      "Type": "amac",
+      "Query": "mücver yapacağım",
+      "ours": [
+        "kabak"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "amac-19",
+      "Type": "amac",
+      "Query": "guacamole",
+      "ours": [
+        "avokado"
+      ],
+      "baseline": [
+        "avokado"
+      ]
+    },
+    {
+      "Id": "amac-21",
+      "Type": "amac",
+      "Query": "kısır yapacağım",
+      "ours": [
+        "bulgur"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "amac-23",
+      "Type": "amac",
+      "Query": "atıştırmalık bir şey",
+      "ours": [
+        "uzum",
+        "havuc",
+        "ceviz",
+        "kayisi",
+        "elma"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "ozellik-01",
+      "Type": "ozellik",
+      "Query": "c vitamini yüksek",
+      "ours": [
+        "brokoli",
+        "kivi",
+        "limon",
+        "cilek",
+        "portakal"
+      ],
+      "baseline": [
+        "portakal",
+        "mandalina",
+        "cilek",
+        "kivi",
+        "limon"
+      ]
+    },
+    {
+      "Id": "ozellik-03",
+      "Type": "ozellik",
+      "Query": "çocuklar için tatlı meyve",
+      "ours": [
+        "muz",
+        "armut",
+        "uzum",
+        "kayisi",
+        "mandalina"
+      ],
+      "baseline": [
+        "muz"
+      ]
+    },
+    {
+      "Id": "ozellik-05",
+      "Type": "ozellik",
+      "Query": "kış meyvesi",
+      "ours": [
+        "portakal",
+        "kivi",
+        "nar",
+        "greyfurt",
+        "karnabahar"
+      ],
+      "baseline": [
+        "nar",
+        "kiraz"
+      ]
+    },
+    {
+      "Id": "ozellik-07",
+      "Type": "ozellik",
+      "Query": "serinletici bir şey",
+      "ours": [
+        "salatalik",
+        "karpuz"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "ozellik-09",
+      "Type": "ozellik",
+      "Query": "çekirdeksiz üzüm",
+      "ours": [
+        "uzum"
+      ],
+      "baseline": [
+        "uzum"
+      ]
+    },
+    {
+      "Id": "ozellik-11",
+      "Type": "ozellik",
+      "Query": "turunçgil",
+      "ours": [
+        "portakal",
+        "greyfurt",
+        "limon",
+        "mandalina"
+      ],
+      "baseline": [
+        "portakal"
+      ]
+    },
+    {
+      "Id": "ozellik-13",
+      "Type": "ozellik",
+      "Query": "yeşillik",
+      "ours": [
+        "yesil-sogan",
+        "marul",
+        "dereotu",
+        "roka",
+        "maydanoz"
+      ],
+      "baseline": [
+        "marul"
+      ]
+    },
+    {
+      "Id": "ozellik-15",
+      "Type": "ozellik",
+      "Query": "kuruyemiş",
+      "ours": [
+        "ceviz"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "ozellik-17",
+      "Type": "ozellik",
+      "Query": "sağlıklı sebze",
+      "ours": [
+        "brokoli",
+        "patlican",
+        "pirasa",
+        "karnabahar",
+        "bamya"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "ozellik-19",
+      "Type": "ozellik",
+      "Query": "çıtır yeşillik",
+      "ours": [
+        "marul",
+        "salatalik",
+        "yesil-sogan",
+        "dereotu",
+        "roka"
+      ],
+      "baseline": [
+        "marul"
+      ]
+    },
+    {
+      "Id": "ozellik-21",
+      "Type": "ozellik",
+      "Query": "sonbahar meyvesi",
+      "ours": [
+        "nar",
+        "armut",
+        "kiraz",
+        "kivi",
+        "seftali"
+      ],
+      "baseline": [
+        "nar"
+      ]
+    },
+    {
+      "Id": "ozellik-23",
+      "Type": "ozellik",
+      "Query": "zeytinyağlı yemeklik sebze",
+      "ours": [
+        "bamya",
+        "kabak",
+        "pirasa",
+        "zeytin",
+        "patlican"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "olumsuz-01",
+      "Type": "olumsuz",
+      "Query": "acısız biber",
+      "ours": [
+        "dolmalik-biber"
+      ],
+      "baseline": [
+        "dolmalik-biber"
+      ]
+    },
+    {
+      "Id": "olumsuz-03",
+      "Type": "olumsuz",
+      "Query": "50 TL altı meyve",
+      "ours": [
+        "elma",
+        "karpuz",
+        "nar",
+        "greyfurt",
+        "portakal"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "olumsuz-05",
+      "Type": "olumsuz",
+      "Query": "20 TL altı yeşillik",
+      "ours": [
+        "yesil-sogan",
+        "marul",
+        "dereotu",
+        "roka",
+        "maydanoz"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "olumsuz-07",
+      "Type": "olumsuz",
+      "Query": "çekirdeksiz meyve",
+      "ours": [
+        "uzum",
+        "kiraz",
+        "kivi",
+        "elma",
+        "seftali"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "olumsuz-09",
+      "Type": "olumsuz",
+      "Query": "100 TL altı kuru gıda",
+      "ours": [
+        "sogan",
+        "pirinc",
+        "bulgur",
+        "mercimek"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "olumsuz-11",
+      "Type": "olumsuz",
+      "Query": "acı olmayan yeşillik",
+      "ours": [
+        "yesil-sogan",
+        "marul",
+        "dereotu",
+        "roka",
+        "maydanoz"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "olumsuz-13",
+      "Type": "olumsuz",
+      "Query": "pahalı olmayan kahvaltılık",
+      "ours": [
+        "zeytin",
+        "bal",
+        "yesil-sogan",
+        "salatalik",
+        "avokado"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "olumsuz-15",
+      "Type": "olumsuz",
+      "Query": "şekersiz atıştırmalık",
+      "ours": [
+        "uzum",
+        "havuc",
+        "ceviz",
+        "kayisi",
+        "elma"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "olumsuz-17",
+      "Type": "olumsuz",
+      "Query": "sütsüz smoothie meyvesi",
+      "ours": [
+        "mango",
+        "muz",
+        "kivi",
+        "kiraz",
+        "elma"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "olumsuz-19",
+      "Type": "olumsuz",
+      "Query": "acısız kahvaltılık sebze",
+      "ours": [
+        "salatalik",
+        "domates",
+        "zeytin",
+        "bal",
+        "yesil-sogan"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "olumsuz-21",
+      "Type": "olumsuz",
+      "Query": "30 TL altı meyve",
+      "ours": [
+        "karpuz",
+        "limon"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "olumsuz-23",
+      "Type": "olumsuz",
+      "Query": "pahalı olmayan meyve",
+      "ours": [
+        "kivi",
+        "kiraz",
+        "elma",
+        "seftali",
+        "karpuz"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "katalogda_yok-01",
+      "Type": "katalogda_yok",
+      "Query": "tavuk göğsü",
+      "ours": [],
+      "baseline": []
+    },
+    {
+      "Id": "katalogda_yok-03",
+      "Type": "katalogda_yok",
+      "Query": "süt",
+      "ours": [],
+      "baseline": [
+        "pirinc"
+      ]
+    },
+    {
+      "Id": "katalogda_yok-05",
+      "Type": "katalogda_yok",
+      "Query": "beyaz peynir",
+      "ours": [
+        "karnabahar",
+        "karpuz"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "katalogda_yok-07",
+      "Type": "katalogda_yok",
+      "Query": "çay",
+      "ours": [
+        "nane"
+      ],
+      "baseline": [
+        "nane"
+      ]
+    },
+    {
+      "Id": "katalogda_yok-09",
+      "Type": "katalogda_yok",
+      "Query": "dana kıyma",
+      "ours": [],
+      "baseline": []
+    },
+    {
+      "Id": "katalogda_yok-11",
+      "Type": "katalogda_yok",
+      "Query": "hindistan cevizi",
+      "ours": [
+        "ceviz"
+      ],
+      "baseline": []
+    },
+    {
+      "Id": "katalogda_yok-13",
+      "Type": "katalogda_yok",
+      "Query": "enginar",
+      "ours": [],
+      "baseline": []
+    },
+    {
+      "Id": "katalogda_yok-15",
+      "Type": "katalogda_yok",
+      "Query": "mısır",
+      "ours": [],
+      "baseline": []
+    },
+    {
+      "Id": "katalogda_yok-17",
+      "Type": "katalogda_yok",
+      "Query": "şeker",
+      "ours": [],
+      "baseline": []
+    },
+    {
+      "Id": "katalogda_yok-19",
+      "Type": "katalogda_yok",
+      "Query": "makarna",
+      "ours": [],
+      "baseline": []
+    },
+    {
+      "Id": "katalogda_yok-21",
+      "Type": "katalogda_yok",
+      "Query": "tereyağı",
+      "ours": [],
+      "baseline": []
+    },
+    {
+      "Id": "katalogda_yok-23",
+      "Type": "katalogda_yok",
+      "Query": "kola",
+      "ours": [],
+      "baseline": [
+        "mandalina",
+        "armut"
+      ]
+    }
+  ]
+}

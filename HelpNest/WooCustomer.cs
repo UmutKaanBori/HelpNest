@@ -259,6 +259,8 @@ public static class WooCustomerAuth
         // Prompt 03: WooCommerce'te iade kaydı varsa onaylı iade talepleri "iade edildi" olur.
         if (status == "refunded" || order.TryGetProperty("refunds", out var refunds) && refunds.ValueKind == JsonValueKind.Array && refunds.GetArrayLength() > 0)
             WooReturns.MarkRefunded(db, store, orderId);
+        // Prompt 06: öneriden/sohbetten sonra alınan ürünler (son 7 gün, aynı müşteri özeti). Neden-sonuç değil, eşleştirme.
+        Recommend.Attribute(db, store, order, now);
         if (customerId <= 0) return 0;
         var tickets = db.Rows("""
             SELECT b.ticket_id FROM hn.widget_customer_bindings b JOIN hn.tickets t ON t.id=b.ticket_id

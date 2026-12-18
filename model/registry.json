@@ -307,6 +307,51 @@
       "created_at": "2026-12-09T00:00:00+00:00",
       "sha256": "7e4b36eabdbb0ce90f15b9770ae8e0b414434d0b9fa21c8bd698efeae3f737b5",
       "size_bytes": 6256265
+    },
+    {
+      "name": "recommend-assoc",
+      "version": "2026.12.18-2224",
+      "task": "recommendation",
+      "status": "active",
+      "file": "model/recommend/rules.json",
+      "input": "sepetteki ürün anahtarları (sku)",
+      "classes": [],
+      "metrics": {
+        "test": {
+          "model": {
+            "n": 1885,
+            "hit_at_3": 0.5947,
+            "mrr_at_10": 0.4975,
+            "coverage": 0.413
+          },
+          "popular": {
+            "n": 1885,
+            "hit_at_3": 0.3825,
+            "mrr_at_10": 0.3328,
+            "coverage": 0.2391
+          },
+          "random_same_category": {
+            "n": 1885,
+            "hit_at_3": 0.1114,
+            "mrr_at_10": 0.1088,
+            "coverage": 1.0
+          },
+          "itemcf": {
+            "n": 1885,
+            "hit_at_3": 0.5549,
+            "mrr_at_10": 0.4565,
+            "coverage": 0.5652
+          }
+        },
+        "method": "rules",
+        "min_count": 20,
+        "synthetic": true
+      },
+      "data_card": "ml/data/DATA_CARD.md",
+      "model_card": "ml/recommend/RAPOR.md",
+      "created_at": "2026-12-18T22:24:29+03:00",
+      "sha256": "587e6085bdd0a9f234ef6e594122807e3542f8e4f76ed2b0329c36ab99a4eeef",
+      "size_bytes": 14044
     }
   ]
 }

@@ -33,6 +33,7 @@ public static class SiteConnectApi
         ("GET", new(@"^/api/woo-returns/\d{1,12}/photos/[1-3]$")), ("POST", new(@"^/api/woo-returns/\d{1,12}/(approve|reject)$")),
         ("POST", new(@"^/api/woo-returns/\d{1,12}/alerts/\d{1,12}/feedback$")),
         ("GET", new(@"^/api/woo-returns/product-classes$")), ("PUT", new(@"^/api/woo-returns/product-classes$")),
+        ("GET", new(@"^/api/recommend/report$")), ("PUT", new(@"^/api/recommend/settings$")), ("GET", new(@"^/api/recommend/models$")), ("POST", new(@"^/api/recommend/retrain$")),
         ("GET", new(@"^/api/site-knowledge$")), ("PUT", new(@"^/api/site-knowledge/exclude$")), ("POST", new(@"^/api/site-knowledge/test$")),
     ];
 

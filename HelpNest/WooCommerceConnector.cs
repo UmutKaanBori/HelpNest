@@ -181,6 +181,71 @@ public sealed class WooCommerceConnector : IStoreConnector
             inStock = stockStatus == "instock", stockStatus };
     }
 
+    static string StripHtml(string s) => System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(s, "<[^>]+>", " ")).Trim();
+
+    /// <summary>Prompt 06: arama dizini için yayımlanmış ürünler (ad, açıklama, kategori, etiket). Fiyat ve stok dizine girmez.</summary>
+    public async Task<List<CatalogProduct>> ListCatalogAsync(int maxPages = 10, CancellationToken ct = default)
+    {
+        var list = new List<CatalogProduct>();
+        for (int page = 1; page <= maxPages; page++)
+        {
+            var arr = await GetAsync($"products?status=publish&per_page=100&page={page}", ct);
+            if (arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() == 0) break;
+            foreach (var p in arr.EnumerateArray())
+            {
+                string Str(string k) => p.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+                List<string> Names(string k) => p.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Array
+                    ? v.EnumerateArray().Select(x => x.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "").Where(x => x != "").ToList() : [];
+                var cats = Names("categories");
+                list.Add(new CatalogProduct(p.GetProperty("id").GetInt64(), Str("sku"), StripHtml(Str("name")), cats.FirstOrDefault() ?? "", Names("tags"),
+                    (StripHtml(Str("short_description")) + ". " + StripHtml(Str("description"))).Trim(' ', '.')));
+            }
+            if (arr.GetArrayLength() < 100) break;
+        }
+        return list;
+    }
+
+    /// <summary>Prompt 06: canlı fiyat ve stok (her öneri ve arama sonucunda; metinden ya da tarayıcıdan hiç alınmaz).</summary>
+    public async Task<Dictionary<long, LiveProduct>> LiveProductsAsync(IEnumerable<long> ids, CancellationToken ct = default)
+    {
+        var idList = ids.Distinct().Take(100).ToList();
+        var res = new Dictionary<long, LiveProduct>();
+        if (idList.Count == 0) return res;
+        var arr = await GetAsync($"products?include={string.Join(",", idList)}&per_page={idList.Count}", ct);
+        if (arr.ValueKind != JsonValueKind.Array) throw new StoreError(502, "WooCommerce ürün listesi geçersiz.");
+        foreach (var p in arr.EnumerateArray())
+        {
+            long id = p.GetProperty("id").GetInt64();
+            long? price = p.TryGetProperty("price", out var pr) && pr.ValueKind == JsonValueKind.String ? Kurus(pr.GetString() ?? "") : null;
+            if (price == null) continue;
+            int? stock = p.TryGetProperty("stock_quantity", out var q) && q.ValueKind == JsonValueKind.Number ? q.GetInt32() : null;
+            bool inStock = p.TryGetProperty("stock_status", out var s) && s.GetString() == "instock";
+            res[id] = new LiveProduct(id, StripHtml(p.GetProperty("name").GetString() ?? ""), price.Value, inStock, stock);
+        }
+        return res;
+    }
+
+    /// <summary>Prompt 06 yeniden eğitim: son N ayın siparişlerinden yalnızca tarih ve ürün kimlikleri (müşteri adı, adresi, e-postası alınmaz).</summary>
+    public async Task<List<(long OrderId, DateTime CreatedUtc, List<long> Products)>> ListOrderBasketsAsync(DateTime afterUtc, int maxPages = 50, CancellationToken ct = default)
+    {
+        var res = new List<(long, DateTime, List<long>)>();
+        string after = Uri.EscapeDataString(afterUtc.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture));
+        for (int page = 1; page <= maxPages; page++)
+        {
+            var arr = await GetAsync($"orders?after={after}&per_page=100&page={page}&status=completed,processing&_fields=id,date_created_gmt,line_items", ct);
+            if (arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() == 0) break;
+            foreach (var o in arr.EnumerateArray())
+            {
+                var ids = o.TryGetProperty("line_items", out var li) && li.ValueKind == JsonValueKind.Array
+                    ? li.EnumerateArray().Select(x => x.TryGetProperty("product_id", out var p) && p.TryGetInt64(out var v) ? v : 0).Where(v => v > 0).Distinct().ToList() : [];
+                DateTime.TryParse(o.TryGetProperty("date_created_gmt", out var d) ? d.GetString() : "", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var created);
+                if (ids.Count > 0) res.Add((o.GetProperty("id").GetInt64(), created, ids));
+            }
+            if (arr.GetArrayLength() < 100) break;
+        }
+        return res;
+    }
+
     public async Task<object> SearchProductsAsync(long storeId, string query, int limit = 20, CancellationToken ct = default)
     {
         int count = Math.Clamp(limit, 1, 50);

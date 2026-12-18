@@ -26,3 +26,5 @@ helpnest_models/
 
 # Eklenti paket çıktısı (tools/wp-dev/paketle.py)
 dist/
+
+ml/data/out/

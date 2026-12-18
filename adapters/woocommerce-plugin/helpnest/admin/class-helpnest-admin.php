@@ -137,7 +137,7 @@ case 'helpnest-train':
 echo '<p class="description">' . esc_html__( 'Asistanın cevaplayamadığı sorular benzerliğe göre gruplanır. Bir gruba cevabı bir kez yazın; cevap bilgi bankasına eklenir.', 'helpnest' ) . '</p><div id="helpnest-train"></div>';
 break;
 case 'helpnest-insights':
-echo '<p>' . esc_html__( 'Soru eğilimleri, yorum analizi ve talep tahmini sonraki sürümlerde eklenecek.', 'helpnest' ) . '</p>';
+echo '<div id="helpnest-insights"><p class="description">' . esc_html__( 'Yükleniyor…', 'helpnest' ) . '</p></div>';
 break;
 case 'helpnest-models':
 echo '<p class="description">' . esc_html__( 'HelpNest sunucusunda çalışan modeller. Her model açılışta SHA-256 özetiyle doğrulanır.', 'helpnest' ) . '</p><div id="helpnest-models"></div>';

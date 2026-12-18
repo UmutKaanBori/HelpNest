@@ -1,0 +1,150 @@
+{"id": "ad-00", "type": "ad", "query": "domates", "relevance": {"domates": 2}, "split": "dev"}
+{"id": "ad-01", "type": "ad", "query": "elma", "relevance": {"elma": 2}, "split": "test"}
+{"id": "ad-02", "type": "ad", "query": "muz", "relevance": {"muz": 2}, "split": "dev"}
+{"id": "ad-03", "type": "ad", "query": "portakal", "relevance": {"portakal": 2}, "split": "test"}
+{"id": "ad-04", "type": "ad", "query": "salatalık", "relevance": {"salatalik": 2}, "split": "dev"}
+{"id": "ad-05", "type": "ad", "query": "patates", "relevance": {"patates": 2}, "split": "test"}
+{"id": "ad-06", "type": "ad", "query": "çilek", "relevance": {"cilek": 2}, "split": "dev"}
+{"id": "ad-07", "type": "ad", "query": "havuç", "relevance": {"havuc": 2}, "split": "test"}
+{"id": "ad-08", "type": "ad", "query": "maydanoz", "relevance": {"maydanoz": 2}, "split": "dev"}
+{"id": "ad-09", "type": "ad", "query": "kırmızı mercimek", "relevance": {"mercimek": 2}, "split": "test"}
+{"id": "ad-10", "type": "ad", "query": "biber", "relevance": {"dolmalik-biber": 2, "sivri-biber": 2}, "split": "dev"}
+{"id": "ad-11", "type": "ad", "query": "dolmalık biber", "relevance": {"dolmalik-biber": 2, "sivri-biber": 1}, "split": "test"}
+{"id": "ad-12", "type": "ad", "query": "ceviz", "relevance": {"ceviz": 2}, "split": "dev"}
+{"id": "ad-13", "type": "ad", "query": "bal", "relevance": {"bal": 2}, "split": "test"}
+{"id": "ad-14", "type": "ad", "query": "zeytin", "relevance": {"zeytin": 2}, "split": "dev"}
+{"id": "ad-15", "type": "ad", "query": "mandalina", "relevance": {"mandalina": 2, "portakal": 1}, "split": "test"}
+{"id": "ad-16", "type": "ad", "query": "kivi", "relevance": {"kivi": 2}, "split": "dev"}
+{"id": "ad-17", "type": "ad", "query": "bamya", "relevance": {"bamya": 2}, "split": "test"}
+{"id": "ad-18", "type": "ad", "query": "mantar", "relevance": {"mantar": 2}, "split": "dev"}
+{"id": "ad-19", "type": "ad", "query": "roka", "relevance": {"roka": 2}, "split": "test"}
+{"id": "ad-20", "type": "ad", "query": "2 kilo domates", "relevance": {"domates": 2}, "split": "dev"}
+{"id": "ad-21", "type": "ad", "query": "1 kg patates", "relevance": {"patates": 2}, "split": "test"}
+{"id": "ad-22", "type": "ad", "query": "bir demet dereotu", "relevance": {"dereotu": 2}, "split": "dev"}
+{"id": "ad-23", "type": "ad", "query": "pirinç", "relevance": {"pirinc": 2}, "split": "test"}
+{"id": "ad-24", "type": "ad", "query": "kuru kayısı", "relevance": {"kayisi": 2}, "split": "dev"}
+{"id": "yazim-00", "type": "yazim", "query": "domatez", "relevance": {"domates": 2}, "split": "dev"}
+{"id": "yazim-01", "type": "yazim", "query": "salatlık", "relevance": {"salatalik": 2}, "split": "test"}
+{"id": "yazim-02", "type": "yazim", "query": "patatez", "relevance": {"patates": 2}, "split": "dev"}
+{"id": "yazim-03", "type": "yazim", "query": "portakl", "relevance": {"portakal": 2}, "split": "test"}
+{"id": "yazim-04", "type": "yazim", "query": "cilek", "relevance": {"cilek": 2}, "split": "dev"}
+{"id": "yazim-05", "type": "yazim", "query": "mandelina", "relevance": {"mandalina": 2}, "split": "test"}
+{"id": "yazim-06", "type": "yazim", "query": "havuc", "relevance": {"havuc": 2}, "split": "dev"}
+{"id": "yazim-07", "type": "yazim", "query": "maydonoz", "relevance": {"maydanoz": 2}, "split": "test"}
+{"id": "yazim-08", "type": "yazim", "query": "brokolı", "relevance": {"brokoli": 2}, "split": "dev"}
+{"id": "yazim-09", "type": "yazim", "query": "ıspanak", "relevance": {"ispanak": 2}, "split": "test"}
+{"id": "yazim-10", "type": "yazim", "query": "karnıbahar", "relevance": {"karnabahar": 2}, "split": "dev"}
+{"id": "yazim-11", "type": "yazim", "query": "pırasa", "relevance": {"pirasa": 2}, "split": "test"}
+{"id": "yazim-12", "type": "yazim", "query": "patlıcam", "relevance": {"patlican": 2}, "split": "dev"}
+{"id": "yazim-13", "type": "yazim", "query": "sarmısak", "relevance": {"sarimsak": 2}, "split": "test"}
+{"id": "yazim-14", "type": "yazim", "query": "avakado", "relevance": {"avokado": 2}, "split": "dev"}
+{"id": "yazim-15", "type": "yazim", "query": "bulgr", "relevance": {"bulgur": 2}, "split": "test"}
+{"id": "yazim-16", "type": "yazim", "query": "mercimk", "relevance": {"mercimek": 2}, "split": "dev"}
+{"id": "yazim-17", "type": "yazim", "query": "kudretnarı", "relevance": {"kudret-nari": 2}, "split": "test"}
+{"id": "yazim-18", "type": "yazim", "query": "greyfrut", "relevance": {"greyfurt": 2}, "split": "dev"}
+{"id": "yazim-19", "type": "yazim", "query": "seftali", "relevance": {"seftali": 2}, "split": "test"}
+{"id": "yazim-20", "type": "yazim", "query": "karpz", "relevance": {"karpuz": 2}, "split": "dev"}
+{"id": "yazim-21", "type": "yazim", "query": "armt", "relevance": {"armut": 2}, "split": "test"}
+{"id": "yazim-22", "type": "yazim", "query": "uzum", "relevance": {"uzum": 2}, "split": "dev"}
+{"id": "yazim-23", "type": "yazim", "query": "kirazz", "relevance": {"kiraz": 2}, "split": "test"}
+{"id": "yazim-24", "type": "yazim", "query": "limonn", "relevance": {"limon": 2}, "split": "dev"}
+{"id": "amac-00", "type": "amac", "query": "salata için ne alayım", "relevance": {"domates": 2, "salatalik": 2, "marul": 2, "maydanoz": 1, "roka": 1, "yesil-sogan": 1, "limon": 1, "nar": 1, "dereotu": 1}, "split": "dev"}
+{"id": "amac-01", "type": "amac", "query": "çoban salatası malzemeleri", "relevance": {"domates": 2, "salatalik": 2, "maydanoz": 2, "sogan": 1, "sivri-biber": 1, "limon": 1}, "split": "test"}
+{"id": "amac-02", "type": "amac", "query": "kahvaltılık bir şeyler", "relevance": {"zeytin": 2, "bal": 2, "domates": 2, "salatalik": 2, "avokado": 1, "ceviz": 1, "sivri-biber": 1, "muz": 1, "kivi": 1, "greyfurt": 1, "yesil-sogan": 1}, "split": "dev"}
+{"id": "amac-03", "type": "amac", "query": "menemen yapacağım", "relevance": {"domates": 2, "sivri-biber": 2, "sogan": 1}, "split": "test"}
+{"id": "amac-04", "type": "amac", "query": "çorba için sebze", "relevance": {"havuc": 2, "patates": 2, "pirasa": 2, "domates": 1, "sogan": 1, "brokoli": 1, "mercimek": 1}, "split": "dev"}
+{"id": "amac-05", "type": "amac", "query": "mercimek çorbası", "relevance": {"mercimek": 2, "sogan": 1, "havuc": 1, "limon": 1}, "split": "test"}
+{"id": "amac-06", "type": "amac", "query": "smoothie için meyve", "relevance": {"muz": 2, "mango": 2, "cilek": 1}, "split": "dev"}
+{"id": "amac-07", "type": "amac", "query": "taze sıkma meyve suyu", "relevance": {"portakal": 2, "greyfurt": 1, "nar": 1, "limon": 1}, "split": "test"}
+{"id": "amac-08", "type": "amac", "query": "limonata yapmak istiyorum", "relevance": {"limon": 2, "nane": 1}, "split": "dev"}
+{"id": "amac-09", "type": "amac", "query": "cacık için", "relevance": {"salatalik": 2, "dereotu": 1, "sarimsak": 1, "nane": 1}, "split": "test"}
+{"id": "amac-10", "type": "amac", "query": "dolma yapacağım", "relevance": {"dolmalik-biber": 2, "pirinc": 2}, "split": "dev"}
+{"id": "amac-11", "type": "amac", "query": "kızartma için", "relevance": {"patates": 2, "karnabahar": 1}, "split": "test"}
+{"id": "amac-12", "type": "amac", "query": "pilav için", "relevance": {"pirinc": 2, "bulgur": 2}, "split": "dev"}
+{"id": "amac-13", "type": "amac", "query": "reçel yapmak için meyve", "relevance": {"cilek": 2, "seftali": 2}, "split": "test"}
+{"id": "amac-14", "type": "amac", "query": "pasta ve tatlı yapımı", "relevance": {"cilek": 2, "ceviz": 1, "elma": 1}, "split": "dev"}
+{"id": "amac-15", "type": "amac", "query": "fırın yemeği için sebze", "relevance": {"patates": 2, "kabak": 2, "patlican": 2, "dolmalik-biber": 1, "karnabahar": 1, "mantar": 1}, "split": "test"}
+{"id": "amac-16", "type": "amac", "query": "karnıyarık malzemesi", "relevance": {"patlican": 2, "domates": 1, "sogan": 1, "dolmalik-biber": 1}, "split": "dev"}
+{"id": "amac-17", "type": "amac", "query": "mücver yapacağım", "relevance": {"kabak": 2, "dereotu": 1}, "split": "test"}
+{"id": "amac-18", "type": "amac", "query": "pizza malzemesi", "relevance": {"mantar": 2, "roka": 1, "domates": 1}, "split": "dev"}
+{"id": "amac-19", "type": "amac", "query": "guacamole", "relevance": {"avokado": 2, "limon": 1}, "split": "test"}
+{"id": "amac-20", "type": "amac", "query": "tabule için", "relevance": {"maydanoz": 2, "bulgur": 2, "domates": 1, "limon": 1, "nane": 1}, "split": "dev"}
+{"id": "amac-21", "type": "amac", "query": "kısır yapacağım", "relevance": {"bulgur": 2, "maydanoz": 1, "domates": 1, "nane": 1, "yesil-sogan": 1}, "split": "test"}
+{"id": "amac-22", "type": "amac", "query": "çocuğumun beslenme çantası için", "relevance": {"mandalina": 2, "elma": 2, "kayisi": 2, "muz": 1, "uzum": 1, "havuc": 1}, "split": "dev"}
+{"id": "amac-23", "type": "amac", "query": "atıştırmalık bir şey", "relevance": {"elma": 2, "uzum": 2, "kayisi": 2, "ceviz": 2, "havuc": 1, "kiraz": 1}, "split": "test"}
+{"id": "amac-24", "type": "amac", "query": "meyve sepeti hazırlayacağım", "relevance": {"elma": 2, "muz": 1, "portakal": 1, "mandalina": 1, "armut": 1, "uzum": 1}, "split": "dev"}
+{"id": "ozellik-00", "type": "ozellik", "query": "tatlı bir meyve", "relevance": {"muz": 2, "mango": 2, "uzum": 2, "karpuz": 2, "seftali": 2, "armut": 2, "cilek": 1, "elma": 1, "mandalina": 1, "kiraz": 1}, "split": "dev"}
+{"id": "ozellik-01", "type": "ozellik", "query": "c vitamini yüksek", "relevance": {"portakal": 2, "kivi": 2, "limon": 2, "mandalina": 2, "cilek": 1, "greyfurt": 1, "brokoli": 1, "dolmalik-biber": 1}, "split": "test"}
+{"id": "ozellik-02", "type": "ozellik", "query": "ekşi meyve", "relevance": {"limon": 2, "kivi": 2, "nar": 2, "greyfurt": 2}, "split": "dev"}
+{"id": "ozellik-03", "type": "ozellik", "query": "çocuklar için tatlı meyve", "relevance": {"muz": 2, "mandalina": 2, "elma": 2, "cilek": 1, "uzum": 1, "armut": 1, "kayisi": 1}, "split": "test"}
+{"id": "ozellik-04", "type": "ozellik", "query": "yaz meyvesi", "relevance": {"karpuz": 2, "seftali": 2, "kiraz": 2, "cilek": 1}, "split": "dev"}
+{"id": "ozellik-05", "type": "ozellik", "query": "kış meyvesi", "relevance": {"portakal": 2, "mandalina": 2, "kivi": 2, "greyfurt": 2, "nar": 1}, "split": "test"}
+{"id": "ozellik-06", "type": "ozellik", "query": "acı sebze", "relevance": {"sivri-biber": 2, "kudret-nari": 2, "roka": 1}, "split": "dev"}
+{"id": "ozellik-07", "type": "ozellik", "query": "serinletici bir şey", "relevance": {"karpuz": 2, "salatalik": 2, "nane": 1}, "split": "test"}
+{"id": "ozellik-08", "type": "ozellik", "query": "kolay soyulan meyve", "relevance": {"mandalina": 2, "muz": 1}, "split": "dev"}
+{"id": "ozellik-09", "type": "ozellik", "query": "çekirdeksiz üzüm", "relevance": {"uzum": 2}, "split": "test"}
+{"id": "ozellik-10", "type": "ozellik", "query": "yumuşak meyve", "relevance": {"muz": 2, "armut": 2}, "split": "dev"}
+{"id": "ozellik-11", "type": "ozellik", "query": "turunçgil", "relevance": {"portakal": 2, "mandalina": 2, "limon": 2, "greyfurt": 2}, "split": "test"}
+{"id": "ozellik-12", "type": "ozellik", "query": "tropikal meyve", "relevance": {"mango": 2, "avokado": 1}, "split": "dev"}
+{"id": "ozellik-13", "type": "ozellik", "query": "yeşillik", "relevance": {"maydanoz": 2, "dereotu": 2, "roka": 2, "marul": 2, "nane": 2, "yesil-sogan": 2}, "split": "test"}
+{"id": "ozellik-14", "type": "ozellik", "query": "bakliyat", "relevance": {"mercimek": 2, "bulgur": 2, "pirinc": 1}, "split": "dev"}
+{"id": "ozellik-15", "type": "ozellik", "query": "kuruyemiş", "relevance": {"ceviz": 2, "kayisi": 1}, "split": "test"}
+{"id": "ozellik-16", "type": "ozellik", "query": "kuru meyve", "relevance": {"kayisi": 2}, "split": "dev"}
+{"id": "ozellik-17", "type": "ozellik", "query": "sağlıklı sebze", "relevance": {"brokoli": 2, "ispanak": 1}, "split": "test"}
+{"id": "ozellik-18", "type": "ozellik", "query": "demir içeren sebze", "relevance": {"ispanak": 2}, "split": "dev"}
+{"id": "ozellik-19", "type": "ozellik", "query": "çıtır yeşillik", "relevance": {"marul": 2, "salatalik": 1}, "split": "test"}
+{"id": "ozellik-20", "type": "ozellik", "query": "sulu meyve", "relevance": {"karpuz": 2, "seftali": 2, "portakal": 2, "uzum": 1, "nar": 1}, "split": "dev"}
+{"id": "ozellik-21", "type": "ozellik", "query": "sonbahar meyvesi", "relevance": {"armut": 2, "nar": 2, "uzum": 1}, "split": "test"}
+{"id": "ozellik-22", "type": "ozellik", "query": "egzotik meyve", "relevance": {"mango": 2, "kudret-nari": 1, "avokado": 1}, "split": "dev"}
+{"id": "ozellik-23", "type": "ozellik", "query": "zeytinyağlı yemeklik sebze", "relevance": {"bamya": 2, "pirasa": 2, "kabak": 1}, "split": "test"}
+{"id": "ozellik-24", "type": "ozellik", "query": "şifalı sebze", "relevance": {"kudret-nari": 2}, "split": "dev"}
+{"id": "olumsuz-00", "type": "olumsuz", "query": "acı olmayan biber", "relevance": {"dolmalik-biber": 2}, "split": "dev"}
+{"id": "olumsuz-01", "type": "olumsuz", "query": "acısız biber", "relevance": {"dolmalik-biber": 2}, "split": "test"}
+{"id": "olumsuz-02", "type": "olumsuz", "query": "ekşi olmayan meyve", "relevance": {"muz": 2, "mango": 2, "uzum": 2, "armut": 2, "karpuz": 2, "seftali": 1, "elma": 1, "kiraz": 1}, "split": "dev"}
+{"id": "olumsuz-03", "type": "olumsuz", "query": "50 TL altı meyve", "relevance": {"elma": 2, "portakal": 2, "mandalina": 2, "karpuz": 2, "limon": 2, "greyfurt": 2, "nar": 2, "avokado": 2}, "split": "test"}
+{"id": "olumsuz-04", "type": "olumsuz", "query": "30 liradan ucuz sebze", "relevance": {"havuc": 2, "patates": 2, "sogan": 2, "salatalik": 2, "pirasa": 2, "kabak": 2, "sarimsak": 2}, "split": "dev"}
+{"id": "olumsuz-05", "type": "olumsuz", "query": "20 TL altı yeşillik", "relevance": {"maydanoz": 2, "dereotu": 2, "roka": 2, "marul": 2, "nane": 2, "yesil-sogan": 2}, "split": "test"}
+{"id": "olumsuz-06", "type": "olumsuz", "query": "tatlı olmayan meyve", "relevance": {"limon": 2, "greyfurt": 2, "kivi": 1, "nar": 1, "avokado": 1}, "split": "dev"}
+{"id": "olumsuz-07", "type": "olumsuz", "query": "çekirdeksiz meyve", "relevance": {"uzum": 2, "muz": 1}, "split": "test"}
+{"id": "olumsuz-08", "type": "olumsuz", "query": "40 TL altı c vitamini yüksek meyve", "relevance": {"portakal": 2, "mandalina": 2, "limon": 2}, "split": "dev"}
+{"id": "olumsuz-09", "type": "olumsuz", "query": "100 TL altı kuru gıda", "relevance": {"mercimek": 2, "bulgur": 2, "pirinc": 2}, "split": "test"}
+{"id": "olumsuz-10", "type": "olumsuz", "query": "yaz meyvesi olmayan meyve", "relevance": {"portakal": 2, "mandalina": 2, "kivi": 2, "greyfurt": 2, "elma": 1, "muz": 1, "armut": 1, "nar": 1}, "split": "dev"}
+{"id": "olumsuz-11", "type": "olumsuz", "query": "acı olmayan yeşillik", "relevance": {"maydanoz": 2, "dereotu": 2, "marul": 2, "nane": 2, "yesil-sogan": 2}, "split": "test"}
+{"id": "olumsuz-12", "type": "olumsuz", "query": "en fazla 15 lira sebze", "relevance": {"sogan": 2}, "split": "dev"}
+{"id": "olumsuz-13", "type": "olumsuz", "query": "pahalı olmayan kahvaltılık", "relevance": {"domates": 2, "salatalik": 2, "zeytin": 1}, "split": "test"}
+{"id": "olumsuz-14", "type": "olumsuz", "query": "kızartma olmayan patates yemeği", "relevance": {"patates": 2}, "split": "dev"}
+{"id": "olumsuz-15", "type": "olumsuz", "query": "şekersiz atıştırmalık", "relevance": {"havuc": 2, "ceviz": 2, "elma": 1}, "split": "test"}
+{"id": "olumsuz-16", "type": "olumsuz", "query": "tuzsuz kuruyemiş", "relevance": {"ceviz": 2}, "split": "dev"}
+{"id": "olumsuz-17", "type": "olumsuz", "query": "sütsüz smoothie meyvesi", "relevance": {"muz": 2, "mango": 2, "cilek": 1}, "split": "test"}
+{"id": "olumsuz-18", "type": "olumsuz", "query": "50 TL üstü kuru gıda", "relevance": {"ceviz": 2, "kayisi": 2, "zeytin": 2, "bal": 2, "pirinc": 2}, "split": "dev"}
+{"id": "olumsuz-19", "type": "olumsuz", "query": "acısız kahvaltılık sebze", "relevance": {"domates": 2, "salatalik": 2, "dolmalik-biber": 1}, "split": "test"}
+{"id": "olumsuz-20", "type": "olumsuz", "query": "ekşi olmayan turunçgil", "relevance": {"mandalina": 2, "portakal": 2}, "split": "dev"}
+{"id": "olumsuz-21", "type": "olumsuz", "query": "30 TL altı meyve", "relevance": {"karpuz": 2, "limon": 2}, "split": "test"}
+{"id": "olumsuz-22", "type": "olumsuz", "query": "10 TL altı yeşillik", "relevance": {"maydanoz": 2, "dereotu": 2, "nane": 2, "yesil-sogan": 2}, "split": "dev"}
+{"id": "olumsuz-23", "type": "olumsuz", "query": "pahalı olmayan meyve", "relevance": {"karpuz": 2, "limon": 2, "mandalina": 2, "portakal": 2}, "split": "test"}
+{"id": "olumsuz-24", "type": "olumsuz", "query": "acı olmayan sebze", "relevance": {"domates": 2, "salatalik": 2, "dolmalik-biber": 2, "havuc": 2, "patates": 2, "kabak": 1}, "split": "dev"}
+{"id": "katalogda_yok-00", "type": "katalogda_yok", "query": "ekmek", "relevance": {}, "split": "dev"}
+{"id": "katalogda_yok-01", "type": "katalogda_yok", "query": "tavuk göğsü", "relevance": {}, "split": "test"}
+{"id": "katalogda_yok-02", "type": "katalogda_yok", "query": "deterjan", "relevance": {}, "split": "dev"}
+{"id": "katalogda_yok-03", "type": "katalogda_yok", "query": "süt", "relevance": {}, "split": "test"}
+{"id": "katalogda_yok-04", "type": "katalogda_yok", "query": "yoğurt", "relevance": {}, "split": "dev"}
+{"id": "katalogda_yok-05", "type": "katalogda_yok", "query": "beyaz peynir", "relevance": {}, "split": "test"}
+{"id": "katalogda_yok-06", "type": "katalogda_yok", "query": "kahve", "relevance": {}, "split": "dev"}
+{"id": "katalogda_yok-07", "type": "katalogda_yok", "query": "çay", "relevance": {}, "split": "test"}
+{"id": "katalogda_yok-08", "type": "katalogda_yok", "query": "çikolata", "relevance": {}, "split": "dev"}
+{"id": "katalogda_yok-09", "type": "katalogda_yok", "query": "dana kıyma", "relevance": {}, "split": "test"}
+{"id": "katalogda_yok-10", "type": "katalogda_yok", "query": "ananas", "relevance": {}, "split": "dev"}
+{"id": "katalogda_yok-11", "type": "katalogda_yok", "query": "hindistan cevizi", "relevance": {}, "split": "test"}
+{"id": "katalogda_yok-12", "type": "katalogda_yok", "query": "kuşkonmaz", "relevance": {}, "split": "dev"}
+{"id": "katalogda_yok-13", "type": "katalogda_yok", "query": "enginar", "relevance": {}, "split": "test"}
+{"id": "katalogda_yok-14", "type": "katalogda_yok", "query": "bezelye", "relevance": {}, "split": "dev"}
+{"id": "katalogda_yok-15", "type": "katalogda_yok", "query": "mısır", "relevance": {}, "split": "test"}
+{"id": "katalogda_yok-16", "type": "katalogda_yok", "query": "fasulye", "relevance": {}, "split": "dev"}
+{"id": "katalogda_yok-17", "type": "katalogda_yok", "query": "şeker", "relevance": {}, "split": "test"}
+{"id": "katalogda_yok-18", "type": "katalogda_yok", "query": "un", "relevance": {}, "split": "dev"}
+{"id": "katalogda_yok-19", "type": "katalogda_yok", "query": "makarna", "relevance": {}, "split": "test"}
+{"id": "katalogda_yok-20", "type": "katalogda_yok", "query": "salça", "relevance": {}, "split": "dev"}
+{"id": "katalogda_yok-21", "type": "katalogda_yok", "query": "tereyağı", "relevance": {}, "split": "test"}
+{"id": "katalogda_yok-22", "type": "katalogda_yok", "query": "dondurma", "relevance": {}, "split": "dev"}
+{"id": "katalogda_yok-23", "type": "katalogda_yok", "query": "kola", "relevance": {}, "split": "test"}
+{"id": "katalogda_yok-24", "type": "katalogda_yok", "query": "bebek maması", "relevance": {}, "split": "dev"}

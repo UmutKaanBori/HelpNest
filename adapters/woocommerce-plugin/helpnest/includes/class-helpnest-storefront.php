@@ -14,6 +14,7 @@ class HelpNest_Storefront {
 
 	public static function init() {
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
+		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
 	}
 
 	/** Widget yalnızca bağlantı kuruluysa, widget anahtarı açıldıysa ve sahip "mağazada göster"i açtıysa yüklenir. */
@@ -29,12 +30,61 @@ class HelpNest_Storefront {
 		$s   = HelpNest_Settings::get();
 		$src = $s['server_url'] . '/widget.js?key=' . rawurlencode( $s['widget_key'] );
 		wp_enqueue_script( 'helpnest-widget', esc_url_raw( $src ), array(), null, array( 'in_footer' => true, 'strategy' => 'defer' ) );
+		// Prompt 06: sohbetten sepete ekleme. Betik yalnızca HelpNest çerçevesinden (köken + kaynak pencere) gelen imzalı belirteci kabul eder.
+		if ( class_exists( 'WooCommerce' ) ) {
+			wp_enqueue_script( 'helpnest-cart', HELPNEST_URL . 'assets/helpnest-cart.js', array(), HELPNEST_VERSION, array( 'in_footer' => true, 'strategy' => 'defer' ) );
+			wp_localize_script(
+				'helpnest-cart',
+				'HelpNestCart',
+				array(
+					'origin'     => untrailingslashit( $s['server_url'] ),
+					'verify'     => esc_url_raw( rest_url( 'helpnest/v1/cart-verify' ) ),
+					'restNonce'  => wp_create_nonce( 'wp_rest' ),
+					'storeApi'   => esc_url_raw( rest_url( 'wc/store/v1/cart/add-item' ) ),
+					'storeNonce' => wp_create_nonce( 'wc_store_api' ),
+				)
+			);
+		}
 		$token = self::customer_token( $s['widget_key'] );
 		if ( '' !== $token ) {
 			wp_add_inline_script( 'helpnest-widget', 'window.HelpNestCustomer = ' . wp_json_encode( array( 'token' => $token ) ) . ';', 'before' );
 		}
 	}
 
+	public static function routes() {
+		register_rest_route(
+			'helpnest/v1',
+			'/cart-verify',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'cart_verify' ),
+				'permission_callback' => '__return_true', // misafir de sepete ekleyebilir; yetki imzalı belirteçten gelir
+			)
+		);
+	}
+	/**
+	 * Belirteci doğrular (imza, süre, tek kullanım) ve ürünün satılabilir olduğunu denetler. Sepete ekleme tarayıcıda Store API ile yapılır;
+	 * fiyatı WooCommerce kendi kaydından hesaplar.
+	 *
+	 * @param WP_REST_Request $request İstek.
+	 */
+	public static function cart_verify( WP_REST_Request $request ) {
+		$token = (string) $request->get_param( 'token' );
+		$r     = helpnest_verify_cart_token( HelpNest_Settings::secrets()['link_secret'], $token, time() );
+		if ( ! is_array( $r ) ) {
+			return new WP_REST_Response( array( 'detail' => 'Sepet belirteci geçersiz: ' . $r ), 403 );
+		}
+		$used = 'helpnest_cart_' . $r['n'];
+		if ( get_transient( $used ) ) {
+			return new WP_REST_Response( array( 'detail' => 'Sepet belirteci geçersiz: tekrar kullanıldı' ), 403 );
+		}
+		set_transient( $used, 1, max( 60, $r['x'] - time() + 60 ) );
+		$product = wc_get_product( $r['p'] );
+		if ( ! $product || 'publish' !== $product->get_status() || ! $product->is_purchasable() || ! $product->is_in_stock() ) {
+			return new WP_REST_Response( array( 'detail' => 'Ürün şu an satın alınamıyor.' ), 409 );
+		}
+		return new WP_REST_Response( array( 'id' => $product->get_id(), 'quantity' => $r['q'], 'name' => wp_strip_all_tags( $product->get_name() ) ), 200 );
+	}
 	/** Misafirde boş: widget anonim kalır. E-postanın kendisi değil, yalnızca SHA-256 özeti anahtara girer. */
 	public static function customer_token( $widget_key ) {
 		if ( ! is_user_logged_in() ) {
