@@ -14,12 +14,14 @@ public interface IWooOrderSource
 {
     Task<WooOrderDetail> GetOrderDetailAsync(long customerId, long orderId, CancellationToken ct = default);
     Task AddOrderNoteAsync(long orderId, string note, bool customerNote, CancellationToken ct = default);
+    Task<(int Customer, int Store)> CountOrdersAsync(long customerId, CancellationToken ct = default);
 }
 
 public sealed class WooConnectorOrderSource(WooCommerceConnector c) : IWooOrderSource
 {
     public Task<WooOrderDetail> GetOrderDetailAsync(long customerId, long orderId, CancellationToken ct = default) => c.GetOrderDetailAsync(customerId, orderId, ct);
     public Task AddOrderNoteAsync(long orderId, string note, bool customerNote, CancellationToken ct = default) => c.AddOrderNoteAsync(orderId, note, customerNote, ct);
+    public Task<(int Customer, int Store)> CountOrdersAsync(long customerId, CancellationToken ct = default) => c.CountOrdersAsync(customerId, ct);
 }
 
 /// <summary>Model önerisi (para kararı değil). Status: kapsam_disi | model_yok | oneri.</summary>
@@ -160,7 +162,7 @@ public static class WooReturns
     public static async Task<long> CreateAsync(StoreDb db, CreateInput input, IWooOrderSource orders, Func<byte[], VisionAnalysis> analyze, IFileStore files,
         int returnDays, DateTimeOffset now, CancellationToken ct = default)
     {
-        EnsureSchema(db);
+        WooReturnAlerts.EnsureSchema(db);
         if (!Reasons.Contains(input.Reason)) throw new StoreError(400, "İade nedeni seçin.");
         if (input.Photos.Count is < 1 or > MaxPhotos) throw new StoreError(400, "1–3 fotoğraf yükleyin.");
         string description = input.Description.Trim();
@@ -182,16 +184,19 @@ public static class WooReturns
         var suggestion = Suggest(analyze, classKey, clean);
         db.Execute("""
             INSERT INTO hn.woo_returns(store_id,customer_id,order_id,order_number,line_id,product_id,product_name,quantity,line_total_kurus,reason,description,
-                photo_count,class_key,suggestion_json,suggestion_status,suggestion_damaged,model_version,source,ticket_id)
-            VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8,$p9,$p10,$p11,$p12,$p13,$p14,$p15,$p16,$p17,$p18)
+                photo_count,class_key,suggestion_json,suggestion_status,suggestion_damaged,model_version,source,ticket_id,completed_at)
+            VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8,$p9,$p10,$p11,$p12,$p13,$p14,$p15,$p16,$p17,$p18,$p19)
             """, input.Store, input.CustomerId, input.OrderId, order.Number, line.Id, line.ProductId, line.Name, input.Quantity,
             line.Quantity > 0 ? line.TotalKurus * input.Quantity / line.Quantity : line.TotalKurus, input.Reason, PiiMasker.Mask(description),
             clean.Count, classKey, JsonSerializer.Serialize(suggestion), suggestion.Status, suggestion.Damaged is { } d ? (d ? 1 : 0) : null,
-            suggestion.ModelVersion, input.Source, input.TicketId);
+            suggestion.ModelVersion, input.Source, input.TicketId, order.CompletedAt);
         long id = db.Number("SELECT last_insert_rowid()");
         for (int i = 0; i < clean.Count; i++) await files.SaveAsync(input.Store, Category, PhotoName(id, i + 1), clean[i], ct);
         AuditLog.Write(db, input.Store, "customer", "woo:" + input.CustomerId, "woo_return_create", "order:" + input.OrderId, "ok",
             $"kalem {line.Id}, {clean.Count} fotoğraf, öneri {suggestion.Status}");
+        // Prompt 04: kötüye kullanım uyarıları (yalnızca bilgi; talebin durumu değişmez). Hata talebi engellemez.
+        try { await WooReturnAlerts.AnalyzeAsync(db, input.Store, id, clean, orders, now, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { AuditLog.Write(db, input.Store, "system", "", "woo_return_alerts", "return:" + id, "error", e.GetType().Name); }
         return id;
     }
 
@@ -250,10 +255,11 @@ public static class WooReturns
 
     public static List<Dictionary<string, object?>> ListForOwner(StoreDb db, long store)
     {
-        EnsureSchema(db);
+        WooReturnAlerts.EnsureSchema(db);
         return db.Rows("""
             SELECT id, customer_id customerId, order_id orderId, order_number orderNumber, product_name productName, quantity, line_total_kurus lineTotalKurus,
-                   reason, status, suggestion_status suggestionStatus, suggestion_json suggestion, photo_count photoCount, created_at createdAt, decided_at decidedAt
+                   reason, status, suggestion_status suggestionStatus, suggestion_json suggestion, photo_count photoCount, created_at createdAt, decided_at decidedAt,
+                   (SELECT count(*) FROM hn.woo_return_alerts a WHERE a.return_id=woo_returns.id) alertCount
             FROM hn.woo_returns WHERE store_id=$p0
             ORDER BY CASE status WHEN 'inceleniyor' THEN 0 WHEN 'onaylandi' THEN 1 ELSE 2 END, id DESC LIMIT 200
             """, store);
@@ -284,6 +290,7 @@ public static class WooReturns
             for (int n = 1; n <= Convert.ToInt32(r["photo_count"]); n++)
                 try { files.Delete(store, Category, PhotoName(id, n)); } catch (IOException) { }
             db.Execute("UPDATE hn.woo_returns SET photos_deleted_at=datetime('now') WHERE id=$p0", id);
+            WooReturnAlerts.DeleteHashes(db, id); // özetler de fotoğraflarla birlikte silinir (KVKK)
         }
         return rows.Count;
     }

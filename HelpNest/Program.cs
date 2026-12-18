@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -2150,7 +2150,13 @@ WooReturnsApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), dbPath, Path.Co
     using var db = OpenDb();
     var st = GetStoreByOwner(db, auth.Value.UserId);
     return st == null ? null : (auth.Value.UserId, st.Value.StoreId);
-}, () => wooVision.Value);
+}, () => wooVision.Value, req =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return null;
+    using var db = OpenDb();
+    return Identity.MembershipOf(db, auth.Value.UserId)?.Role;
+});
 app.MapGet("/baglan/woocommerce", () => Results.File(Path.Combine(app.Environment.WebRootPath, "baglan.html"), "text/html; charset=utf-8"));
 // SSO: eklentinin aldığı 60 saniyelik tek kullanımlık belirteç bir kez panel oturumuna çevrilir.
 app.MapPost("/api/auth/sso", (JsonElement body, HttpRequest req) =>

@@ -12,7 +12,7 @@ namespace HelpNestApp;
 public static class WooReturnsApi
 {
     public static void Map(WebApplication app, Func<StoreDb> openStoreDb, string helpnestDbPath, string uploadsRoot,
-        Func<HttpRequest, (long UserId, long StoreId)?> caller, Func<VisionService> vision)
+        Func<HttpRequest, (long UserId, long StoreId)?> caller, Func<VisionService> vision, Func<HttpRequest, string?>? roleOf = null)
     {
         var files = new LocalFileStore(uploadsRoot, System.Text.Encoding.UTF8.GetBytes(
             Environment.GetEnvironmentVariable("HELPNEST_FILE_SIGNING_KEY") ?? Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))));
@@ -107,7 +107,19 @@ public static class WooReturnsApi
         {
             var o = Owner(req);
             using var db = openStoreDb();
-            return Results.Ok(new { returns = WooReturns.ListForOwner(db, o.StoreId), agreement = WooReturns.Agreement(db, o.StoreId) });
+            var list = WooReturns.ListForOwner(db, o.StoreId);
+            if (!WooReturnAlerts.VisibleTo(roleOf?.Invoke(req) ?? "owner")) foreach (var row in list) row.Remove("alertCount");
+            bool alertsVisible = WooReturnAlerts.VisibleTo(roleOf?.Invoke(req) ?? "owner");
+            return Results.Ok(new { returns = list, agreement = WooReturns.Agreement(db, o.StoreId), alertPrecision = alertsVisible ? WooReturnAlerts.Precision(db, o.StoreId) : null });
+        });
+        app.MapPost("/api/woo-returns/{id:long}/alerts/{alertId:long}/feedback", (long id, long alertId, JsonElement body, HttpRequest req) =>
+        {
+            var o = Owner(req);
+            if (!WooReturnAlerts.VisibleTo(roleOf?.Invoke(req) ?? "owner")) throw new StoreError(403, "Uyarılar yalnızca sahip ve temsilciye açık.");
+            using var db = openStoreDb();
+            bool useful = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("useful", out var u) && u.ValueKind == JsonValueKind.True;
+            WooReturnAlerts.Feedback(db, o.StoreId, id, alertId, useful, "user:" + o.UserId);
+            return Results.Ok(new { ok = true });
         });
         app.MapGet("/api/woo-returns/agreement", (HttpRequest req) =>
         {
@@ -133,6 +145,14 @@ public static class WooReturnsApi
                 suggestion = JsonSerializer.Deserialize<JsonElement>(Convert.ToString(r["suggestion_json"])!), decisionReason = r["decision_reason"],
                 createdAt = r["created_at"], decidedAt = r["decided_at"], refundedAt = r["refunded_at"], photosDeleted = r["photos_deleted_at"] != null, photos,
                 policy = PolicySentence(db, o.StoreId, Convert.ToString(r["reason"])!),
+                // Prompt 04: uyarılar yalnızca sahip ve temsilciye; benzer fotoğrafın kısa ömürlü bağlantısı yan yana gösterim için.
+                alerts = WooReturnAlerts.VisibleTo(roleOf?.Invoke(req) ?? "owner") ? WooReturnAlerts.ForReturn(db, o.StoreId, id).Select(a =>
+                {
+                    var d = JsonSerializer.Deserialize<JsonElement>(Convert.ToString(a["detail"])!);
+                    string? otherToken = d.TryGetProperty("otherReturnId", out var or) && d.TryGetProperty("otherPhoto", out var op)
+                        ? files.Sign(o.StoreId, WooReturns.Category, WooReturns.PhotoName(or.GetInt64(), op.GetInt32()), TimeSpan.FromMinutes(5)) : null;
+                    return new { id = a["id"], kind = a["kind"], message = a["message"], detail = d, feedback = a["feedback"], otherToken };
+                }).ToList<object>() : [],
             });
         });
         app.MapGet("/api/woo-returns/{id:long}/photos/{n:int}", (long id, int n, string? t, HttpRequest req) =>

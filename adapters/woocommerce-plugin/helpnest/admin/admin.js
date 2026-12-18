@@ -135,6 +135,26 @@
 		if (s.Status === "kapsam_disi") return "Fotoğraf değerlendirilemedi";
 		return `${s.Damaged ? "bozuk" : "bozuk değil"}, bozulma %${Math.round(s.RotProbability * 100)}, ürün ${s.ProductMatch ? "eşleşiyor" : "eşleşmiyor"}`;
 	}
+	// ---------- Prompt 04: kötüye kullanım uyarıları (yalnızca bilgi, karar sizde) ----------
+	function precisionText(p) {
+		const rated = (p || []).filter((x) => x.rated > 0);
+		if (!rated.length) return "";
+		return `<p class="description">Uyarı geri bildirimleriniz: ${rated.map((x) => `${esc(x.kind)} ${x.useful}/${x.rated} yerindeydi`).join("; ")}.</p>`;
+	}
+	function alertsBox(r) {
+		if (!r.alerts || !r.alerts.length) return "";
+		const img = (rid, n, t) => `<img alt="Talep ${rid} fotoğraf ${n}" style="max-width:150px;max-height:150px;margin:4px;border:1px solid #c3c4c7" src="${cfg.restPhoto}${rid}/${n}?t=${encodeURIComponent(t)}&_wpnonce=${cfg.restNonce}">`;
+		const items = r.alerts.map((a) => {
+			const mine = (r.photos || []).find((p) => a.detail && p.n === a.detail.photo);
+			const pair = a.otherToken && mine ? `<div>${img(r.id, mine.n, mine.token)}${img(a.detail.otherReturnId, a.detail.otherPhoto, a.otherToken)}</div>` : "";
+			const fb = a.feedback === null || a.feedback === undefined
+				? `<button class="button button-small" data-fb="1" data-alert="${a.id}">Bu uyarı yerindeydi</button> <button class="button button-small" data-fb="0" data-alert="${a.id}">Yersizdi</button>`
+				: `<span class="description">Geri bildiriminiz: ${a.feedback ? "yerindeydi" : "yersizdi"}</span>`;
+			return `<li>${esc(a.message)}${pair}<p>${fb}</p></li>`;
+		}).join("");
+		return `<div class="notice notice-warning inline" id="hn-alerts"><h3>Dikkat: incelemenizi öneririz</h3><ul class="ul-disc">${items}</ul>
+			<p class="description">Bu uyarılar karar değildir; talep durumunu değiştirmez ve müşteriye gösterilmez. Kararı siz verirsiniz.</p></div>`;
+	}
 	async function returns(el) {
 		const list = $(".helpnest-list", el), detail = $(".helpnest-detail", el);
 		async function loadList() {
@@ -143,8 +163,9 @@
 			list.innerHTML = `<p class="description">Son ${a.days} gün: model önerisi ile kararınız ${a.decided ? `%${Math.round(a.rate * 100)} uyuştu (${a.agree}/${a.decided})` : "henüz karşılaştırılacak karar yok"}.</p>
 				<table class="widefat striped"><thead><tr><th>Sipariş</th><th>Ürün</th><th>Tutar</th><th>Model önerisi</th><th>Durum</th></tr></thead><tbody>${(d.returns || []).map((r) => {
 					const s = JSON.parse(r.suggestion || "{}");
-					return `<tr><td><a href="#${r.id}" data-r="${r.id}">#${esc(r.orderNumber)}</a></td><td>${esc(r.productName)} × ${r.quantity}</td><td>${tl(r.lineTotalKurus)}</td><td>${esc(suggestionText(s))}</td><td>${esc(retStatus[r.status] || r.status)}</td></tr>`;
-				}).join("") || `<tr><td colspan="5">İade talebi yok.</td></tr>`}</tbody></table>`;
+					const flag = r.alertCount > 0 ? ` <span class="helpnest-badge" style="background:#fcf0e3;color:#8a4b00;border-radius:3px;padding:1px 6px">İncelemenizi öneririz</span>` : "";
+					return `<tr><td><a href="#${r.id}" data-r="${r.id}">#${esc(r.orderNumber)}</a>${flag}</td><td>${esc(r.productName)} × ${r.quantity}</td><td>${tl(r.lineTotalKurus)}</td><td>${esc(suggestionText(s))}</td><td>${esc(retStatus[r.status] || r.status)}</td></tr>`;
+				}).join("") || `<tr><td colspan="5">İade talebi yok.</td></tr>`}</tbody></table>${precisionText(d.alertPrecision)}`;
 		}
 		async function loadDetail(id) {
 			const r = await panel("api/woo-returns/" + id);
@@ -153,6 +174,7 @@
 			const open = r.status === "inceleniyor";
 			detail.innerHTML = `<h2>#${esc(r.orderNumber)} · ${esc(r.productName)} × ${r.quantity}</h2>
 				<p><strong>Neden:</strong> ${esc(r.reasonTr)}${r.description ? " — " + esc(r.description) : ""} · <strong>Tutar:</strong> ${tl(r.lineTotalKurus)} · <strong>Durum:</strong> ${esc(r.statusTr)}</p>
+				${alertsBox(r)}
 				<div>${photos || (r.photosDeleted ? "<p>Fotoğraflar saklama süresi dolduğu için silindi.</p>" : "")}</div>
 				<h3>Model önerisi</h3><p>${esc(suggestionText(s))}${s.ModelVersion ? ` <span class="description">(model ${esc(s.ModelVersion)})</span>` : ""}</p>
 				<ul class="ul-disc">${(s.Reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
@@ -162,6 +184,13 @@
 					<p><button class="button button-primary" data-a="approve">Onayla</button> <button class="button" data-a="reject">Reddet</button> <span class="helpnest-msg"></span></p></form>`
 					: r.status === "onaylandi" ? `<p><a class="button button-primary" href="${cfg.orderEdit}${r.orderId}" target="_blank" rel="noopener">WooCommerce'te iadeyi yap</a></p><p class="description">Tutarı WooCommerce sipariş ekranındaki İade düğmesinde siz girersiniz. İade kaydı oluşunca talep kendiliğinden "İade edildi" olur.</p>`
 					: r.decisionReason ? `<p><strong>Gerekçe:</strong> ${esc(r.decisionReason)}</p>` : ""}`;
+			const al = $("#hn-alerts");
+			if (al) al.onclick = async (ev) => {
+				const b = ev.target.closest("[data-fb]"); if (!b) return;
+				ev.preventDefault();
+				try { await panel(`api/woo-returns/${id}/alerts/${b.dataset.alert}/feedback`, { method: "POST", data: { useful: b.dataset.fb === "1" } }); await loadDetail(id); }
+				catch (e) { b.parentElement.textContent = errText(e); }
+			};
 			const f = $("#hn-decide");
 			if (f) f.onclick = async (ev) => {
 				const b = ev.target.closest("[data-a]"); if (!b) return;

@@ -16,6 +16,13 @@ Kaynak: kod ve veritabanı şeması (Prompt 11). "Nerede" sütunu bugünkü kuru
 | WooCommerce müşteri kimliği, e-posta özeti (SHA-256) | WooCommerce müşterisi | Widget görüşmesini doğrulanmış müşteriye bağlama | `widget_customer_bindings` | 2 saat geçerli; görüşmeyle birlikte silinir |
 | Denetim kaydı (araç, kaynak, sonuç; mesaj yok) | Müşteri, temsilci, sistem | Güvenlik ve hesap verebilirlik | `audit_log` | 24 ay |
 | İade talebi (maskelenmiş neden) | WooCommerce müşterisi | Temsilci onayı | `return_requests` | Süre belirlenmedi |
+| WooCommerce iade fotoğrafı ve maskelenmiş açıklama | WooCommerce müşterisi | İade kararı (sahip) | `uploads/{mağaza}/woo-iade/`, `woo_returns` | Karardan 180 gün sonra fotoğraf silinir |
+| İade fotoğrafının algısal özeti (pHash/dHash, 64 bit; fotoğraf değil) | WooCommerce müşterisi | Aynı fotoğrafın başka talepte tekrar kullanılmasını sahibe bildirmek (Prompt 04) | `woo_return_photo_hashes` | Fotoğrafla birlikte silinir |
+| Kötüye kullanım uyarısı ve sahibin geri bildirimi | WooCommerce müşterisi (talep üzerinden) | Sahibe inceleme önerisi; uyarı kesinliğini ölçmek | `woo_return_alerts` | Süre belirlenmedi (talep kaydıyla birlikte) |
 | İstek logu (rota, durum, süre, istek kimliği) | — | İşletim ve hata ayıklama | Sunucu konsolu / log toplayıcı | Log altyapısına bağlı (belirlenmedi) |
 
 Bu verilerin hiçbiri reklam veya üçüncü tarafla paylaşım için kullanılmaz. Yerel LLM (llama.cpp) aynı sunucuda çalışır. Mesajlar harici bir LLM servisine gönderilmez.
+
+## İade kötüye kullanımı uyarıları (eklenti seti Prompt 04)
+- Uyarılar **otomatik karar değildir** (KVKK m.11): talebin durumunu değiştirmez, müşteriye gösterilmez. Yalnızca sahip ve temsilci görür, kararı sahip verir. Müşteri profili, puanı ya da kara liste tutulmaz. Oran sinyali her talepte WooCommerce sipariş sayılarından yeniden hesaplanır ve saklanmaz; yalnızca gerekçe metni uyarıda kalır.
+- **Mağazalar arası özet karşılaştırması: KAPALI. Karar: beklemede.** Açılırsa yalnızca 64 bitlik özetler karşılaştırılır; fotoğraf ve müşteri bilgisi paylaşılmaz. Yine de başka bir veri sorumlusunun (diğer mağazanın) müşterisine ait bir sinyalin işlenmesi anlamına gelir. Bu nedenle açık rıza ya da meşru menfaat değerlendirmesi, aydınlatma metni güncellemesi ve mağazalar arası sözleşme gerekir. Ürün sahibi ve avukat karar verene kadar kod bu karşılaştırmayı yapmaz (mağaza izolasyonu testle doğrulanıyor).

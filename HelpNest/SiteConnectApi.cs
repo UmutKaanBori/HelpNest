@@ -31,6 +31,7 @@ public static class SiteConnectApi
         ("GET", new(@"^/api/widget-settings$")), ("PUT", new(@"^/api/widget-settings$")),
         ("GET", new(@"^/api/woo-returns$")), ("GET", new(@"^/api/woo-returns/agreement$")), ("GET", new(@"^/api/woo-returns/\d{1,12}$")),
         ("GET", new(@"^/api/woo-returns/\d{1,12}/photos/[1-3]$")), ("POST", new(@"^/api/woo-returns/\d{1,12}/(approve|reject)$")),
+        ("POST", new(@"^/api/woo-returns/\d{1,12}/alerts/\d{1,12}/feedback$")),
         ("GET", new(@"^/api/woo-returns/product-classes$")), ("PUT", new(@"^/api/woo-returns/product-classes$")),
     ];
 

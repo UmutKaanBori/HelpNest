@@ -71,7 +71,7 @@ public sealed class WooCommerceConnector : IStoreConnector
             timeout.CancelAfter(AttemptTimeout);
             try
             {
-                var (status, raw, retryAfter) = await SendOnceAsync(method, path, body, timeout.Token);
+                var (status, raw, retryAfter, _) = await SendOnceAsync(method, path, body, timeout.Token);
                 if (status == HttpStatusCode.TooManyRequests || (int)status >= 500)
                 {
                     last = new StoreError(503, $"WooCommerce geçici hata: HTTP {(int)status}.");
@@ -99,7 +99,7 @@ public sealed class WooCommerceConnector : IStoreConnector
         throw last ?? new StoreError(503, "WooCommerce yanıt vermedi.");
     }
 
-    private async Task<(HttpStatusCode Status, string Raw, TimeSpan? RetryAfter)> SendOnceAsync(HttpMethod method, string path, object? body, CancellationToken ct)
+    private async Task<(HttpStatusCode Status, string Raw, TimeSpan? RetryAfter, long? Total)> SendOnceAsync(HttpMethod method, string path, object? body, CancellationToken ct)
     {
         var url = new Uri(_baseUrl + "/wp-json/wc/v3/" + path);
         var target = _authorization is null ? SignLocal(method, url) : url;
@@ -112,7 +112,8 @@ public sealed class WooCommerceConnector : IStoreConnector
         var raw = await response.Content.ReadAsStringAsync(ct);
         if (raw.Length > 2_000_000)
             throw new StoreError(502, "WooCommerce yanıtı boyut sınırını aştı.");
-        return (response.StatusCode, raw, response.Headers.RetryAfter?.Delta);
+        long? total = response.Headers.TryGetValues("X-WP-Total", out var tv) && long.TryParse(tv.FirstOrDefault(), out var tn) ? tn : null;
+        return (response.StatusCode, raw, response.Headers.RetryAfter?.Delta, total);
     }
 
     /// <summary>
@@ -258,6 +259,18 @@ public sealed class WooCommerceConnector : IStoreConnector
         string completed = o.TryGetProperty("date_completed_gmt", out var dc) && dc.ValueKind == JsonValueKind.String ? dc.GetString()! + "Z" : "";
         var head = Order(o);
         return new WooOrderDetail(head.Id, head.Number, customerId, head.Status, completed, lines);
+    }
+
+    /// <summary>Prompt 04: müşterinin ve mağazanın toplam sipariş sayısı (X-WP-Total başlığı). İade oranı sinyali için.</summary>
+    public async Task<(int Customer, int Store)> CountOrdersAsync(long customerId, CancellationToken ct = default)
+    {
+        async Task<int> Total(string path)
+        {
+            var (status, _, _, total) = await SendOnceAsync(HttpMethod.Get, path, null, ct);
+            if ((int)status >= 400 || total == null) throw new StoreError(502, "Sipariş sayısı alınamadı.");
+            return (int)Math.Min(int.MaxValue, total.Value);
+        }
+        return (await Total($"orders?customer={customerId}&per_page=1"), await Total("orders?per_page=1"));
     }
 
     /// <summary>Siparişe not. customerNote=true ise WooCommerce müşteriye not e-postası gönderir. Para hareketi yoktur.</summary>

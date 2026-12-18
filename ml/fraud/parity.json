@@ -1,0 +1,23 @@
+[
+  {
+    "file": "ml/fraud/parity/p0.png",
+    "dhash": "d71313010b834a4b",
+    "phash": "e8789587629a3e69",
+    "dhash_mirror": "3436337f2f3ea52d",
+    "phash_mirror": "bd2dc0d236c7683c"
+  },
+  {
+    "file": "ml/fraud/parity/p1.png",
+    "dhash": "258a8d0f130f4f53",
+    "phash": "e1cb9e28699336c9",
+    "dhash_mirror": "5baa4e0f378f0fb5",
+    "phash_mirror": "b49acb293cc6639c"
+  },
+  {
+    "file": "ml/fraud/parity/p2.png",
+    "dhash": "ac46878f5d74d25c",
+    "phash": "e5659a9a9e616169",
+    "dhash_mirror": "ca9d1e0e45d1b4c5",
+    "phash_mirror": "b030cfcfcb34343c"
+  }
+]

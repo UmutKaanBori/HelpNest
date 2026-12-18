@@ -69,7 +69,8 @@ with sync_playwright() as p:
     customer_login()
     page.click(".woocommerce-MyAccount-navigation a:has-text('İade taleplerim')")
     page.wait_for_selector("form.helpnest-return-form")
-    page.select_option("#hn-line", index=0)
+    hn_opts = page.locator("#hn-line option").all_inner_texts()  # test siparişinin ilk kalemi (başka siparişler de olabilir)
+    page.select_option("#hn-line", index=next((i for i, o in enumerate(hn_opts) if o.startswith("#" + a.order + " ")), 0))
     page.select_option("#hn-reason", "curuk")
     page.fill("#hn-desc", "Domatesler çürük geldi.")
     page.set_input_files("#hn-photos", [str(out / "foto1.jpg"), str(out / "foto2.jpg")])
@@ -88,7 +89,7 @@ with sync_playwright() as p:
     fr.locator("#ret.open #ret-form select[name=line]").wait_for(timeout=60000)
     check(True, "chat request opens the photo return form inside the widget")
     opts = fr.locator("#ret-form select[name=line] option").all_inner_texts()
-    idx = next((i for i, o in enumerate(opts) if "Muz" in o), 0)
+    idx = next((i for i, o in enumerate(opts) if "Muz" in o and o.startswith("#" + a.order + " ")), 0)
     fr.locator("#ret-form select[name=line]").select_option(index=idx)
     fr.locator("#ret-form select[name=reason]").select_option("ezik")
     fr.locator("#ret-form input[type=file]").set_input_files([str(out / "foto1.jpg")])
@@ -124,7 +125,7 @@ with sync_playwright() as p:
     page.screenshot(path=str(out / "6-onay.png"), full_page=True)
 
     # 6) WooCommerce'te iade (sahip) → iade edildi
-    print(wp("refund", a.order, "69.90"))
+    print(wp("refund", a.order, "1.00"))  # küçük tutar: test siparişi yeniden çalıştırmalarda tamamen iade edilmiş olmasın
     page.reload(); page.wait_for_selector(".helpnest-detail h2", timeout=30000)
     check("İade edildi" in page.locator(".helpnest-detail").inner_text(), "after the WooCommerce refund the return becomes 'İade edildi' automatically")
     page.goto(a.wp + "/wp-admin/admin.php?page=helpnest-models")

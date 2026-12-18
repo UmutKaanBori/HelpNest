@@ -46,6 +46,7 @@
   "GET /api/woo-returns/{id:long}/photos/{n:int}": "admin",
   "POST /api/woo-returns/{id:long}/approve": "admin",
   "POST /api/woo-returns/{id:long}/reject": "admin",
+  "POST /api/woo-returns/{id:long}/alerts/{alertId:long}/feedback": "admin",
   "GET /api/woo-returns/product-classes": "admin",
   "PUT /api/woo-returns/product-classes": "admin-self",
   "POST /api/connect/approve": "admin-self",

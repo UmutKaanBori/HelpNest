@@ -1,0 +1,93 @@
+{
+  "note": "SENTETİK veri (rate_eval.py üreteci); gerçek mağaza verisi değildir.",
+  "generator": {
+    "stores_dev": 10,
+    "stores_test": 10,
+    "customers_per_store": 1500,
+    "abuse_share": 0.03,
+    "honest_return_p": "Beta(1,24) ~ %4",
+    "abuser_return_p": "Beta(6,9) ~ %40",
+    "orders": "1 + NegBin(1.2, 0.35)"
+  },
+  "baseline_raw_rate": {
+    "threshold": 0.75,
+    "dev": {
+      "flagged": 253,
+      "precision": 0.3715,
+      "recall": 0.2181,
+      "false_alarm_honest": 0.0109,
+      "false_alarm_honest_few_orders": 0.0163
+    },
+    "test": {
+      "flagged": 287,
+      "precision": 0.3171,
+      "recall": 0.1987,
+      "false_alarm_honest": 0.0135,
+      "false_alarm_honest_few_orders": 0.0202
+    },
+    "precision_at_k_test": 0.345
+  },
+  "empirical_bayes": {
+    "prior_strength_k": 5,
+    "multiplier_c": 1.5,
+    "quantile": 0.05,
+    "dev": {
+      "flagged": 114,
+      "precision": 0.7456,
+      "recall": 0.1972,
+      "false_alarm_honest": 0.002,
+      "false_alarm_honest_few_orders": 0.0007
+    },
+    "test": {
+      "flagged": 114,
+      "precision": 0.7018,
+      "recall": 0.1747,
+      "false_alarm_honest": 0.0023,
+      "false_alarm_honest_few_orders": 0.0013
+    },
+    "precision_at_k_test": 0.393
+  },
+  "selection": "dev: az siparişli dürüst müşteride yanlış alarm ≤ %1 koşuluyla en yüksek duyarlılık",
+  "baseline_at_eb_recall": {
+    "threshold": 0.99,
+    "test": {
+      "flagged": 280,
+      "precision": 0.3,
+      "recall": 0.1834,
+      "false_alarm_honest": 0.0135,
+      "false_alarm_honest_few_orders": 0.0202
+    }
+  },
+  "scipy_beta_ppf_reference": [
+    [
+      0.05,
+      1.2,
+      24.0,
+      0.003857613375396696
+    ],
+    [
+      0.05,
+      5.8,
+      22.2,
+      0.09624699593359241
+    ],
+    [
+      0.05,
+      0.8,
+      19.2,
+      0.0011457631052033393
+    ],
+    [
+      0.5,
+      3,
+      7,
+      0.2862366680227827
+    ],
+    [
+      0.95,
+      2.5,
+      40,
+      0.1270530901134077
+    ]
+  ]
+}
