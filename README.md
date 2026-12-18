@@ -132,7 +132,8 @@ Canlı ortam için özellikle müşteri kimliği eşleme, yönetici oturumu, öd
 ## Kod haritası
 
 - [`HelpNest/`](HelpNest/) — .NET API, agent, politika, bağlayıcılar ve ONNX çıkarımı.
-- [`frontend_web/`](frontend_web/) — yerel mağaza vitrini ile mağaza yönetim paneli.
+- [`frontend_web/`](frontend_web/) — eski "Manavınız" demo mağazası ve yönetim paneli. Silinmedi; geliştirme ve test için ve **WooCommerce dışı bir platformun bağlayıcı örneği** olarak kalır. Sunum ve pilot için asıl site gerçek WooCommerce demo sitesidir (sonraki madde).
+- [`tools/wp-dev/`](tools/wp-dev/) — yerel WordPress + WooCommerce demo sitesi: `demo-kur.ps1` tek komutla siteyi kurar, ürün/sayfa/hesap/sentetik sipariş içe aktarır, HelpNest'i bağlar ve modelleri eğitir (yaklaşık 4,7 dk). Sunum akışı: [`docs/sunum-senaryosu.md`](docs/sunum-senaryosu.md).
 - [`adapters/woocommerce-plugin/`](adapters/woocommerce-plugin/) — WordPress/WooCommerce widget adaptörü.
 - [`llm_training/`](llm_training/) — Colab eğitimi, değerlendirme ve GGUF dışa aktarma.
 - [`tests/`](tests/) — işlem ve tam uygulama senaryoları.

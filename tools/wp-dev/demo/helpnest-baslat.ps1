@@ -1,0 +1,26 @@
+# Demo için HelpNest'i (Development) başlatır: panel 5095, örnek mağaza 8010. Veri klasörü git dışıdır.
+#   powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo\helpnest-baslat.ps1 [-Veri .test-runs\demo-veri] [-Durdur]
+param([string]$Veri = '', [switch]$Durdur)
+$Repo = (Resolve-Path "$PSScriptRoot\..\..\..").Path
+if (-not $Veri) { $Veri = Join-Path $Repo '.test-runs\demo-veri' }
+Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '8010;http://127.0.0.1:5095' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+if ($Durdur) { return }
+New-Item -ItemType Directory -Force $Veri | Out-Null
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:HELPNEST_SHOP_PORT = '8010'
+$env:HELPNEST_DB = Join-Path $Veri 'helpnest.db'
+$env:MANAV_DB = Join-Path $Veri 'manav.db'
+$env:HELPNEST_MODELS_DIR = Join-Path $Veri 'models'
+$env:HELPNEST_RATE_AUTH = '120'
+$env:HELPNEST_LLM_MODE = 'off'
+# WordPress'in tek iş parçacıklı PHP sunucusu geri çağrıda kilitlenmesin: HelpNest REST çağrıları ikinci sunucudan (8092) yapılır (yalnızca yerel).
+$env:HELPNEST_WOO_TRANSPORT = 'http://127.0.0.1:8090=http://127.0.0.1:8092'
+Remove-Item Env:HELPNEST_WOO_SMOKE -ErrorAction SilentlyContinue
+Start-Process dotnet -ArgumentList @('run', '--project', 'HelpNest/HelpNest.csproj', '--disable-build-servers', '--', '--urls', 'http://127.0.0.1:8010;http://127.0.0.1:5095') `
+    -WorkingDirectory $Repo -RedirectStandardOutput (Join-Path $Veri 'out.log') -RedirectStandardError (Join-Path $Veri 'err.log') -WindowStyle Hidden
+$ProgressPreference = 'SilentlyContinue'
+for ($i = 0; $i -lt 150; $i++) {
+    Start-Sleep 2
+    try { if ((Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5095/health -TimeoutSec 3).StatusCode -eq 200) { Write-Host 'HelpNest hazır: http://127.0.0.1:5095'; return } } catch { }
+}
+throw 'HelpNest başlamadı; ' + (Join-Path $Veri 'err.log') + ' dosyasına bakın.'

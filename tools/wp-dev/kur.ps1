@@ -1,4 +1,4 @@
-﻿# HelpNest yerel WordPress + WooCommerce kurulumu.
+# HelpNest yerel WordPress + WooCommerce kurulumu.
 #   powershell -ExecutionPolicy Bypass -File tools\wp-dev\kur.ps1
 # Kaynak: önce yerel WordPress klasörü ($env:HELPNEST_WP_SOURCE, varsayılan Masaüstü\wordpress) kopyalanır; yoksa resmi
 # wordpress.org paketleri indirilir. Kaynak klasör ve onun veritabanı değiştirilmez: kurulum ayrı klasörde, ayrı MySQL
@@ -85,12 +85,16 @@ $env:HELPNEST_WP_URL = $WpUrl
 Invoke-WpPhp "$PSScriptRoot\wp-kur.php" @('install', 'HelpNest Manav (geliştirme)', 'admin', $adminPass, 'admin@helpnest.local')
 Invoke-WpPhp "$PSScriptRoot\wp-kur.php" @('setup')
 $custPass = New-Secret 12
-$seed = & $Php @PhpArgs "$PSScriptRoot\wp-kur.php" $WpSite seed $custPass | Select-Object -Last 1
-Write-Host "Test verisi (sentetik): $($seed -replace 'sifre=\S+','sifre=***')"
+if (-not $env:HELPNEST_SKIP_SEED) {
+    $seed = & $Php @PhpArgs "$PSScriptRoot\wp-kur.php" $WpSite seed $custPass | Select-Object -Last 1
+    Write-Host "Test verisi (sentetik): $($seed -replace 'sifre=\S+','sifre=***')"
+}
 [pscustomobject]@{ wpRoot = $WpRoot; url = $WpUrl; dbPort = $DbPort; dbName = $DbName; dbUser = $DbUser; dbPassword = $dbPass } |
     ConvertTo-Json | Set-Content $StateFile -Encoding UTF8
 New-Item -ItemType Directory -Force (Split-Path $AdminFile) | Out-Null
-"url=$WpUrl/wp-admin/`nkullanici=admin`nsifre=$adminPass`nmusteri=musteri@helpnest.local`nmusteri_sifre=$custPass" | Set-Content $AdminFile -Encoding UTF8
+$adminText = "url=$WpUrl/wp-admin/`nkullanici=admin`nsifre=$adminPass"
+if (-not $env:HELPNEST_SKIP_SEED) { $adminText += "`nmusteri=musteri@helpnest.local`nmusteri_sifre=$custPass" }
+$adminText | Set-Content $AdminFile -Encoding UTF8
 Start-Web
 $sw.Stop()
 Write-Host ("Kurulum tamam ({0:N0} sn). Site: $WpUrl  Yönetim: $WpUrl/wp-admin/  Giriş bilgileri: .test-runs\wp-admin.txt" -f $sw.Elapsed.TotalSeconds)

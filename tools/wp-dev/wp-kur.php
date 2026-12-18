@@ -176,7 +176,7 @@ if ( 'count-synthetic' === $step ) {
 }
 if ( 'new-order' === $step ) {
 	// Test (Prompt 04): test müşterisine Domates içeren yeni bir tamamlanmış sipariş açar.
-	$user  = get_user_by( 'email', 'musteri@helpnest.local' );
+	$user  = get_user_by( 'email', getenv( 'HELPNEST_MUSTERI' ) ?: 'musteri@helpnest.local' );
 	$found = isset( $argv[3] ) ? array_filter( array( wc_get_product( wc_get_product_id_by_sku( $argv[3] ) ) ) ) : wc_get_products( array( 'name' => 'Domates', 'limit' => 1 ) );
 	if ( ! $user || ! $found ) { fwrite( STDERR, "önce seed çalıştırın\n" ); exit( 2 ); }
 	$order = wc_create_order( array( 'customer_id' => $user->ID ) );
@@ -228,6 +228,148 @@ if ( 'page-edit' === $step ) {
 	$content = str_replace( $argv[4], $argv[5], $found[0]->post_content );
 	wp_update_post( wp_slash( array( 'ID' => $found[0]->ID, 'post_content' => $content ) ) );
 	echo 'duzenlendi=', $found[0]->ID, "\n";
+	exit( 0 );
+}
+// ---------- Prompt 09: demo mağaza (tools/wp-dev/demo-kur.ps1) ----------
+if ( 'demo-ayar' === $step ) {
+	// Yalnızca çevrimdışı ödeme: kapıda ödeme ve havale/EFT. Gerçek ödeme altyapısı kurulmaz.
+	update_option( 'show_avatars', 0 ); // internetsiz sunum: Gravatar (dis adres) istenmez
+	update_option( 'blogname', 'Manavınız (örnek mağaza)' );
+	update_option( 'blogdescription', 'Taze meyve ve sebze, kapınıza kadar. Örnek demo sitesidir.' );
+	update_option( 'woocommerce_cod_settings', array( 'enabled' => 'yes', 'title' => 'Kapıda ödeme', 'description' => 'Siparişinizi teslim alırken nakit ya da kartla ödeyebilirsiniz.', 'enable_for_methods' => array(), 'enable_for_virtual' => 'no' ) );
+	update_option( 'woocommerce_bacs_settings', array( 'enabled' => 'yes', 'title' => 'Havale / EFT', 'description' => 'Ödemeniz hesabımıza geçtikten sonra siparişiniz hazırlanır. (Örnek: gerçek bir IBAN değildir.)',
+		'account_details' => array( array( 'account_name' => 'Manavınız (örnek)', 'bank_name' => 'Örnek Banka', 'iban' => 'TR00 0000 0000 0000 0000 0000 00', 'account_number' => '', 'sort_code' => '', 'bic' => '' ) ) ) );
+	foreach ( array( 'cheque', 'paypal', 'stripe' ) as $g ) { $o = get_option( "woocommerce_{$g}_settings" ); if ( is_array( $o ) ) { $o['enabled'] = 'no'; update_option( "woocommerce_{$g}_settings", $o ); } }
+	update_option( 'woocommerce_cheque_settings', array( 'enabled' => 'no' ) );
+	update_option( 'woocommerce_enable_guest_checkout', 'yes' );
+	update_option( 'woocommerce_manage_stock', 'yes' );
+	echo "ayar tamam\n";
+	exit( 0 );
+}
+if ( 'demo-urunler' === $step ) {
+	// <csv> <gorsel klasoru>: 46 ürün; kategori, etiket, açıklama, stok, fiyat, görsel. Eski örnek ürünler (SKU'suz) silinir.
+	require_once ABSPATH . 'wp-admin/includes/image.php'; require_once ABSPATH . 'wp-admin/includes/file.php'; require_once ABSPATH . 'wp-admin/includes/media.php';
+	foreach ( wc_get_products( array( 'limit' => -1, 'return' => 'objects' ) ) as $old ) { if ( '' === $old->get_sku() ) { $old->delete( true ); } }
+	$fh = fopen( $argv[3], 'r' ); $head = fgetcsv( $fh, 0, ',', '"', '\\' ); $n = 0; $up = wp_upload_dir();
+	while ( ( $row = fgetcsv( $fh, 0, ',', '"', '\\' ) ) !== false ) {
+		if ( count( $row ) !== count( $head ) ) { continue; }
+		$r  = array_combine( $head, $row );
+		$id = wc_get_product_id_by_sku( $r['SKU'] );
+		$p  = $id ? wc_get_product( $id ) : new WC_Product_Simple();
+		$p->set_sku( $r['SKU'] ); $p->set_name( $r['Name'] ); $p->set_status( 'publish' ); $p->set_short_description( $r['Short description'] ); $p->set_description( $r['Description'] );
+		$p->set_regular_price( $r['Regular price'] ); $p->set_manage_stock( true ); $p->set_stock_quantity( (int) $r['Stock'] );
+		$cat = get_term_by( 'name', $r['Categories'], 'product_cat' );
+		$cat_id = $cat ? $cat->term_id : ( ( $t = wp_insert_term( $r['Categories'], 'product_cat' ) ) && ! is_wp_error( $t ) ? $t['term_id'] : 0 );
+		if ( $cat_id ) { $p->set_category_ids( array( $cat_id ) ); }
+		$tag_ids = array();
+		foreach ( array_filter( array_map( 'trim', explode( ',', $r['Tags'] ) ) ) as $tag ) {
+			$t = get_term_by( 'name', $tag, 'product_tag' );
+			if ( ! $t ) { $t = wp_insert_term( $tag, 'product_tag' ); $tag_ids[] = is_wp_error( $t ) ? 0 : $t['term_id']; } else { $tag_ids[] = $t->term_id; }
+		}
+		$p->set_tag_ids( array_filter( $tag_ids ) );
+		$pid = $p->save();
+		$img = rtrim( $argv[4], '/\\' ) . '/' . strtolower( substr( $r['SKU'], 3 ) ) . '.png';
+		if ( file_exists( $img ) && ! has_post_thumbnail( $pid ) ) {
+			$dest = $up['path'] . '/' . basename( $img ); copy( $img, $dest );
+			$att = wp_insert_attachment( array( 'post_mime_type' => 'image/png', 'post_title' => $r['Name'], 'post_status' => 'inherit' ), $dest, $pid );
+			wp_update_attachment_metadata( $att, wp_generate_attachment_metadata( $att, $dest ) );
+			update_post_meta( $att, '_wp_attachment_image_alt', $r['Name'] );
+			set_post_thumbnail( $pid, $att );
+		}
+		$n++;
+	}
+	echo 'urun=', $n, "\n";
+	exit( 0 );
+}
+if ( 'demo-sayfalar' === $step ) {
+	// demo/sayfalar/*.html (test sayfaları hariç) + KVKK aydınlatma metni (taslak notuyla). Menüye ana sayfalar eklenir.
+	$n = 0;
+	foreach ( glob( __DIR__ . '/demo/sayfalar/*.html' ) as $file ) {
+		$text = file_get_contents( $file );
+		if ( false !== strpos( $text, '<!-- test -->' ) ) { continue; }
+		$slug  = basename( $file, '.html' );
+		$title = preg_match( '/<!--\s*baslik:\s*(.*?)\s*-->/u', $text, $m ) ? $m[1] : $slug;
+		$type  = preg_match( '/<!--\s*tur:\s*post\s*-->/', $text ) ? 'post' : 'page';
+		$body  = trim( preg_replace( '/<!--.*?-->\s*/s', '', $text ) );
+		$found = get_posts( array( 'name' => $slug, 'post_type' => $type, 'post_status' => 'any', 'numberposts' => 1 ) );
+		$args  = array( 'post_title' => $title, 'post_name' => $slug, 'post_content' => $body, 'post_status' => 'publish', 'post_type' => $type );
+		if ( $found ) { $args['ID'] = $found[0]->ID; wp_update_post( wp_slash( $args ) ); } else { wp_insert_post( wp_slash( $args ) ); }
+		$n++;
+	}
+	$md = file_get_contents( __DIR__ . '/../../docs/kvkk/aydinlatma-metni.md' );
+	$html = '<p><strong>Örnek metin, hukuki onaydan geçmedi.</strong> Bu sayfa demo içindir; gerçek bir mağaza yayımlamadan önce bir avukata onaylatılmalıdır.</p>';
+	foreach ( preg_split( '/\R\R+/', trim( $md ) ) as $block ) {
+		$block = trim( $block );
+		if ( '' === $block || '---' === $block || 0 === strpos( $block, '# ' ) ) { continue; }
+		$block = esc_html( $block );
+		$block = preg_replace( '/\*\*(.+?)\*\*/u', '<strong>$1</strong>', $block );
+		$html .= '<p>' . nl2br( $block ) . '</p>';
+	}
+	$found = get_posts( array( 'name' => 'gizlilik-ve-kvkk', 'post_type' => 'page', 'post_status' => 'any', 'numberposts' => 1 ) );
+	$args  = array( 'post_title' => 'Gizlilik ve KVKK Aydınlatma', 'post_name' => 'gizlilik-ve-kvkk', 'post_content' => $html, 'post_status' => 'publish', 'post_type' => 'page' );
+	if ( $found ) { $args['ID'] = $found[0]->ID; wp_update_post( wp_slash( $args ) ); } else { wp_insert_post( wp_slash( $args ) ); }
+	echo 'sayfa=', $n + 1, "\n";
+	exit( 0 );
+}
+if ( 'demo-hesaplar' === $step ) {
+	// <sifre dosyasi>: 5 demo müşteri (rastgele şifre, dosya git dışında) ve her birine iade süresi içinde tamamlanmış örnek sipariş.
+	$lines = array();
+	for ( $i = 1; $i <= 5; $i++ ) {
+		$email = "musteri{$i}@helpnest.local"; $user = get_user_by( 'email', $email ); $pass = wp_generate_password( 14, false );
+		if ( ! $user ) { $uid = wc_create_new_customer( $email, "musteri{$i}", $pass, array( 'first_name' => 'Örnek', 'last_name' => "Müşteri {$i}" ) ); } else { $uid = $user->ID; wp_set_password( $pass, $uid ); }
+		$lines[] = "musteri{$i}={$email} sifre={$pass}";
+		add_filter( 'pre_wp_mail', '__return_false' ); add_filter( 'woocommerce_can_reduce_order_stock', '__return_false' ); add_filter( 'woocommerce_webhook_should_deliver', '__return_false' );
+		$o = new WC_Order(); $o->set_customer_id( $uid ); $o->set_created_via( 'helpnest-demo' ); $tot = 0;
+		foreach ( array( 'HN-DOMATES' => 2, 'HN-MUZ' => 1, 'HN-ELMA' => 2 ) as $sku => $q ) {
+			$prod = wc_get_product( wc_get_product_id_by_sku( $sku ) ); if ( ! $prod ) { continue; }
+			$it = new WC_Order_Item_Product(); $it->set_product( $prod ); $it->set_quantity( $q ); $it->set_subtotal( $q * (float) $prod->get_price() ); $it->set_total( $q * (float) $prod->get_price() ); $o->add_item( $it ); $tot += $q * (float) $prod->get_price();
+		}
+		$o->set_total( $tot ); $o->set_billing_email( $email ); $o->set_billing_first_name( 'Örnek' ); $o->set_billing_country( 'TR' ); $o->set_payment_method( 'cod' ); $o->set_status( 'completed' );
+		$o->set_date_created( time() - 3600 * 5 ); $o->set_date_completed( time() - 3600 ); $o->update_meta_data( '_helpnest_synthetic', '1' ); $o->save();
+	}
+	file_put_contents( $argv[3], implode( "\n", $lines ) . "\n" );
+	echo 'hesap=5', "\n";
+	exit( 0 );
+}
+if ( 'demo-siparisler' === $step ) {
+	// <json> [son N sipariş]: SENTETİK 12 aylık geçmiş (generate_orders.py). Misafir sipariş, kişisel bilgi yok, _helpnest_synthetic=1.
+	// Hız: toplu işlem (tek commit), e-posta/stok/webhook/analitik kancaları kapalı (yalnızca bu içe aktarma sürecinde).
+	global $wpdb;
+	$list = json_decode( file_get_contents( $argv[3] ), true ); $limit = isset( $argv[4] ) ? (int) $argv[4] : 0;
+	if ( $limit > 0 ) { $list = array_slice( $list, -$limit ); }
+	add_filter( 'pre_wp_mail', '__return_false' ); add_filter( 'woocommerce_can_reduce_order_stock', '__return_false' ); add_filter( 'woocommerce_webhook_should_deliver', '__return_false' );
+	foreach ( array( 'woocommerce_new_order', 'woocommerce_update_order', 'woocommerce_order_status_changed', 'woocommerce_order_status_completed' ) as $h ) { remove_all_actions( $h ); }
+	wp_defer_term_counting( true ); wp_suspend_cache_invalidation( true );
+	$prods = array(); foreach ( wc_get_products( array( 'limit' => -1, 'return' => 'objects' ) ) as $pr ) { $prods[ $pr->get_sku() ] = $pr; }
+	$done = 0; $t0 = microtime( true ); $wpdb->query( 'START TRANSACTION' );
+	foreach ( $list as $i => $o ) {
+		$ord = new WC_Order(); $ord->set_created_via( 'helpnest-demo' ); $tot = 0;
+		foreach ( $o['lines'] as $l ) {
+			if ( ! isset( $prods[ $l['sku'] ] ) ) { continue; }
+			$p = $prods[ $l['sku'] ]; $it = new WC_Order_Item_Product(); $line = (int) $l['qty'] * (float) $p->get_price();
+			$it->set_product( $p ); $it->set_quantity( (int) $l['qty'] ); $it->set_subtotal( $line ); $it->set_total( $line ); $ord->add_item( $it ); $tot += $line;
+		}
+		if ( ! $ord->get_items() ) { continue; }
+		$ord->set_total( $tot ); $ord->set_payment_method( 'cod' ); $ord->set_date_created( strtotime( $o['created_at'] . ' UTC' ) ); $ord->set_status( 'completed' );
+		$ord->update_meta_data( '_helpnest_synthetic', '1' ); $ord->update_meta_data( '_helpnest_synthetic_ref', (string) $o['ref'] ); $ord->save(); $done++;
+		if ( 0 === $done % 500 ) { $wpdb->query( 'COMMIT' ); $wpdb->query( 'START TRANSACTION' ); }
+	}
+	$wpdb->query( 'COMMIT' );
+	printf( "siparis=%d sure=%.1fsn\n", $done, microtime( true ) - $t0 );
+	exit( 0 );
+}
+if ( 'demo-yorumlar' === $step ) {
+	// <sample.json>: SENTETİK ürün yorumları (ml/insights/make_sample.py); yorumcu adı "Örnek müşteri", e-posta yok, _helpnest_synthetic=1.
+	$s = json_decode( file_get_contents( $argv[3] ), true ); $map = array( 'Domates' => 'HN-DOMATES', 'Muz' => 'HN-MUZ', 'Çilek' => 'HN-CILEK', 'Elma' => 'HN-ELMA', 'Salatalık' => 'HN-SALATALIK', 'Portakal' => 'HN-PORTAKAL' );
+	add_filter( 'pre_wp_mail', '__return_false' ); $n = 0;
+	foreach ( $s['reviews'] as $r ) {
+		$pid = wc_get_product_id_by_sku( $map[ $r['product'] ] ?? '' ); if ( ! $pid ) { continue; }
+		$at  = gmdate( 'Y-m-d H:i:s', time() - 86400 * (int) $r['offset'] - 3600 * ( $n % 20 ) );
+		$cid = wp_insert_comment( array( 'comment_post_ID' => $pid, 'comment_author' => 'Örnek müşteri', 'comment_author_email' => '', 'comment_content' => $r['text'], 'comment_type' => 'review',
+			'comment_approved' => 1, 'comment_date' => get_date_from_gmt( $at ), 'comment_date_gmt' => $at ) );
+		if ( $cid ) { add_comment_meta( $cid, 'rating', (int) $r['rating'] ); add_comment_meta( $cid, '_helpnest_synthetic', '1' ); $n++; }
+	}
+	echo 'yorum=', $n, "\n";
 	exit( 0 );
 }
 if ( 'refund' === $step ) {
