@@ -117,6 +117,7 @@ public static class StoreApi
         StoreDb Open() => new(file, helpnest);
 
         EnsureHelpNestSchema(helpnest);
+        // Mağaza şeması/geçişleri yalnızca burada, açılışta bir kez çalışır; istek yolları Initialize çağırmaz.
         using (var db = Open())
         {
             db.Initialize();
