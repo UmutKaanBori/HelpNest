@@ -40,6 +40,12 @@ static class PanelTests
         var (s1, inbox) = await Call(HttpMethod.Get, "/api/inbox", 1);
         var ids = inbox.GetProperty("tickets").EnumerateArray().Select(t => t.GetProperty("id").GetString()).ToList();
         check(s1 == 200 && ids.Contains("pa1") && ids.Contains("pa2") && !ids.Contains("pb1"), "inbox lists only the caller's store conversations");
+        // Arama bütün mesajlarda: "temsilciyle" yalnızca pa1'in İLK mesajında geçiyor (son mesaj asistanın), "gizli" başka mağazada.
+        var (sq, found) = await Call(HttpMethod.Get, "/api/inbox?q=" + Uri.EscapeDataString("TEMSİLCİYLE görüşmek"), 1);
+        var (sq2, foreignQ) = await Call(HttpMethod.Get, "/api/inbox?q=gizli", 1);
+        check(sq == 200 && found.GetProperty("tickets").EnumerateArray().Any(t => t.GetProperty("id").GetString() == "pa1" && !t.GetProperty("lastMessage").GetString()!.Contains("görüşmek"))
+              && sq2 == 200 && !foreignQ.GetProperty("tickets").EnumerateArray().Any(t => t.GetProperty("id").GetString() == "pb1"),
+            "inbox search finds text in any message of the conversation (not only the last), case-insensitive in Turkish, within the caller's store only");
         check(inbox.GetProperty("tickets")[0].GetProperty("id").GetString() == "pa1"
               && inbox.GetProperty("tickets")[0].GetProperty("status").GetString() == "waiting", "waiting-for-agent conversations are listed first");
         var (s2, _) = await Call(HttpMethod.Get, "/api/inbox/pb1", 1);

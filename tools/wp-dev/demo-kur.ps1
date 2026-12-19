@@ -4,7 +4,7 @@
 # Manavınız deneyimi (demo bakiye ile ödeme, kargo, kuponlar, reklam bandı; ağ gerekmez), (3) 46 ürün + sade çizim görselleri, (4) sayfalar ve tarifler, (5) demo hesapları,
 # (6) SENTETİK 12 aylık sipariş geçmişi ve ürün yorumları, (7) HelpNest'i başlat, (8) tek tıkla bağlanma (betikle), politika PDF'i, siteyi öğren,
 # (9) sentetik görüşme geçmişi ve talep/öneri modelleri. Toplam süre ölçülür ve .test-runs\demo-kur-sure.json'a yazılır.
-# Şifreler rastgele üretilir ve yalnızca .test-runs\wp-demo-hesaplar.txt dosyasına (git dışı) yazılır.
+# Giriş bilgileri (varsayılan basit, -RastgeleSifre ile rastgele) .test-runs\wp-demo-hesaplar.txt dosyasına (git dışı) yazılır.
 param([switch]$Sifirla, [int]$SiparisSayisi = 0, [switch]$RastgeleSifre)
 # İnternetsiz sunum kolaylığı: varsayılan olarak basit, sabit şifreler (yalnızca bu bilgisayardaki demo içindir; internete açık bir sitede kullanmayın).
 # -RastgeleSifre verilirse hepsi rastgele üretilir.

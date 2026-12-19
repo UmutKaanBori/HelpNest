@@ -232,11 +232,11 @@ if ( 'page-edit' === $step ) {
 }
 // ---------- Prompt 09: demo mağaza (tools/wp-dev/demo-kur.ps1) ----------
 if ( 'demo-ayar' === $step ) {
-	// Yalnızca çevrimdışı ödeme: kapıda ödeme ve havale/EFT. Gerçek ödeme altyapısı kurulmaz.
+	// Yalnızca çevrimdışı ödeme: havale/EFT (örnek IBAN). Kapıda ödeme kapalı: mağaza sayfası "kapıda ödeme yok" diyor, ödeme ekranı da aynısını göstermeli.
 	update_option( 'show_avatars', 0 ); // internetsiz sunum: Gravatar (dis adres) istenmez
 	update_option( 'blogname', 'Manavınız (örnek mağaza)' );
 	update_option( 'blogdescription', 'Taze meyve ve sebze, kapınıza kadar. Örnek demo sitesidir.' );
-	update_option( 'woocommerce_cod_settings', array( 'enabled' => 'yes', 'title' => 'Kapıda ödeme', 'description' => 'Siparişinizi teslim alırken nakit ya da kartla ödeyebilirsiniz.', 'enable_for_methods' => array(), 'enable_for_virtual' => 'no' ) );
+	update_option( 'woocommerce_cod_settings', array( 'enabled' => 'no', 'title' => 'Kapıda ödeme', 'description' => 'Siparişinizi teslim alırken nakit ya da kartla ödeyebilirsiniz.', 'enable_for_methods' => array(), 'enable_for_virtual' => 'no' ) );
 	update_option( 'woocommerce_bacs_settings', array( 'enabled' => 'yes', 'title' => 'Havale / EFT', 'description' => 'Ödemeniz hesabımıza geçtikten sonra siparişiniz hazırlanır. (Örnek: gerçek bir IBAN değildir.)',
 		'account_details' => array( array( 'account_name' => 'Manavınız (örnek)', 'bank_name' => 'Örnek Banka', 'iban' => 'TR00 0000 0000 0000 0000 0000 00', 'account_number' => '', 'sort_code' => '', 'bic' => '' ) ) ) );
 	foreach ( array( 'cheque', 'paypal', 'stripe' ) as $g ) { $o = get_option( "woocommerce_{$g}_settings" ); if ( is_array( $o ) ) { $o['enabled'] = 'no'; update_option( "woocommerce_{$g}_settings", $o ); } }

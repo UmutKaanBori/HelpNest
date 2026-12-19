@@ -167,7 +167,24 @@ public static class Rephraser
         return true;
     }
     /// <summary>Sayaç anahtarı: nedenin sabit kısmı ("kaynaktaki ifade korunmadı: ertesi" → "kaynaktaki ifade korunmadı").</summary>
-    static string RejectKey(string why) => why.Split('(', ':')[0].Trim().Replace(' ', '_');
+    static string RejectKey(string why) => Regex.Replace(why.Split('(', ':')[0], @"\s*%?\d+.*$", "").Trim().Replace(' ', '_');
+    static readonly Regex ScopeWords = new(@"\b(iade\w*|odeme\w*|ode\w*|teslim\w*|kargo\w*|iptal\w*|fatura\w*|ucret\w*|bedel\w*|tutar\w*|taksit\w*|cayma\w*|degisim\w*|kart\w*|havale|eft|nakit|kapida|adres\w*|sure\w*|gun\w*|saat\w*|ucretsiz|indirim\w*)\b|\d", RegexOptions.Compiled);
+    /// <summary>
+    /// İade, ödeme, teslimat, kargo, iptal, ücret ve süre koşulları ya da sayı içeren cümle yeniden ifade edilmez; kaynak cümle aynen gösterilir.
+    /// Ölçümde model bu cümlelerde kapsamı değiştirebildi ("ambalajı açılmış gıda ürünleri" → "açılmış ürünler"); denetim her kaymayı yakalayamaz.
+    /// </summary>
+    public static bool ScopeSensitive(string text) => ScopeWords.IsMatch(Fold(text));
+    /// <summary>
+    /// Serbest NestLM cevabı belgeye dayalı mı: cevabın içerik kelimelerinin en az %75'i verilen mağaza parçalarında geçmeli ve cevap soru sormamalı.
+    /// (Sayı/tutar denetimi ayrıca Faithfulness'ta.) Aksi hâlde cevap kullanılmaz, temsilci teklifi kalır.
+    /// </summary>
+    public static bool Grounded(string output, IEnumerable<string> sources)
+    {
+        if (output.Contains('?')) return false;
+        var known = TurkishText.Stems(string.Join(" ", sources)).ToHashSet();
+        var words = TurkishText.Stems(output).Where(w => w.Length >= 4 && !Glue.Contains(w)).ToList();
+        return words.Count >= 2 && words.Count(known.Contains) / (double)words.Count >= 0.75;
+    }
     /// <summary>Zaman/kapsam ifadeleri: kaynakta varsa çıktıda aynen (eş anlamlısıyla) bulunmalı, kaynakta yoksa çıktıya eklenemez.</summary>
     static readonly (string Name, string[] Forms)[] Anchors =
     [

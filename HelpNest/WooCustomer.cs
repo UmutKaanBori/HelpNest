@@ -21,14 +21,14 @@ public static class ActionLevels
     public const string CatalogOnly = "catalog_only", OrderRead = "order_read", ReturnRequest = "return_request";
     public static readonly string[] All = [CatalogOnly, OrderRead, ReturnRequest];
     public static readonly string[] CatalogTools = ["search_products", "get_product_stock"];
-    public static readonly string[] OrderTools = ["list_customer_orders", "get_order_status"];
+    public static readonly string[] OrderTools = ["list_customer_orders", "get_order_status", "list_returns"];
     public static readonly string[] ReturnTools = ["request_return"];
 
     public static string Normalize(string? level) => All.Contains(level?.Trim().ToLowerInvariant()) ? level!.Trim().ToLowerInvariant() : CatalogOnly;
     public static int Rank(string level) => Math.Max(0, Array.IndexOf(All, Normalize(level)));
     public static string RequiredFor(string tool) => tool switch
     {
-        "list_customer_orders" or "get_order_status" => OrderRead,
+        "list_customer_orders" or "get_order_status" or "list_returns" => OrderRead,
         "request_return" => ReturnRequest,
         _ => CatalogOnly,
     };
@@ -223,6 +223,23 @@ public static class WooCustomerAuth
             """, ticketId, store, customerId, emailHash, now.Add(BindingLifetime).ToUnixTimeSeconds());
     }
 
+    /// <summary>
+    /// "Yeni" görüşme: imzalı müşteri anahtarı tek kullanımlık olduğu için yeni görüşme önceki görüşmenin bağını devralır. Yalnızca aynı mağazada,
+    /// bağ süresi dolmamışsa ve aynı bitiş zamanıyla (süre uzatılmaz). Önceki görüşme kimliği (24 baytlık rastgele değer) bilinmeden devralınamaz.
+    /// </summary>
+    public static long? CarryOver(StoreDb db, long store, string fromTicket, string toTicket, DateTimeOffset now)
+    {
+        EnsureSchema(db);
+        if (fromTicket == toTicket) return null;
+        var r = db.Rows("SELECT customer_id, email_hash, expires_at FROM hn.widget_customer_bindings WHERE ticket_id=$p0 AND store_id=$p1 AND expires_at >= $p2",
+            fromTicket, store, now.ToUnixTimeSeconds()).FirstOrDefault();
+        if (r == null) return null;
+        long customer = Convert.ToInt64(r["customer_id"]);
+        db.Execute("INSERT INTO hn.widget_customer_bindings(ticket_id,store_id,customer_id,email_hash,expires_at) VALUES($p0,$p1,$p2,$p3,$p4) ON CONFLICT(ticket_id) DO NOTHING",
+            toTicket, store, customer, Convert.ToString(r["email_hash"]) ?? "", Convert.ToInt64(r["expires_at"]));
+        return customer;
+    }
+
     /// <summary>Görüşmenin bağlı olduğu doğrulanmış müşteri; yoksa veya süresi geçtiyse null (misafir).</summary>
     public static long? BoundCustomer(StoreDb db, long store, string ticketId, DateTimeOffset now)
     {
@@ -323,11 +340,15 @@ public static class CustomerOrderAssistant
 
     // "iade talebim var", "iade etmek istiyorum": müşteri kendi iadesini başlatıyor. Soru kipi ("nasıl açılır", "kaç gün", "koşulları") kural sorusudur.
     static readonly Regex ReturnStatement = new(@"\biade\s+(talebim|talebimi|istegim)\s*(var|acmak|olusturmak|yapmak)?\b|\biade\s+(etmek|yapmak|edecegim|edicem|etcem)\b|\biade\s+istiyorum\b|\biade\s+talep\s+etmek\b|\biade\s+talebi\s+(acmak|olusturmak|vermek|yapmak)\s+istiyorum\b", RegexOptions.Compiled);
-    static readonly Regex Interrogative = new(@"\b(nasil|nedir|neden|kac|hangi|ne\s+kadar|ne\s+zaman|kosul\w*|kural\w*|sure\w*|mi|mu)\b|\?", RegexOptions.Compiled);
+    static readonly Regex Interrogative = new(@"\b(nasil|nedir|neden|kac|hangi|ne\s+kadar|ne\s+zaman|kosul\w*|kural\w*|sure\w*|mi|mu|durum\w*|ne\s+oldu|nerede|sonuc\w*)\b|\?", RegexOptions.Compiled);
+    // "iade talebim ne durumda", "iadem ne oldu": müşterinin kendi iade taleplerinin durumu (salt okuma).
+    static readonly Regex ReturnStatusQ = new(@"\biade\w*\b.*\b(durum\w*|ne\s+oldu|nerede|sonuc\w*|ne\s+asama\w*|onaylandi\s+mi|bakildi\s+mi)\b", RegexOptions.Compiled);
+    static readonly Regex OwnReturn = new(@"\b(iadem\w*|talebim\w*|taleplerim\w*|istegim\w*|iade\s+durumum)\b", RegexOptions.Compiled);
     public static string? PersonalIntent(string message, IntentModel? model)
     {
         string fm = IntentRouter.Fold(message);
         bool question = Interrogative.IsMatch(fm);
+        if (ReturnStatusQ.IsMatch(fm) && OwnReturn.IsMatch(fm)) return "return_status";
         if (!question && ReturnStatement.IsMatch(fm)) return "create_return";
         // "yeni sipariş", "sipariş oluşturmak istiyorum" -> yeni alışveriş / ürün seçimi (order_status değil).
         if (ConversationAgent.HasWord(fm, "siparis")
@@ -396,7 +417,7 @@ public static class CustomerOrderAssistant
                 "cancel_order", "ticket:" + ticketId, "denied", "WooCommerce bağlantısında kapalı");
             return new("Sipariş iptalini bu sohbetten yapamıyorum.", true, "Müşteri sipariş iptali istedi", "Temsilci", null);
         }
-        string tool = intent == "create_return" ? "request_return" : orderId != null ? "get_order_status" : "list_customer_orders";
+        string tool = intent == "create_return" ? "request_return" : intent == "return_status" ? "list_returns" : orderId != null ? "get_order_status" : "list_customer_orders";
         long? customer = WooCustomerAuth.BoundCustomer(db, store, ticketId, now);
         string actor = customer is { } c0 ? "woo:" + c0 : "misafir";
 
@@ -404,18 +425,28 @@ public static class CustomerOrderAssistant
         {
             AuditLog.Write(db, store, "customer", actor, tool, "ticket:" + ticketId, "denied", "misafir");
             string link = LoginLink(db, store);
-            return new((tool == "request_return" ? "İade için önce mağazada hesabınıza giriş yapın." : "Sipariş bilgileriniz için önce mağazada hesabınıza giriş yapın.")
+            return new((tool == "request_return" ? "İade için önce mağazada hesabınıza giriş yapın." : tool == "list_returns" ? "İade taleplerinizi görmek için önce mağazada hesabınıza giriş yapın." : "Sipariş bilgileriniz için önce mağazada hesabınıza giriş yapın.")
                 + " Giriş yaptıktan sonra bu pencereden tekrar yazabilirsiniz." + link, false, "", "Müşteri Doğrulaması", null);
         }
         if (!ActionLevels.Allows(level, tool))
         {
             AuditLog.Write(db, store, "customer", actor, tool, "ticket:" + ticketId, "denied", "işlem seviyesi " + level);
-            string what = tool == "request_return" ? "iade talebi açamıyorum" : "sipariş bilgilerinize erişemiyorum";
+            string what = tool == "request_return" ? "iade talebi açamıyorum" : tool == "list_returns" ? "iade taleplerinize erişemiyorum" : "sipariş bilgilerinize erişemiyorum";
             return new($"Bu mağazada asistan şu an {what}.", true, $"Müşteri {(tool == "request_return" ? "iade talebi" : "sipariş durumu")} istedi (işlem seviyesi: {level})", "Temsilci", null);
         }
 
         try
         {
+            if (tool == "list_returns")
+            {
+                // Salt okuma: HelpNest'te kayıtlı iade talepleri (Hesabım → İade taleplerim ile aynı kaynak). Yalnızca bağlı müşterinin kendi talepleri.
+                WooReturns.EnsureSchema(db);
+                var rows = db.Rows("SELECT order_number, product_name, status, created_at FROM hn.woo_returns WHERE store_id=$p0 AND customer_id=$p1 ORDER BY id DESC LIMIT 3", store, customer.Value);
+                AuditLog.Write(db, store, "customer", actor, tool, "returns", "ok", $"{rows.Count} talep");
+                if (rows.Count == 0) return new("Kayıtlı bir iade talebiniz yok. Yeni talep için \"iade talebim var\" yazabilirsiniz.", false, "", "İade Taleplerim", tool);
+                var lines = rows.Select(r => $"#{r["order_number"]} · {r["product_name"]}: {WooReturns.StatusTr.GetValueOrDefault(Convert.ToString(r["status"]) ?? "", Convert.ToString(r["status"]) ?? "")} ({Date(Convert.ToString(r["created_at"]) ?? "")})");
+                return new("İade talepleriniz:\n" + string.Join("\n", lines) + "\nAyrıntı Hesabım → İade taleplerim sayfasında.", false, "", "İade Taleplerim", tool);
+            }
             if (tool == "list_customer_orders")
             {
                 var orders = await connector.ListCustomerOrdersAsync(store, customer.Value, ct);

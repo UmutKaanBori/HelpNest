@@ -13,8 +13,9 @@ public static class ShopAssistant
     static readonly ConcurrentDictionary<long, (DateTime At, List<CatalogProduct> Items)> Catalogs = new();
     public static TimeSpan CatalogTtl = TimeSpan.FromMinutes(10);
 
-    static readonly Regex ProductCue = new(@"\b(fiyat\w*|stok\w*|urun\w*|var mi|ne kadar|kac tl|kac para|satin|almak|alayim|alacagim|alcam|alsam|sati\w*|oner\w*|ne gider|yanina|malzeme\w*|meyve\w*|sebze\w*|yesillik\w*|tatli|eksi|aci\w*|vitamin\w*|alti|ucuz\w*|icin ne|lazim|istiyorum|istiyom|taze\w*|kilo\w*|kg|adet|tane|demet|paket|kutu|sepet\w*|ekle\w*|olsun)\b", RegexOptions.Compiled);
-    static readonly Regex PolicyCue = new(@"\b(kargo\w*|iade\w*|teslimat\w*|odeme\w*|iptal\w*|fatura\w*|hesap\w*|kurye\w*|temsilci\w*)\b", RegexOptions.Compiled);
+    static readonly Regex ProductCue = new(@"\b(fiyat\w*|stok\w*|urun\w*|var mi|ne kadar|kac tl|kac para|satin|almak|alayim|alacagim|alcam|alsam|sati\w*|oner\w*|ne gider|yanina|malzeme\w*|meyve\w*|sebze\w*|yesillik\w*|tatli|eksi|aci|acili|acisiz|acimsi|vitamin\w*|alti|ucuz\w*|icin ne|lazim|istiyorum|istiyom|taze\w*|kilo\w*|kg|adet|tane|demet|paket|kutu|sepet\w*|ekle\w*|olsun)\b", RegexOptions.Compiled);
+    // Umut: "siparis" ve "adres" kural sinyali değil (yeni sipariş ürün kartına, adres işlemi ConversationAgent'a gider). Destek sözcükleri kural sinyali.
+    static readonly Regex PolicyCue = new(@"\b(kargo\w*|iade\w*|teslimat\w*|odeme\w*|iptal\w*|fatura\w*|hesap\w*|kurye\w*|temsilci\w*|gonder\w*|fotograf\w*|musteri\s+hizmet\w*|iletisim\w*|telefon\w*|e\s?posta\w*|mail\w*|ulas\w*|organik\w*|sertifika\w*|indirim\w*|kampanya\w*|kupon\w*|bedava|ucretsiz|hakkinizda|hakkimizda|kimsiniz|gizlilik\w*|kvkk|kisisel\s+veri\w*|verilerim\w*|calisma\s+saat\w*|acik\s+mi\w*|kacta\s+acik\w*|hediye\w*|minimum|degisim\w*)\b", RegexOptions.Compiled);
     // Şikâyet ve kalite sözcükleri ("ürün ezik gelirse"): "ürün" sözcüğü ürün sinyali olsa da bunlar kural/iade sorusudur.
     static readonly Regex ComplaintCue = new(@"\b(ezik\w*|ezil\w*|bozuk\w*|bozul\w*|curuk\w*|kuflu\w*|hasar\w*|kirik\w*|bayat\w*|sikayet\w*|(kotu|eksik)\s+(gel\w*|cik\w*)|yanlis\s+(gel\w*|cik\w*|urun\w*))\b", RegexOptions.Compiled);
     static readonly Regex FreshCue = new(@"\b(taze\w*)\b", RegexOptions.Compiled);
@@ -27,6 +28,18 @@ public static class ShopAssistant
         return ProductCue.IsMatch(f) && !PolicyCue.IsMatch(f) && !ComplaintCue.IsMatch(f);
     }
     public static bool LooksLikePolicyQuestion(string message) { string f = IntentRouter.Fold(message); return PolicyCue.IsMatch(f) || ComplaintCue.IsMatch(f); }
+    /// <summary>Kısa ve kural sözcüğü içermeyen mesaj ("domates", "domatez", "2 kilo domates sepete ekle"): ürün adı olabilir, ürün araması denenir.</summary>
+    public static bool MaybeProductName(string message)
+    {
+        string f = IntentRouter.Fold(message);
+        int words = f.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        return words is >= 1 and <= 6 && f.Any(char.IsLetter) && !LooksLikePolicyQuestion(message) && !NotAName.IsMatch(f);
+    }
+    // Soru ve fiil kalıpları ("domates nasıl saklanır", "evde olmazsam ne olur") ve evet/hayır ürün adı değildir; bunlar kural yoluna gider.
+    static readonly Regex NotAName = new(@"\b(nasil|neden|niye|ne\s+zaman|ne\s+olur|nedir|kim|nerede|hangi|mi|mu|misiniz|musunuz|olur|olacak|anlat\w*|evet|hayir|tamam|ok)\b|\w+(maz|mez|sam|sem|irsa|arsa)\b|^\W*$", RegexOptions.Compiled);
+    static readonly Regex CheapCue = new(@"\b(en\s+ucuz\w*|ucuzdan|en\s+uygun\s+fiyat\w*)\b", RegexOptions.Compiled);
+    static readonly Regex DearCue = new(@"\b(en\s+pahali\w*|pahalidan)\b", RegexOptions.Compiled);
+    static readonly Regex PairCue = new(@"\b(yanina|yaninda|yanindaki|ile\s+ne\s+gider|ne\s+gider|birlikte\s+ne)\b", RegexOptions.Compiled);
     /// <summary>"Domatesler taze mi?": ürün bilgisi (fiyat, stok) ile mağazanın tazelik kuralı birlikte cevaplanır.</summary>
     public static bool LooksLikeFreshnessQuestion(string message) => FreshCue.IsMatch(IntentRouter.Fold(message)) && LooksLikeProductQuestion(message);
 
@@ -46,7 +59,7 @@ public static class ShopAssistant
     public static void ForgetCatalog(long store) => Catalogs.TryRemove(store, out _);
 
     public sealed record ProductCard(long Id, string Name, long PriceKurus, bool InStock, int Quantity, string Token);
-    public sealed record Reply(string Text, List<ProductCard> Products, bool OfferHandoff = false);
+    public sealed record Reply(string Text, List<ProductCard> Products, bool OfferHandoff = false, bool Miss = false);
 
     public static async Task<Reply?> SearchAsync(StoreDb db, long store, string ticket, string message, WooCommerceConnector woo, string root, CancellationToken ct)
     {
@@ -59,14 +72,52 @@ public static class ShopAssistant
         if (hits.Count == 0 && (OpenEndedCue.IsMatch(IntentRouter.Fold(message))
             || ConversationAgent.HasWord(IntentRouter.Fold(message), "siparis") && ConversationAgent.HasWord(IntentRouter.Fold(message), "yeni", "vermek", "olustur", "baslat", "istiyorum")))
             return await PopularAsync(db, store, ticket, catalog, woo, root, ct);
+        string fm = IntentRouter.Fold(message);
+        // "Şunu mu demek istediniz" yalnızca yazım hatasına benzeyen durumda (sorgudaki bir kelime ürün adıyla ilk 3 harfi paylaşıyorsa); "bitcoin fiyatı" → "Patates?" olmaz.
+        if (near != null && !TypoLike(fm, near.Product.Name)) near = null;
         var ids = hits.Select(h => h.Product.Id).Concat(near == null ? [] : [near.Product.Id]).Take(20).ToList();
         var live = await woo.LiveProductsAsync(ids, ct);
+        // "en ucuz meyve": bulunan ürünler canlı fiyata göre sıralanır.
+        bool cheap = CheapCue.IsMatch(fm), dear = DearCue.IsMatch(fm);
+        if (cheap || dear)
+        {
+            long Price(ProductHit h) => live.TryGetValue(h.Product.Id, out var l) ? l.PriceKurus : -1;
+            hits = cheap ? hits.OrderBy(h => Price(h) < 0 ? long.MaxValue : Price(h)).ToList() : hits.OrderByDescending(Price).ToList();
+        }
         var (text, shown) = ProductSearch.Render(q, hits, near, live);
+        if (shown.Count == 0) return new(text, [], Miss: true);
+        // "domates alırsam yanına ne önerirsin": bulunan ilk ürün için birlikte alınanlar (en fazla 3, stokta, canlı fiyat). Otomatik ekleme yok.
+        if (PairCue.IsMatch(fm) && await PairsAsync(db, store, ticket, catalog, shown[0].Product, woo, root, ct) is { } pair) return pair;
         string? secret = WooCustomerAuth.Secret(db, store, "link_secret");
         int qty = Math.Max(1, (int)Math.Ceiling(q.Quantity ?? 1));
         var cards = shown.Select(s => new ProductCard(s.Live.Id, s.Live.Name, s.Live.PriceKurus, s.Live.InStock, qty,
             secret == null || !s.Live.InStock ? "" : Recommend.CartToken(secret, s.Live.Id, qty, ticket, DateTimeOffset.UtcNow.AddMinutes(30)))).ToList();
+        if (fm.Contains("sepet") && cards.Any(c => c.Token != ""))
+            text += $"\nSepete eklemek için karttaki \"Sepete ekle\" düğmesine basın (miktar: {qty}). Sepete ben eklemem; ekleme sizin onayınızla yapılır.";
         return new(text, cards);
+    }
+    static bool TypoLike(string foldedQuery, string productName)
+    {
+        var words = IntentRouter.Fold(productName.Split('(')[0]).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 3).ToList();
+        return foldedQuery.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 3).Any(q => words.Any(w => w[..3] == q[..3]));
+    }
+    static async Task<Reply?> PairsAsync(StoreDb db, long store, string ticket, List<CatalogProduct> catalog, CatalogProduct baseProduct, WooCommerceConnector woo, string root, CancellationToken ct)
+    {
+        var model = Recommend.ForStore(db, store, root);
+        if (model == null) return null;
+        var byKey = new Dictionary<string, CatalogProduct>();
+        foreach (var p in catalog) foreach (var k in Recommend.Keys(p.Id, p.Sku)) byKey.TryAdd(k, p);
+        var cands = Recommend.Candidates(model, Recommend.Keys(baseProduct.Id, baseProduct.Sku), baseProduct.Category, 8)
+            .Select(k => byKey.TryGetValue(k, out var p) ? p : null).Where(p => p != null && p.Id != baseProduct.Id).Cast<CatalogProduct>().Distinct().Take(6).ToList();
+        if (cands.Count == 0) return null;
+        var live = await woo.LiveProductsAsync(cands.Select(c => c.Id), ct);
+        var shown = cands.Select(c => live.TryGetValue(c.Id, out var l) ? l : null).Where(l => l is { InStock: true }).Cast<LiveProduct>().Take(3).ToList();
+        if (shown.Count == 0) return null;
+        var tr = CultureInfo.GetCultureInfo("tr-TR");
+        string? secret = WooCustomerAuth.Secret(db, store, "link_secret");
+        var cards = shown.Select(l => new ProductCard(l.Id, l.Name, l.PriceKurus, true, 1, secret == null ? "" : Recommend.CartToken(secret, l.Id, 1, ticket, DateTimeOffset.UtcNow.AddMinutes(30)))).ToList();
+        return new($"{Short(baseProduct.Name)} alanların sık birlikte aldığı ürünler:\n" + string.Join("\n", shown.Select(l => $"{l.Name}: {(l.PriceKurus / 100m).ToString("N2", tr)} TL"))
+            + "\nFiyat ve stok mağazanın güncel kaydından. Eklemek isterseniz karttaki düğmeyi kullanın.", cards);
     }
 
     /// <summary>Netleştirme sorusu + en fazla 3 stoktaki ürün (birlikte alınanlar modelinin popüler listesi; model yoksa katalog sırası). Fiyat ve stok canlı okunur.</summary>
