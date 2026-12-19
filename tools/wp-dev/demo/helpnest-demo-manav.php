@@ -366,6 +366,7 @@ add_action( 'wp_head', function () {
 	.hn-manav .steps-strip b{flex-shrink:0;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#e3f3e8;color:#15633c;font-size:.9rem}
 	.hn-manav .steps-strip span{font-size:.88rem;color:#6b6b63}
 	.hn-manav .steps-strip strong{display:block;color:#1d1d1b;font-size:.95rem;font-weight:600}
+	@media(max-width:1439px){header .wp-block-navigation{font-size:.88rem;--wp--style--block-gap:.85em;gap:.85em}header .wp-block-navigation .wp-block-navigation-item__content{white-space:nowrap}header .wp-block-site-title{white-space:nowrap;font-size:1.05rem}}
 	.hn-bakiye-rozet{margin-left:6px;padding:3px 8px;border-radius:999px;background:#e3f3e8;color:#15633c;font-size:.78rem;font-weight:600;text-decoration:none;white-space:nowrap}
 	.hn-bakiye-not{font-size:.9rem;color:#15633c}
 	@media(max-width:760px){.hn-manav .steps-strip{grid-template-columns:1fr}}
