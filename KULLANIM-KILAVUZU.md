@@ -28,7 +28,7 @@ Siteyi sıfırdan kurmak için `tools\wp-dev\demo-kur.ps1 -Sifirla` (yaklaşık 
 | Ne | Adres |
 |---|---|
 | Mağaza (müşteri) | http://127.0.0.1:8090 |
-| WordPress yönetimi | http://127.0.0.1:8090/wp-admin |
+| WordPress yönetimi | http://127.0.0.1:8090/wp-admin/ |
 | HelpNest paneli | http://127.0.0.1:5095 |
 
 Şifreler: `.test-runs\wp-demo-hesaplar.txt` (git dışında). Müşteriler `musteri1` … `musteri5`, yönetici `admin`.

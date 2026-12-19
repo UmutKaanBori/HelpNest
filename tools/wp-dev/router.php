@@ -22,6 +22,13 @@ if ( false !== $file ) {
 		}
 		return false;
 	}
+	// Apache'deki gibi: klasör adresi '/' ile bitmiyorsa yönlendir. Yoksa /wp-admin sayfasındaki göreli bağlantılar
+	// (admin.php?page=...) kökteki /admin.php'ye gider ve "Sayfa bulunamadı" çıkar.
+	if ( is_dir( $file ) && '/' !== substr( $path, -1 ) ) {
+		$query = (string) parse_url( $_SERVER['REQUEST_URI'], PHP_URL_QUERY );
+		header( 'Location: ' . $path . '/' . ( '' !== $query ? '?' . $query : '' ), true, 301 );
+		return true;
+	}
 	if ( is_dir( $file ) && is_file( $file . '/index.php' ) ) {
 		chdir( $file );
 		$_SERVER['SCRIPT_NAME'] = rtrim( $path, '/' ) . '/index.php';

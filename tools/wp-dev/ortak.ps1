@@ -49,6 +49,8 @@ function Start-Db {
 }
 function Start-Web {
     if (Test-Port $WpPort) { return }
+    # Yönlendirici depodan her başlatmada yenilenir; kurulumdaki eski kopya düzeltmeleri kaçırmasın.
+    Copy-Item "$PSScriptRoot\router.php" $WpRoot -Force
     Start-Process -FilePath $Php -ArgumentList ($PhpArgs + @('-S', "127.0.0.1:$WpPort", '-t', "`"$WpSite`"", "`"$WpRoot\router.php`"")) `
         -WorkingDirectory $WpSite -WindowStyle Hidden -RedirectStandardOutput "$WpRoot\php-out.log" -RedirectStandardError "$WpRoot\php-err.log"
     if (-not (Wait-Port $WpPort 20)) { throw "PHP sunucusu $WpPort portunda başlamadı." }

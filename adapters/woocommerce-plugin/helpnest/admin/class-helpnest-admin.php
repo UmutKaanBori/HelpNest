@@ -54,6 +54,12 @@ class HelpNest_Admin {
 			wp_safe_redirect( admin_url( 'admin.php?page=helpnest' ) );
 			exit;
 		}
+		// Kökte kalmış HelpNest yönetim bağlantısı (/admin.php?page=helpnest-...; '/wp-admin' sonunda '/' olmadan açılınca oluşur).
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( 'admin.php' === strtolower( $path ) && array_key_exists( $page, self::PAGES ) ) {
+			wp_safe_redirect( admin_url( 'admin.php?page=' . $page ) );
+			exit;
+		}
 	}
 
 	public static function menu() {
