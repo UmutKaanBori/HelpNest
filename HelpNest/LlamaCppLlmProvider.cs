@@ -25,12 +25,16 @@ public sealed class LlamaCppLlmProvider : ILLMProvider
         this.model = string.IsNullOrWhiteSpace(configuredModel) ? "helpnest" : configuredModel;
     }
 
-    public async Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken cancellationToken)
+    public Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken cancellationToken)
+        => CompleteAsync(system, user, tools, cancellationToken, null);
+
+    /// <param name="timeoutOverride">Yalnızca açılış ısınması için: soğuk modelde ilk yönerge okunurken kısa sınır aşılmasın.</param>
+    public async Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken cancellationToken, TimeSpan? timeoutOverride)
     {
         if (DateTime.UtcNow.Ticks < Interlocked.Read(ref unreachableUntilUtcTicks)) return null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         // Yönlendirme isteği kısa olmalı; gecikirse kural tabanlı akışa düşülür.
-        timeout.CancelAfter(TimeSpan.FromSeconds(tools.Length > 0 ? 8 : 30));
+        timeout.CancelAfter(timeoutOverride ?? TimeSpan.FromSeconds(tools.Length > 0 ? 8 : 30));
         try
         {
             JsonElement function = default;
