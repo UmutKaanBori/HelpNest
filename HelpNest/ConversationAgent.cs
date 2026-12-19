@@ -665,7 +665,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         bool fastOrder = product != null && (safePurchaseCue || Number(folded) > 0 && !message.Contains('?') && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres"));
         bool defectReturnCue = !message.Contains('?')
             && (HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli") || Has(folded, "yanlis urun", "eksik urun", "eksik geldi", "eksik gelmis", "eksik cikti", "eksik gonder", "urun eksik"))
-            && !Has(folded, "politika", "kural", "sart", "kosul", "kac gun", "ne olur", "nasil");
+            && !Has(folded, "politika", "kural", "sart", "kosul", "kac gun", "ne olur", "nasil",
+                // Koşul sorusu ("yanlış ürün gelirse ne yapmalıyım") ya da müşterinin kendi seçimi ("yanlış ürün sipariş ettim") iade formu açmaz.
+                "gelirse", "cikarsa", "olursa", "yapmaliyim", "yapmali", "siparis ettim", "secmisim", "sectim");
         bool addressCue = !message.Contains('?')
             && (HasWord(folded, "adres") && !HasWord(folded, "kargo", "politika", "kural", "nasil")
                 && HasWord(folded, "degistir", "guncelle", "yeni", "duzelt")
