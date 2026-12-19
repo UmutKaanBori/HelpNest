@@ -39,6 +39,15 @@ Sunum için giriş bilgileri basit ve sabittir (yalnızca bu bilgisayardaki inte
 | Müşteriler | `musteri1` … `musteri5` | `musteri123` |
 | HelpNest paneli (mağaza sahibi) | `manav` | `manav123` |
 
+## Sunum: mağaza sahibi canlı kayıt olup bağlanır
+1. **Bir kez, internet varken** (WordPress ve WooCommerce indirilir, ~30 dk): `powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo-kur.ps1 -Sifirla -Baglanmadan`. Mağaza tarafı hazır olur (ürünler, sayfalar, müşteriler, 12 aylık örnek sipariş geçmişi, yorumlar); HelpNest hesabı yoktur ve eklenti bağlı değildir.
+2. **Durumu kaydet:** `tools\wp-dev\sunum-durumu.ps1 -Kaydet`
+3. **Prova:** interneti kapatıp aşağıdaki adımları baştan sona dene (kayıt, bağlanma, PDF, Siteyi öğren, müşteri sohbeti, fotoğraflı iade, İçgörüler).
+4. **Her provadan sonra ve sunumdan hemen önce:** `tools\wp-dev\sunum-durumu.ps1 -GeriYukle` (internet gerekmez, birkaç dakika). Site tekrar "bağlanmamış" haline döner.
+5. Sunumda yeniden kurulum yapma; yalnızca geri yükle ya da başlat.
+
+İçgörüler'deki talep tahmini bağlandıktan sonra sipariş geçmişini arka planda okur; ilk açılışta "Sipariş geçmişi alınıyor" görünürse bir iki dakika sonra sayfayı yenile. Sohbet ve iade adımlarını göstermek bu süreyi doldurur.
+
 ## Mağaza sahibi HelpNest'i nasıl bağlar (adım adım)
 `demo-kur.ps1` bu adımları betikle zaten yapar. Sunumda canlı göstermek ya da gerçek bir mağazada yapmak için:
 1. **Eklentiyi kur:** WordPress yönetimi → Eklentiler → Yeni ekle → Yükle ile HelpNest zip'ini (`tools\wp-dev\paketle.py`) yükleyip etkinleştir. Solda **HelpNest** menüsü çıkar.

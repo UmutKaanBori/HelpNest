@@ -5,7 +5,10 @@
 # (6) SENTETİK 12 aylık sipariş geçmişi ve ürün yorumları, (7) HelpNest'i başlat, (8) tek tıkla bağlanma (betikle), politika PDF'i, siteyi öğren,
 # (9) sentetik görüşme geçmişi ve talep/öneri modelleri. Toplam süre ölçülür ve .test-runs\demo-kur-sure.json'a yazılır.
 # Giriş bilgileri (varsayılan basit, -RastgeleSifre ile rastgele) .test-runs\wp-demo-hesaplar.txt dosyasına (git dışı) yazılır.
-param([switch]$Sifirla, [int]$SiparisSayisi = 0, [switch]$RastgeleSifre)
+param([switch]$Sifirla, [int]$SiparisSayisi = 0, [switch]$RastgeleSifre, [switch]$Baglanmadan)
+# -Baglanmadan: sunumda mağaza sahibinin HelpNest'e canlı kayıt olup bağlanması için site HelpNest'e BAĞLANMADAN bırakılır
+# (eklenti etkin ama bağlı değil; HelpNest hesabı, sentetik görüşme geçmişi ve model hazırlığı yok). Mağaza tarafı aynıdır:
+# ürünler, sayfalar, müşteriler, 12 aylık sipariş geçmişi ve yorumlar. Sonra: tools\wp-dev\sunum-durumu.ps1 -Kaydet
 # İnternetsiz sunum kolaylığı: varsayılan olarak basit, sabit şifreler (yalnızca bu bilgisayardaki demo içindir; internete açık bir sitede kullanmayın).
 # -RastgeleSifre verilirse hepsi rastgele üretilir.
 $Basit = -not $RastgeleSifre
@@ -42,10 +45,16 @@ Step 'Sentetik sipariş geçmişi (12 ay)' {
 }
 Step 'Sentetik ürün yorumları' { & $Py "$Repo\ml\insights\make_sample.py" | Out-Null; Wp @('demo-yorumlar', "$Repo\ml\insights\sample.json") | Out-Host }
 Step 'HelpNest başlat' { & "$PSScriptRoot\demo\helpnest-baslat.ps1" -Veri $Data }
-Step 'Tek tıkla bağlanma, politika PDF ve siteyi öğren (betikle)' { $env:PYTHONIOENCODING = 'utf-8'; $own = if ($Basit) { @('--owner-user', $SahipKullanici, '--owner-pass', $SahipSifre) } else { @() }; & $Py "$PSScriptRoot\demo\baglan.py" --accounts $Accounts @own; if ($LASTEXITCODE) { throw 'baglan.py başarısız' } }
-Step 'Sentetik görüşme geçmişi' { & $Py "$PSScriptRoot\demo\gecmis_uret.py" (Join-Path $Data 'helpnest.db') | Out-Host }
-Step 'Modeller (öneri yeniden eğitimi, talep ve yorum modelleri)' { $env:PYTHONIOENCODING = 'utf-8'; & $Py "$PSScriptRoot\demo\modeller.py" --accounts $Accounts }
+if (-not $Baglanmadan) { Step 'Tek tıkla bağlanma, politika PDF ve siteyi öğren (betikle)' { $env:PYTHONIOENCODING = 'utf-8'; $own = if ($Basit) { @('--owner-user', $SahipKullanici, '--owner-pass', $SahipSifre) } else { @() }; & $Py "$PSScriptRoot\demo\baglan.py" --accounts $Accounts @own; if ($LASTEXITCODE) { throw 'baglan.py başarısız' } } }
+if (-not $Baglanmadan) { Step 'Sentetik görüşme geçmişi' { & $Py "$PSScriptRoot\demo\gecmis_uret.py" (Join-Path $Data 'helpnest.db') | Out-Host } }
+if (-not $Baglanmadan) { Step 'Modeller (öneri yeniden eğitimi, talep ve yorum modelleri)' { $env:PYTHONIOENCODING = 'utf-8'; & $Py "$PSScriptRoot\demo\modeller.py" --accounts $Accounts } }
 $total.Stop()
 $report = [ordered]@{ toplam_saniye = [math]::Round($total.Elapsed.TotalSeconds, 1); hedef_saniye = 600; adimlar = $steps; siparis_sayisi = if ($SiparisSayisi -gt 0) { $SiparisSayisi } else { 'tamami (12 ay)' } }
 $report | ConvertTo-Json | Set-Content (Join-Path $Repo '.test-runs\demo-kur-sure.json') -Encoding UTF8
+if ($Baglanmadan) {
+    $yon = if ($Basit) { $AdminSifre } else { ((Get-Content $AdminFile | Where-Object { $_ -like 'sifre=*' }) -replace '^sifre=', '') }
+    Add-Content $Accounts "wordpress_yonetici=admin sifre=$yon"
+    if ($Basit) { Add-Content $Accounts "helpnest_sahip (sunumda canlı kayıt olunacak)=$SahipKullanici sifre=$SahipSifre" }
+}
+if ($Baglanmadan) { Write-Host "HelpNest'e bağlanmadan bırakıldı. Sunumda: WordPress → HelpNest → Kurulum → HelpNest'e bağlan → kayıt ol. Prova öncesi durumu kaydetmek için: tools\wp-dev\sunum-durumu.ps1 -Kaydet" }
 Write-Host ("Demo hazır ({0:N0} sn; hedef 600). Site: $WpUrl  HelpNest: http://127.0.0.1:5095  Hesaplar: .test-runs\wp-demo-hesaplar.txt" -f $total.Elapsed.TotalSeconds)
