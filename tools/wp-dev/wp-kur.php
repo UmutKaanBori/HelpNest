@@ -126,6 +126,7 @@ if ( 'products' === $step ) {
 	while ( ( $row = fgetcsv( $fh, 0, ',', '"', '\\' ) ) !== false ) {
 		if ( count( $row ) !== count( $head ) ) { continue; }
 		$r  = array_combine( $head, $row );
+		if ( ! in_array( $r['SKU'], $kapsam, true ) ) { continue; }
 		$id = wc_get_product_id_by_sku( $r['SKU'] );
 		$p  = $id ? wc_get_product( $id ) : new WC_Product_Simple();
 		$p->set_sku( $r['SKU'] ); $p->set_name( $r['Name'] ); $p->set_status( 'publish' ); $p->set_short_description( $r['Short description'] ); $p->set_description( $r['Description'] );
@@ -250,13 +251,22 @@ if ( 'demo-ayar' === $step ) {
 	exit( 0 );
 }
 if ( 'demo-urunler' === $step ) {
-	// <csv> <gorsel klasoru>: 46 ürün; kategori, etiket, açıklama, stok, fiyat, görsel. Eski örnek ürünler (SKU'suz) silinir.
+	// <csv> <gorsel klasoru>: mağazada yalnızca görsel modelin (fotoğraflı iade) tanıdığı 12 ürün satılır; kategori, etiket, açıklama,
+	// stok, fiyat, görsel. CSV'nin geri kalanı ML verisi ve testler için durur. Eski örnek ürünler (SKU'suz) ve kapsam dışı ürünler silinir.
 	require_once ABSPATH . 'wp-admin/includes/image.php'; require_once ABSPATH . 'wp-admin/includes/file.php'; require_once ABSPATH . 'wp-admin/includes/media.php';
-	foreach ( wc_get_products( array( 'limit' => -1, 'return' => 'objects' ) ) as $old ) { if ( '' === $old->get_sku() ) { $old->delete( true ); } }
+	$kapsam = array( 'HN-ELMA', 'HN-MUZ', 'HN-PORTAKAL', 'HN-CILEK', 'HN-MANGO', 'HN-DOMATES', 'HN-SALATALIK', 'HN-DOLMALIK-BIBER', 'HN-KUDRET-NARI', 'HN-HAVUC', 'HN-BAMYA', 'HN-PATATES' );
+	$silinen = 0;
+	foreach ( wc_get_products( array( 'limit' => -1, 'status' => array( 'publish', 'draft', 'private', 'pending' ), 'return' => 'objects' ) ) as $old ) {
+		if ( '' === $old->get_sku() || ( 0 === strpos( $old->get_sku(), 'HN-' ) && ! in_array( $old->get_sku(), $kapsam, true ) ) ) {
+			$thumb = $old->get_image_id(); $old->delete( true ); $silinen++;
+			if ( $thumb ) { wp_delete_attachment( $thumb, true ); }
+		}
+	}
 	$fh = fopen( $argv[3], 'r' ); $head = fgetcsv( $fh, 0, ',', '"', '\\' ); $n = 0; $up = wp_upload_dir();
 	while ( ( $row = fgetcsv( $fh, 0, ',', '"', '\\' ) ) !== false ) {
 		if ( count( $row ) !== count( $head ) ) { continue; }
 		$r  = array_combine( $head, $row );
+		if ( ! in_array( $r['SKU'], $kapsam, true ) ) { continue; }
 		$id = wc_get_product_id_by_sku( $r['SKU'] );
 		$p  = $id ? wc_get_product( $id ) : new WC_Product_Simple();
 		$p->set_sku( $r['SKU'] ); $p->set_name( $r['Name'] ); $p->set_status( 'publish' ); $p->set_short_description( $r['Short description'] ); $p->set_description( $r['Description'] );
@@ -281,7 +291,7 @@ if ( 'demo-urunler' === $step ) {
 		}
 		$n++;
 	}
-	echo 'urun=', $n, "\n";
+	echo 'urun=', $n, ' silinen=', $silinen, "\n";
 	exit( 0 );
 }
 if ( 'demo-sayfalar' === $step ) {
@@ -365,7 +375,7 @@ if ( 'demo-gorunum' === $step ) {
 }
 if ( 'demo-manav' === $step ) {
 	// <frontend_web/img klasörü>: baslat.bat'taki eski "Manavınız" mağazasının deneyimi (demo/helpnest-demo-manav.php): demo bakiye ile
-	// ödeme (tek ödeme yöntemi), kargo 49,90 TL / 250 TL üstü ücretsiz, HOSGELDIN25 ve KAL30 kuponları, 7 ürünün gerçek fotoğrafları,
+	// ödeme (tek ödeme yöntemi), kargo 49,90 TL / 250 TL üstü ücretsiz, HOSGELDIN25 ve KAL30 kuponları, 12 ürünün gerçek fotoğrafları,
 	// reklam bandı. Tekrar çalıştırılabilir; var olan kurulumda veri silmeden uygulanır.
 	require_once ABSPATH . 'wp-admin/includes/image.php'; require_once ABSPATH . 'wp-admin/includes/file.php'; require_once ABSPATH . 'wp-admin/includes/media.php';
 	wp_mkdir_p( WPMU_PLUGIN_DIR );
@@ -398,20 +408,30 @@ if ( 'demo-manav' === $step ) {
 		$coupon->set_code( $c[0] ); $coupon->set_discount_type( 'fixed_cart' ); $coupon->set_amount( $c[1] ); $coupon->set_minimum_amount( $c[2] );
 		$coupon->set_usage_limit_per_user( 1 ); $coupon->set_individual_use( true ); $coupon->set_description( $c[3] ); $coupon->save();
 	}
-	// Eski mağazanın gerçek ürün fotoğrafları (frontend_web/img) bu 7 ürünün öne çıkan görseli olur; diğer ürünler çizim görselinde kalır.
+	// Gerçek ürün fotoğrafları (frontend_web/img; kaynak ve lisans: frontend_web/img/KAYNAKLAR.md) 12 ürünün öne çıkan görseli olur.
+	// Fotoğrafı olmayan ürün çizim görselinde kalır.
 	$img_dir = isset( $argv[3] ) ? rtrim( $argv[3], '/\\' ) : '';
 	$photos = 0; $up = wp_upload_dir();
-	foreach ( array( 'HN-DOMATES' => 'tomato', 'HN-HAVUC' => 'carrot', 'HN-SALATALIK' => 'cucumber', 'HN-PATATES' => 'potato', 'HN-PORTAKAL' => 'orange', 'HN-ELMA' => 'apple', 'HN-MUZ' => 'banana' ) as $sku => $file ) {
+	// CC BY-SA fotoğraflar: yazar ve lisans görsel altyazısında (kaynaklar: frontend_web/img/KAYNAKLAR.md).
+	$credit = array(
+		'strawberry'  => 'Fotoğraf: Rlaferla, Wikimedia Commons, CC BY-SA 3.0 (kırpıldı)',
+		'mango'       => 'Fotoğraf: Savita Sawant, Wikimedia Commons, CC BY-SA 4.0 (kırpıldı)',
+		'bellpepper'  => 'Fotoğraf: Kham Tran, Wikimedia Commons, CC BY-SA 3.0 (kırpıldı)',
+		'bittergourd' => 'Fotoğraf: Tenbon, Wikimedia Commons, CC BY-SA 3.0 (kırpıldı)',
+		'okra'        => 'Fotoğraf: Gaurav Dhwaj Khadka, Wikimedia Commons, CC BY-SA 4.0 (kırpıldı)',
+	);
+	foreach ( array( 'HN-DOMATES' => 'tomato', 'HN-HAVUC' => 'carrot', 'HN-SALATALIK' => 'cucumber', 'HN-PATATES' => 'potato', 'HN-PORTAKAL' => 'orange', 'HN-ELMA' => 'apple', 'HN-MUZ' => 'banana',
+		'HN-CILEK' => 'strawberry', 'HN-MANGO' => 'mango', 'HN-DOLMALIK-BIBER' => 'bellpepper', 'HN-KUDRET-NARI' => 'bittergourd', 'HN-BAMYA' => 'okra' ) as $sku => $file ) {
 		$pid = wc_get_product_id_by_sku( $sku ); $src = $img_dir . '/' . $file . '.jpg';
 		if ( ! $pid ) { continue; }
-		// Manavınız'ın 7 ürünü "Varsayılan sıralama"da en başta ve öne çıkan ürün olarak listelenir.
+		// Ürünler "Varsayılan sıralama"da en başta ve öne çıkan ürün olarak listelenir.
 		wp_update_post( array( 'ID' => $pid, 'menu_order' => -1 ) ); $prod = wc_get_product( $pid ); $prod->set_featured( true ); $prod->save();
 		if ( '' === $img_dir || ! file_exists( $src ) ) { continue; }
 		$thumb = get_post_thumbnail_id( $pid );
 		if ( $thumb && 'manav-' . $file . '.jpg' === basename( (string) get_attached_file( $thumb ) ) ) { continue; }
 		$dest = $up['path'] . '/manav-' . $file . '.jpg'; copy( $src, $dest );
 		$name = get_the_title( $pid );
-		$att  = wp_insert_attachment( array( 'post_mime_type' => 'image/jpeg', 'post_title' => $name, 'post_status' => 'inherit' ), $dest, $pid );
+		$att  = wp_insert_attachment( array( 'post_mime_type' => 'image/jpeg', 'post_title' => $name, 'post_excerpt' => $credit[ $file ] ?? '', 'post_status' => 'inherit' ), $dest, $pid );
 		wp_update_attachment_metadata( $att, wp_generate_attachment_metadata( $att, $dest ) );
 		update_post_meta( $att, '_wp_attachment_image_alt', $name );
 		set_post_thumbnail( $pid, $att );

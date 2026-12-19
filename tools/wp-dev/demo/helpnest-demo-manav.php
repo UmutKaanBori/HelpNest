@@ -3,7 +3,7 @@
  * Plugin Name: HelpNest demo – Manavınız mağaza deneyimi
  * Description: baslat.bat ile açılan eski "Manavınız" mağazasının (frontend_web/) müşteri deneyimini demo WooCommerce sitesine taşır:
  *              demo bakiye ile ödeme (yeni hesaba 1.000 TL), iptal ve iadede tutarın bakiyeye dönmesi, üst barda bakiye,
- *              "Çürük çıkarsa sepetin tamamı bizden" reklam bandı ve 3 adımlı alışveriş şeridi.
+ *              "Çürük çıkarsa sepetinizin tamamı bizden" reklam bandı ve 3 adımlı alışveriş şeridi.
  *              Gerçek para hareketi yoktur; bakiye yalnızca kullanıcı meta verisinde tutulan sanal tutardır. Sunum internetsiz
  *              yapıldığı için dış kaynak (yazı tipi, betik, görsel) yüklenmez.
  *              tools/wp-dev/wp-kur.php demo-manav adımı bu dosyayı wp-content/mu-plugins klasörüne kopyalar. Yalnızca demo içindir.
@@ -314,16 +314,17 @@ function helpnest_demo_manav_bant() {
 	ob_start();
 	?>
 	<div class="hn-manav">
-		<div class="promo-banner" role="region" aria-label="Kampanyalar">
-			<div class="promo-main">
-				<span class="promo-badge">KARGO BEDAVA</span>
-				<h2 class="promo-headline">250 TL ve üzeri siparişlerde kargo ücretsiz</h2>
+		<div class="promo-banner" role="region" aria-label="Tazelik garantisi">
+			<span class="promo-badge">TAZELİK GARANTİSİ</span>
+			<h2 class="promo-headline">Çürük çıkarsa sepetinizin tamamı bizden!</h2>
+			<p class="promo-sub">Fotoğrafını yükleyin, yapay zekâ incelesin, tutar dakikalar içinde bakiyenize dönsün.</p>
+			<div class="promo-bottom">
+				<ul class="promo-chips">
+					<li>250 TL üzeri <strong>kargo bedava</strong></li>
+					<li>Yeni üyelere <strong>HOSGELDIN25</strong></li>
+				</ul>
+				<a href="<?php echo esc_url( $iade ); ?>" class="promo-cta">Fotoğrafla iade →</a>
 			</div>
-			<ul class="promo-chips">
-				<li>Yeni üyelere <strong>HOSGELDIN25</strong> ile 25 TL indirim</li>
-				<li>Her sabah halden, aynı gün paketleme</li>
-				<li>Bozuk gelen ürüne <a href="<?php echo esc_url( $iade ); ?>">fotoğrafla iade</a></li>
-			</ul>
 		</div>
 		<ol class="steps-strip">
 			<li><b>1</b><span><strong>Ürünü seçin</strong>Miktarı kilo olarak ayarlayıp sepete ekleyin.</span></li>
@@ -353,14 +354,17 @@ add_action( 'wp_head', function () {
 	?>
 	<style id="helpnest-demo-manav">
 	.hn-manav{margin:0 auto 22px;max-width:var(--wp--style--global--wide-size,1340px)}
-	.hn-manav .promo-banner{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;padding:14px 20px;margin-bottom:14px;border-radius:14px;background:linear-gradient(110deg,#0d3523 0%,#15633c 60%,#1f8a4c 100%);color:#fff}
-	.hn-manav .promo-main{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-	.hn-manav .promo-badge{background:#ffd447;color:#142d1f;font-size:.74rem;font-weight:800;letter-spacing:.08em;padding:5px 10px;border-radius:999px}
-	.hn-manav .promo-headline{margin:0;font-size:clamp(1.05rem,2vw,1.35rem);line-height:1.25;font-weight:800;color:#fff}
-	.hn-manav .promo-chips{display:flex;gap:8px 18px;flex-wrap:wrap;margin:0;padding:0;list-style:none;font-size:.9rem;color:#e5f7ec}
+	.hn-manav .promo-banner{display:grid;gap:12px;padding:30px 32px;margin-bottom:16px;border-radius:20px;background:radial-gradient(circle at 88% 18%,rgba(255,214,68,.3),transparent 42%),linear-gradient(125deg,#0d3523 0%,#15633c 55%,#1f8a4c 100%);color:#fff;border:2px solid #f5c542;box-shadow:0 14px 34px rgba(13,53,35,.24)}
+	.hn-manav .promo-badge{justify-self:start;background:#ffd447;color:#142d1f;font-size:.8rem;font-weight:900;letter-spacing:.1em;padding:6px 13px;border-radius:999px}
+	.hn-manav .promo-headline{margin:0;font-size:clamp(2rem,5vw,3.6rem);line-height:1.04;font-weight:900;letter-spacing:-.025em;color:#fff;text-shadow:0 4px 18px rgba(0,0,0,.28)}
+	.hn-manav .promo-sub{margin:0;font-size:clamp(1rem,1.6vw,1.15rem);color:#e5f7ec}
+	.hn-manav .promo-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap}
+	.hn-manav .promo-chips{display:flex;gap:8px 18px;flex-wrap:wrap;margin:0;padding:0;list-style:none;font-size:.95rem;color:#e5f7ec}
 	.hn-manav .promo-chips li::before{content:"✓ ";color:#ffd447;font-weight:800}
-	.hn-manav .promo-chips strong{color:#ffd447;letter-spacing:.03em}
-	.hn-manav .promo-chips a{color:#fff;text-decoration:underline}
+	.hn-manav .promo-chips strong{color:#ffd447}
+	.hn-manav .promo-cta{white-space:nowrap;padding:12px 22px;background:#ffd447;color:#142d1f;text-decoration:none;font-weight:800;border-radius:12px}
+	.hn-manav .promo-cta:hover{background:#ffc400}
+	@media(max-width:600px){.hn-manav .promo-banner{padding:20px}.hn-manav .promo-cta{width:100%;text-align:center}}
 	.hn-manav .steps-strip{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 	.hn-manav .steps-strip li{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;background:#fff;border:1px solid #e4e1d8;border-radius:14px}
 	.hn-manav .steps-strip b{flex-shrink:0;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#e3f3e8;color:#15633c;font-size:.9rem}
