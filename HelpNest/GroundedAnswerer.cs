@@ -290,7 +290,7 @@ public static class GroundedAnswerer
             foreach (var raw in Regex.Split(Convert.ToString(r["chunk_text"]) ?? "", @"(?<=[.!?])\s+|\n+"))
             {
                 string s = raw.Trim();
-                if (s.Length < 25 || sentences.Any(x => x.Text == s)) continue;
+                if (s.Length < KnowledgeService.MinLength(url) || sentences.Any(x => x.Text == s)) continue;
                 sentences.Add((s, title, page, Tokens(Fold(s)).Select(Stem).ToHashSet(), Tokens(Fold(title)).Select(Stem).ToHashSet(), url));
             }
         }

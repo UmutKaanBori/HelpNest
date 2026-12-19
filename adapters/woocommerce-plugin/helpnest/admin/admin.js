@@ -228,6 +228,8 @@
 	// ---------- Prompt 05: Siteyi öğren ----------
 	const learnStatus = { ogrenildi: "öğrenildi", haric: "hariç", noindex: "noindex (alınmadı)", urun: "ürün dizininde", bos: "metin yok", bekliyor: "eşzamanlama bekliyor" };
 	const kindTr = { page: "Sayfa", post: "Yazı", product: "Ürün" };
+	const testSamples = ["Kargo ücreti ne kadar?", "Kargo kaç günde gelir?", "Hangi ilçelere teslimat yapıyorsunuz?", "Evde yoksam ne olur?", "İade süresi kaç gün?", "Ürün ezik gelirse ne yapmalıyım?",
+		"Hangi ödeme yöntemleri var?", "Fatura alabilir miyim?", "En az sipariş tutarı var mı?", "Ürünleri nasıl paketliyorsunuz?", "Size nasıl ulaşabilirim?", "Müşteri hizmetleri saat kaçta açık?"];
 	async function learn() {
 		const el = $("#helpnest-learn"); if (!el) return;
 		const d = await panel("api/site-knowledge");
@@ -241,8 +243,10 @@
 				<td><button class="button button-small" data-key="${esc(p.key)}" data-ex="${p.excluded ? 0 : 1}">${p.excluded ? "Dahil et" : "Hariç tut"}</button></td></tr>`).join("") || `<tr><td colspan="6">Henüz öğrenilen sayfa yok. "Siteyi öğren" düğmesine basın.</td></tr>`}
 			</tbody></table>
 			<h3>Asistanı sına</h3>
-			<form id="hn-learn-test"><input type="text" name="q" class="regular-text" maxlength="500" placeholder="Örn. Pazar günü teslimat var mı?" required /> <button class="button" type="submit">Sor</button></form>
-			<div id="hn-learn-answer"></div>`;
+			<p class="description">Soru, müşterinin kullandığı sohbetle aynı yoldan cevaplanır (giriş yapmamış müşteri olarak). Denemeler soru kayıtlarına yazılmaz.</p>
+			<form id="hn-learn-test"><input type="text" name="q" class="regular-text" maxlength="500" placeholder="Örn. Pazar günü teslimat var mı?" required /> <button class="button" type="submit">Sor</button> <button class="button" type="button" id="hn-learn-batch">Örnek soruları dene</button></form>
+			<p id="hn-learn-samples">${testSamples.map((q) => `<button type="button" class="button button-small" data-q="${esc(q)}">${esc(q)}</button>`).join(" ")}</p>
+			<div id="hn-learn-answer" aria-live="polite"></div>`;
 		$("#hn-learn-run").onclick = async (ev) => {
 			ev.preventDefault(); const b = ev.target, msg = $("#hn-learn-msg"); b.disabled = true; msg.textContent = "Gönderiliyor…";
 			try { const r = await api("learn", { method: "POST" }); msg.textContent = `${r.total} sayfa; ${r.sent} gönderildi, ${r.unchanged} değişmemiş, ${r.excluded} hariç.`; setTimeout(() => learn().catch((e) => fail(el, e)), 800); }
@@ -254,15 +258,34 @@
 			try { await panel("api/site-knowledge/exclude", { method: "PUT", data: { key: b.dataset.key, excluded: b.dataset.ex === "1" } }); if (b.dataset.ex === "0") await api("learn", { method: "POST" }); await learn(); }
 			catch (e) { b.parentElement.textContent = errText(e); }
 		};
-		$("#hn-learn-test").onsubmit = async (ev) => {
-			ev.preventDefault(); const out = $("#hn-learn-answer"); out.textContent = "…";
-			try {
-				const r = await panel("api/site-knowledge/test", { method: "POST", data: { question: ev.target.q.value } });
-				const s = (r.sources || [])[0];
-				out.innerHTML = r.answered
-					? `<blockquote>${esc(r.text).replace(/\n/g, "<br>")}</blockquote>${s ? `<p class="description">Kaynak: ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)} →</a>` : esc(s.title)}</p>` : ""}`
-					: `<div class="notice notice-info inline"><p>Asistan bu soruyu cevaplamaz ve müşteriyi temsilciye aktarır.</p><p class="description">${esc(r.reason || r.text)}</p></div>`;
-			} catch (e) { out.textContent = errText(e); }
+		const ask = (question) => panel("api/site-knowledge/test", { method: "POST", data: { question } });
+		const sourceLine = (r) => {
+			const seen = new Set(), list = (r.sources || []).filter((s) => { const k = s.title + s.url; if (seen.has(k)) return false; seen.add(k); return true; });
+			return list.length
+				? "Kaynak: " + list.map((s) => s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)} →</a>` : esc(s.title)).join(" · ")
+				: r.category ? "Cevaplayan: " + esc(r.category) : "";
+		};
+		const answerHtml = (r) => r.answered
+			? `<blockquote>${esc(r.text).replace(/\n/g, "<br>")}</blockquote><p class="description">${sourceLine(r)}</p>`
+			: `<div class="notice notice-warning inline"><p><strong>Asistan bu soruyu cevaplayamadı.</strong> Müşteri şunu görür: “${esc(r.text)}”</p><p class="description">Neden: ${esc(r.reason)}. Cevabı bir sayfaya yazıp "Siteyi öğren"e basın ya da HelpNest panelindeki sık sorulan sorulara ekleyin.</p></div>`;
+		const runOne = async (question) => {
+			const out = $("#hn-learn-answer"); out.textContent = "Soruluyor…";
+			try { out.innerHTML = `<p><strong>${esc(question)}</strong></p>` + answerHtml(await ask(question)); } catch (e) { out.textContent = errText(e); }
+		};
+		$("#hn-learn-test").onsubmit = (ev) => { ev.preventDefault(); const q = ev.target.q.value.trim(); if (q) runOne(q); };
+		$("#hn-learn-samples").onclick = (ev) => { const b = ev.target.closest("[data-q]"); if (!b) return; ev.preventDefault(); $("#hn-learn-test").q.value = b.dataset.q; runOne(b.dataset.q); };
+		$("#hn-learn-batch").onclick = async (ev) => {
+			ev.preventDefault(); const b = ev.target, out = $("#hn-learn-answer"); b.disabled = true;
+			out.innerHTML = `<p id="hn-learn-sum">Deneniyor…</p><table class="widefat striped"><thead><tr><th>Soru</th><th>Durum</th><th>Müşterinin göreceği cevap</th></tr></thead><tbody></tbody></table>`;
+			const body = out.querySelector("tbody"), sum = $("#hn-learn-sum"); let ok = 0, failed = 0;
+			for (const q of testSamples) {
+				let r; try { r = await ask(q); } catch (e) { r = { error: errText(e) }; }
+				if (!body.isConnected) return;
+				if (r.error) failed++; else if (r.answered) ok++;
+				body.insertAdjacentHTML("beforeend", `<tr><td>${esc(q)}</td><td>${r.error ? "Hata" : r.answered ? "Cevaplandı" : "Cevap yok"}</td><td>${esc(r.error || r.text).replace(/\n/g, "<br>")}${r.answered && sourceLine(r) ? `<br><span class="description">${sourceLine(r)}</span>` : ""}</td></tr>`);
+			}
+			sum.textContent = `${testSamples.length} sorudan ${ok} tanesi cevaplandı${failed ? `, ${failed} soruda hata oluştu` : ""}. Cevapların doğruluğunu sizin okumanız gerekir.`;
+			b.disabled = false;
 		};
 	}
 

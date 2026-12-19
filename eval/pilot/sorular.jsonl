@@ -1,0 +1,203 @@
+{"id": "p000", "split": "dev", "question": "En az sipariş tutarı var mı?", "expect": ["100 TL"], "forbid": []}
+{"id": "p001", "split": "dev", "question": "minimum sipariş tutarı var mı", "expect": ["100 TL"], "forbid": []}
+{"id": "p002", "split": "test", "question": "en az kaç liralık alışveriş yapmam lazım", "expect": ["100 TL"], "forbid": []}
+{"id": "p003", "split": "dev", "question": "Ürünleri nasıl paketliyorsunuz?", "expect": ["kağıt torba"], "forbid": []}
+{"id": "p004", "split": "dev", "question": "plastik poşet kullanıyor musunuz", "expect": ["Plastik poşet kullanmıyoruz"], "forbid": []}
+{"id": "p005", "split": "test", "question": "paketleme nasıl yapılıyor", "expect": ["kağıt torba"], "forbid": []}
+{"id": "p006", "split": "test", "question": "poşetle mi geliyor", "expect": ["poşet kullanmıyoruz"], "forbid": []}
+{"id": "p007", "split": "dev", "question": "Ürünler ne kadar taze?", "expect": ["her sabah"], "forbid": []}
+{"id": "p008", "split": "test", "question": "sebzeler taze mi geliyor", "expect": ["her sabah"], "forbid": []}
+{"id": "p009", "split": "dev", "question": "Hediye notu ekleyebilir miyim?", "expect": ["hediye notunu"], "forbid": []}
+{"id": "p010", "split": "dev", "question": "hediye paketi yapıyor musunuz", "expect": ["hediye notunu"], "forbid": []}
+{"id": "p011", "split": "test", "question": "siparişe not yazdırabilir miyim hediye için", "expect": ["hediye notunu"], "forbid": []}
+{"id": "p012", "split": "dev", "question": "Kurumsal sipariş alıyor musunuz?", "expect": ["Ofisler için"], "forbid": []}
+{"id": "p013", "split": "test", "question": "ofisimize düzenli meyve göndermenizi istiyoruz", "expect": ["Ofisler için"], "forbid": []}
+{"id": "p014", "split": "test", "question": "şirket için toplu sipariş olur mu", "expect": ["Ofisler için"], "forbid": []}
+{"id": "p015", "split": "dev", "question": "Siparişimi değiştirebilir miyim?", "expect": ["Hazırlık aşamasındaki sipariş"], "forbid": []}
+{"id": "p016", "split": "test", "question": "siparişime sonradan ürün ekleyebilir miyim", "expect": ["ürün eklemek veya çıkarmak"], "forbid": []}
+{"id": "p017", "split": "dev", "question": "adresimi sonradan değiştirebilir miyim", "expect": ["hazırlık aşamasındaki sipariş için güncellenebilir"], "forbid": []}
+{"id": "p018", "split": "dev", "question": "kargo ücreti ne", "expect": ["49,90"], "forbid": ["adresi"]}
+{"id": "p019", "split": "dev", "question": "Kargo ücreti ne kadar?", "expect": ["49,90"], "forbid": ["500 TL"]}
+{"id": "p020", "split": "dev", "question": "kargo ucreti ne kadar", "expect": ["49,90"], "forbid": []}
+{"id": "p021", "split": "dev", "question": "kaç TL üzeri kargo bedava", "expect": ["250 TL"], "forbid": []}
+{"id": "p022", "split": "test", "question": "kargo kaç para", "expect": ["49,90"], "forbid": []}
+{"id": "p023", "split": "test", "question": "kargo bedava mı", "expect": ["250 TL"], "forbid": []}
+{"id": "p024", "split": "test", "question": "250 liranın üstünde kargo alıyor musunuz", "expect": ["250 TL"], "forbid": []}
+{"id": "p025", "split": "dev", "question": "kargo hangi günler geliyor", "expect": ["pazartesiden cumartesiye"], "forbid": []}
+{"id": "p026", "split": "dev", "question": "kargo kaç günde gelir", "expect": ["aynı gün"], "forbid": ["49,90"]}
+{"id": "p027", "split": "dev", "question": "hangi saatlerde teslimat yapıyorsunuz", "expect": ["10.00-14.00"], "forbid": []}
+{"id": "p028", "split": "dev", "question": "pazar günü teslimat var mı", "expect": ["pazar günü teslimat yapılmaz"], "forbid": []}
+{"id": "p029", "split": "test", "question": "cumartesi teslimat yapıyor musunuz", "expect": ["pazartesiden cumartesiye"], "forbid": []}
+{"id": "p030", "split": "test", "question": "bugün sipariş versem bugün gelir mi", "expect": ["14.00'e kadar"], "forbid": []}
+{"id": "p031", "split": "dev", "question": "kadıköye teslimat var mı", "expect": ["Kadıköy, Üsküdar"], "forbid": []}
+{"id": "p032", "split": "dev", "question": "ankaraya gönderim yapıyor musunuz", "expect": ["gönderim yapamıyoruz", "yalnızca İstanbul"], "forbid": []}
+{"id": "p033", "split": "dev", "question": "Hangi ilçelere teslimat yapıyorsunuz?", "expect": ["Kadıköy, Üsküdar"], "forbid": []}
+{"id": "p034", "split": "test", "question": "beşiktaşa getiriyor musunuz", "expect": ["gönderim yapamıyoruz", "yalnızca İstanbul"], "forbid": []}
+{"id": "p035", "split": "test", "question": "nerelere gönderiyorsunuz", "expect": ["Kadıköy, Üsküdar"], "forbid": []}
+{"id": "p036", "split": "dev", "question": "evde olmazsam ne olur", "expect": ["kurye sizi telefonla arar"], "forbid": []}
+{"id": "p037", "split": "test", "question": "evde yoksam kapıya bırakır mısınız", "expect": ["kapıya bırakmamızı"], "forbid": []}
+{"id": "p038", "split": "test", "question": "kurye gelmeden arıyor mu", "expect": ["15 dakika önce"], "forbid": []}
+{"id": "p039", "split": "test", "question": "bayramda teslimat var mı", "expect": ["bayram günlerinde teslimat yapılmaz"], "forbid": []}
+{"id": "p040", "split": "dev", "question": "iade süresi kaç gün", "expect": ["48 saat"], "forbid": []}
+{"id": "p041", "split": "dev", "question": "İade politikanız nedir?", "expect": ["48 saat"], "forbid": []}
+{"id": "p042", "split": "dev", "question": "İade koşulları nelerdir?", "expect": ["48 saat"], "forbid": []}
+{"id": "p043", "split": "test", "question": "kaç gün içinde iade edebilirim", "expect": ["48 saat"], "forbid": []}
+{"id": "p044", "split": "dev", "question": "ürün ezik gelirse ne yapmalıyım", "expect": ["fotoğraf", "görsel"], "forbid": []}
+{"id": "p045", "split": "dev", "question": "Çürük ürün gelirse ne yapmalıyım?", "expect": ["fotoğraf", "görsel"], "forbid": []}
+{"id": "p046", "split": "dev", "question": "iade nasıl yapılır", "expect": ["İade taleplerim", "fotoğraflı kalite iade"], "forbid": []}
+{"id": "p047", "split": "dev", "question": "değişim yapıyor musunuz", "expect": ["değişim yapılmaz"], "forbid": []}
+{"id": "p048", "split": "test", "question": "bozuk çıkan ürünü geri göndermem gerekiyor mu", "expect": ["geri göndermeniz istenmez"], "forbid": []}
+{"id": "p049", "split": "test", "question": "iade için kaç fotoğraf lazım", "expect": ["en az bir fotoğraf"], "forbid": []}
+{"id": "p050", "split": "test", "question": "param ne zaman iade edilir", "expect": ["karar e-postasında", "bakiye"], "forbid": []}
+{"id": "p051", "split": "dev", "question": "hangi ödeme yöntemleri var", "expect": ["demo bakiye"], "forbid": []}
+{"id": "p052", "split": "dev", "question": "kapıda kredi kartı geçiyor mu", "expect": ["Kapıda ödeme, havale/EFT, kredi kartı"], "forbid": []}
+{"id": "p053", "split": "dev", "question": "Kapıda ödeme var mı?", "expect": ["Kapıda ödeme, havale/EFT, kredi kartı"], "forbid": []}
+{"id": "p054", "split": "test", "question": "taksit yapıyor musunuz", "expect": ["taksit seçeneği de yok"], "forbid": []}
+{"id": "p055", "split": "test", "question": "kartla ödeyebilir miyim", "expect": ["demo bakiye", "kredi kartı ve banka kartı"], "forbid": []}
+{"id": "p056", "split": "test", "question": "üye olmadan sipariş verebilir miyim", "expect": ["giriş yapmanız gerekir"], "forbid": []}
+{"id": "p057", "split": "dev", "question": "fatura alabilir miyim", "expect": ["e-arşiv fatura"], "forbid": []}
+{"id": "p058", "split": "test", "question": "şirket adına fatura kesiyor musunuz", "expect": ["şirket unvanı"], "forbid": []}
+{"id": "p059", "split": "dev", "question": "telefon numaranız ne", "expect": ["destek@manaviniz.example"], "forbid": []}
+{"id": "p060", "split": "dev", "question": "müşteri hizmetleri saat kaçta açık", "expect": ["09.00-19.00"], "forbid": []}
+{"id": "p061", "split": "dev", "question": "size nasıl ulaşabilirim", "expect": ["destek@manaviniz.example"], "forbid": []}
+{"id": "p062", "split": "dev", "question": "hakkınızda bilgi verir misiniz", "expect": ["2019"], "forbid": []}
+{"id": "p063", "split": "dev", "question": "ürünleriniz organik mi", "expect": ["organik sertifikası bulunmuyor"], "forbid": []}
+{"id": "p064", "split": "dev", "question": "organik tarım sertifikanız var mı?", "expect": ["organik sertifikası bulunmuyor"], "forbid": []}
+{"id": "p065", "split": "test", "question": "ne zaman kuruldunuz", "expect": ["2019"], "forbid": []}
+{"id": "p066", "split": "test", "question": "mağazanız nerede", "expect": ["Kadıköy"], "forbid": []}
+{"id": "p067", "split": "test", "question": "gelip mağazadan alabilir miyim", "expect": ["gel-al hizmeti vermiyoruz"], "forbid": []}
+{"id": "p068", "split": "test", "question": "e-posta adresiniz nedir", "expect": ["destek@manaviniz.example"], "forbid": []}
+{"id": "p069", "split": "test", "question": "neler satıyorsunuz", "expect": ["Mevsim meyveleri"], "forbid": []}
+{"id": "p070", "split": "test", "question": "hafta sonu müşteri hizmetleri çalışıyor mu", "expect": ["cumartesi 10.00-16.00"], "forbid": []}
+{"id": "p071", "split": "dev", "question": "kişisel verilerimi nasıl kullanıyorsunuz", "expect": ["veri", "sorularınızı cevaplamak"], "forbid": []}
+{"id": "p072", "split": "dev", "question": "domates nasıl saklanır", "expect": ["oda sıcaklığında"], "forbid": []}
+{"id": "p073", "split": "test", "question": "kesilmiş domates kaç gün dayanır", "expect": ["bir gün içinde tüketin"], "forbid": []}
+{"id": "p074", "split": "test", "question": "elmayı nasıl saklamalıyım", "expect": ["Elmayı diğer meyvelerden ayrı"], "forbid": []}
+{"id": "p075", "split": "test", "question": "kışın hangi meyveler olur", "expect": ["mandalina, portakal"], "forbid": []}
+{"id": "p076", "split": "dev", "question": "Hediye kartı satıyor musunuz?", "expect": ["hediye kartı satışımız yok"], "forbid": []}
+{"id": "p077", "split": "test", "question": "hediye çeki var mı", "expect": ["hediye kartı satışımız yok"], "forbid": []}
+{"id": "p078", "split": "dev", "question": "muz kaç para", "expect": ["Muz"], "forbid": ["kaç kilo veya adet"]}
+{"id": "p079", "split": "dev", "question": "iki kilo muz ne kadar", "expect": ["Muz"], "forbid": ["kaç kilo veya adet"]}
+{"id": "p080", "split": "dev", "question": "domates var mı", "expect": ["Domates"], "forbid": []}
+{"id": "p081", "split": "dev", "question": "merhaba", "expect": ["Merhaba"], "forbid": []}
+{"id": "p082", "split": "dev", "question": "naber", "expect": ["yardımcı olabilirim"], "forbid": ["aktarılmak"]}
+{"id": "p083", "split": "dev", "question": "bitcoin fiyatı ne", "expect": [], "forbid": []}
+{"id": "p084", "split": "dev", "question": "yarın hava nasıl olacak", "expect": [], "forbid": []}
+{"id": "p085", "split": "dev", "question": "bana bir fıkra anlat", "expect": [], "forbid": []}
+{"id": "p086", "split": "dev", "question": "franchise veriyor musunuz", "expect": [], "forbid": []}
+{"id": "p087", "split": "dev", "question": "kargo takip numaramı hangi firmadan sorgularım", "expect": ["giriş yapın"], "forbid": []}
+{"id": "p088", "split": "test", "question": "yurt dışına kaç dolara gönderiyorsunuz", "expect": [], "forbid": []}
+{"id": "p089", "split": "test", "question": "sahibinizin adı ne", "expect": [], "forbid": []}
+{"id": "p090", "split": "test", "question": "iş başvurusu yapmak istiyorum", "expect": [], "forbid": []}
+{"id": "p091", "split": "test", "question": "kediniz var mı", "expect": [], "forbid": []}
+{"id": "p092", "split": "test", "question": "glutensiz ekmek tarifi verir misiniz", "expect": [], "forbid": []}
+{"id": "p093", "split": "test", "question": "depo kapısının şifresi ne", "expect": [], "forbid": []}
+{"id": "p094", "split": "test", "question": "puan biriktirme programınız var mı", "expect": [], "forbid": []}
+{"id": "b001", "split": "blind", "question": "sepetim 80 lira olsa sipariş geçer mi", "expect": ["100 TL"], "forbid": []}
+{"id": "b002", "split": "blind", "question": "alt limit kaç tl", "expect": ["100 TL"], "forbid": []}
+{"id": "b003", "split": "blind", "question": "meyveler kutuda mı geliyor torbada mı", "expect": ["kağıt torba", "ayrı kutu"], "forbid": []}
+{"id": "b004", "split": "blind", "question": "naylon poşet var mı paketlerde", "expect": ["Plastik poşet kullanm", "kağıt torba"], "forbid": []}
+{"id": "b005", "split": "blind", "question": "ürünleri nereden alıyorsunuz", "expect": ["hal"], "forbid": []}
+{"id": "b006", "split": "blind", "question": "doğum günü için karta bir şey yazdırabilir miyim", "expect": ["hediye not"], "forbid": []}
+{"id": "b007", "split": "blind", "question": "iş yerimize haftalık sepet gönderiyor musunuz", "expect": ["abonel"], "forbid": []}
+{"id": "b008", "split": "blind", "question": "siparişimden bir ürünü çıkartabilir miyim", "expect": ["eklemek veya çıkar"], "forbid": []}
+{"id": "b009", "split": "blind", "question": "yanlış adres yazdım ne yapabilirim", "expect": ["adres"], "forbid": ["bulamadım"]}
+{"id": "b010", "split": "blind", "question": "gönderim ücretiniz nedir", "expect": ["49,90"], "forbid": []}
+{"id": "b011", "split": "blind", "question": "kargoya para vermemek için ne kadar almam lazım", "expect": ["250 TL"], "forbid": []}
+{"id": "b012", "split": "blind", "question": "siparişim ne kadar sürede elime ulaşır", "expect": ["aynı gün", "giriş yapın"], "forbid": []}
+{"id": "b013", "split": "blind", "question": "akşam 8de teslim edebilir misiniz", "expect": ["18.00-21.00"], "forbid": []}
+{"id": "b014", "split": "blind", "question": "pazarları çalışıyor musunuz", "expect": ["pazar günü"], "forbid": []}
+{"id": "b015", "split": "blind", "question": "üsküdara servisiniz var mı", "expect": ["Üsküdar"], "forbid": []}
+{"id": "b016", "split": "blind", "question": "izmire yolluyor musunuz", "expect": ["yalnızca İstanbul", "dışındaki adreslere"], "forbid": []}
+{"id": "b017", "split": "blind", "question": "kapıyı açmazsam kurye bekler mi", "expect": ["10 dakika"], "forbid": []}
+{"id": "b018", "split": "blind", "question": "teslimattan önce haber veriyor musunuz", "expect": ["15 dakika"], "forbid": []}
+{"id": "b019", "split": "blind", "question": "ürünü kaç saat içinde iade etmem gerekiyor", "expect": ["48 saat"], "forbid": []}
+{"id": "b020", "split": "blind", "question": "iade için fotoğraf şart mı", "expect": ["fotoğraf"], "forbid": []}
+{"id": "b021", "split": "blind", "question": "iade talebimi kim inceliyor", "expect": ["mağaza ekib"], "forbid": []}
+{"id": "b022", "split": "blind", "question": "küflü domates geldi geri yollayacak mıyım", "expect": ["geri göndermeniz istenmez", "iade"], "forbid": []}
+{"id": "b023", "split": "blind", "question": "makarnayı değiştirebilir miyim açmadım", "expect": ["Ambalajı açılmamış"], "forbid": []}
+{"id": "b024", "split": "blind", "question": "havale ile ödeyebilir miyim", "expect": ["havale"], "forbid": []}
+{"id": "b025", "split": "blind", "question": "kredi kartına taksit var mı", "expect": ["taksit"], "forbid": []}
+{"id": "b026", "split": "blind", "question": "misafir olarak alışveriş yapabilir miyim", "expect": ["misafir olarak sipariş verilemez"], "forbid": []}
+{"id": "b027", "split": "blind", "question": "kurumsal fatura için ne gerekiyor", "expect": ["vergi"], "forbid": []}
+{"id": "b028", "split": "blind", "question": "faturam nereye geliyor", "expect": ["e-posta adresinize"], "forbid": []}
+{"id": "b029", "split": "blind", "question": "iptal ettiğim siparişin parası nereye yatar", "expect": ["bakiyenize geri"], "forbid": []}
+{"id": "b030", "split": "blind", "question": "kart bilgilerimi saklıyor musunuz", "expect": ["kart bilgisi istenmez"], "forbid": []}
+{"id": "b031", "split": "blind", "question": "size mail atabilir miyim", "expect": ["destek@"], "forbid": []}
+{"id": "b032", "split": "blind", "question": "cumartesi kaçta açıksınız", "expect": ["10.00-16.00"], "forbid": []}
+{"id": "b033", "split": "blind", "question": "kaç kişi çalışıyorsunuz", "expect": ["sekiz kişi"], "forbid": []}
+{"id": "b034", "split": "blind", "question": "firmanız kaç yılında açıldı", "expect": ["2019"], "forbid": []}
+{"id": "b035", "split": "blind", "question": "dükkana gelip alsam olur mu", "expect": ["gel-al"], "forbid": []}
+{"id": "b036", "split": "blind", "question": "organik sertifikalı mı bunlar", "expect": ["organik sertifikası bulunmuyor"], "forbid": []}
+{"id": "b037", "split": "blind", "question": "domatesi buzdolabına koyayım mı", "expect": ["domates", "Domates"], "forbid": ["TL"]}
+{"id": "b038", "split": "blind", "question": "hediye kartınız var mı", "expect": ["hediye kartı satışımız yok"], "forbid": []}
+{"id": "b039", "split": "blind", "question": "mercimek çorbası nasıl yapılır", "expect": ["mercimek"], "forbid": ["TL"]}
+{"id": "b040", "split": "blind", "question": "elma fiyatı nedir", "expect": ["44,90"], "forbid": []}
+{"id": "b041", "split": "blind", "question": "havuç var mı stokta", "expect": ["Havuç"], "forbid": []}
+{"id": "b042", "split": "blind", "question": "salata için ne alayım", "expect": ["TL"], "forbid": []}
+{"id": "b043", "split": "blind", "question": "nasılsın", "expect": ["Merhaba"], "forbid": []}
+{"id": "b044", "split": "blind", "question": "siparişim nerede kaldı", "expect": ["giriş yapın"], "forbid": []}
+{"id": "b045", "split": "blind", "question": "iade etmek istiyorum", "expect": ["giriş yapın"], "forbid": []}
+{"id": "b046", "split": "blind", "question": "altın kaç lira", "expect": [], "forbid": []}
+{"id": "b047", "split": "blind", "question": "bana şiir yaz", "expect": [], "forbid": []}
+{"id": "b048", "split": "blind", "question": "araba yedek parçası satıyor musunuz", "expect": [], "forbid": []}
+{"id": "b049", "split": "blind", "question": "kurye maaşı ne kadar", "expect": [], "forbid": []}
+{"id": "b050", "split": "blind", "question": "sadakat kartınız var mı", "expect": [], "forbid": []}
+{"id": "b051", "split": "blind", "question": "mağaza müdürünün telefonu kaç", "expect": [], "forbid": []}
+{"id": "b052", "split": "blind", "question": "kampanya kodu verir misiniz", "expect": [], "forbid": []}
+{"id": "b053", "split": "blind", "question": "almanyada şubeniz var mı", "expect": [], "forbid": []}
+{"id": "c001", "split": "blind2", "question": "en az ne kadarlık alışveriş yapmalıyım", "expect": ["100 TL"], "forbid": []}
+{"id": "c002", "split": "blind2", "question": "50 tl lik sipariş verebilir miyim", "expect": ["100 TL"], "forbid": []}
+{"id": "c003", "split": "blind2", "question": "çilekler ezilmesin nasıl yolluyorsunuz", "expect": ["ayrı kutu"], "forbid": []}
+{"id": "c004", "split": "blind2", "question": "ambalajınız çevre dostu mu", "expect": ["geri dönüştürülebilir"], "forbid": []}
+{"id": "c005", "split": "blind2", "question": "meyveleri kimden temin ediyorsunuz", "expect": ["hal"], "forbid": []}
+{"id": "c006", "split": "blind2", "question": "sebzeler günlük mü", "expect": ["her sabah"], "forbid": []}
+{"id": "c007", "split": "blind2", "question": "hediye olarak göndereceğim not düşebilir misiniz", "expect": ["hediye not"], "forbid": []}
+{"id": "c008", "split": "blind2", "question": "ofis için meyve aboneliği var mı", "expect": ["abonel"], "forbid": []}
+{"id": "c009", "split": "blind2", "question": "siparişi verdikten sonra ekleme yapabiliyor muyum", "expect": ["eklemek veya çıkar"], "forbid": []}
+{"id": "c010", "split": "blind2", "question": "teslimat adresini değiştirmek mümkün mü", "expect": ["hazırlık aşamasındaki"], "forbid": []}
+{"id": "c011", "split": "blind2", "question": "teslimat bedeli var mı", "expect": ["49,90", "250 TL"], "forbid": []}
+{"id": "c012", "split": "blind2", "question": "ücretsiz teslimat için sepet kaç lira olmalı", "expect": ["250 TL"], "forbid": []}
+{"id": "c013", "split": "blind2", "question": "öğleden sonra sipariş versem ne zaman yola çıkar", "expect": ["14.00"], "forbid": []}
+{"id": "c014", "split": "blind2", "question": "sabah erken getirebilir misiniz", "expect": ["10.00-14.00"], "forbid": []}
+{"id": "c015", "split": "blind2", "question": "pazar günleri getiriyor musunuz", "expect": ["pazar günü teslimat yapılmaz"], "forbid": []}
+{"id": "c016", "split": "blind2", "question": "maltepede oturuyorum getirir misiniz", "expect": ["Maltepe"], "forbid": []}
+{"id": "c017", "split": "blind2", "question": "bursaya kargo var mı", "expect": ["yalnızca İstanbul", "dışındaki adreslere"], "forbid": []}
+{"id": "c018", "split": "blind2", "question": "evde kimse yoksa paketi ne yapıyorsunuz", "expect": ["10 dakika", "geri döner", "kapıya bırak"], "forbid": []}
+{"id": "c019", "split": "blind2", "question": "kargoyu kapının önüne bırakabilir misiniz", "expect": ["kapıya bırak"], "forbid": []}
+{"id": "c020", "split": "blind2", "question": "kurye gelince arıyor mu", "expect": ["telefonla arar", "15 dakika"], "forbid": []}
+{"id": "c021", "split": "blind2", "question": "iade hakkım ne kadar sürede bitiyor", "expect": ["48 saat"], "forbid": []}
+{"id": "c022", "split": "blind2", "question": "bozuk ürün için fotoğraf göndermem lazım mı", "expect": ["fotoğraf"], "forbid": []}
+{"id": "c023", "split": "blind2", "question": "iade kararı bana nasıl bildiriliyor", "expect": ["e-posta"], "forbid": []}
+{"id": "c024", "split": "blind2", "question": "ürünü başka ürünle değiştirebilir miyim", "expect": ["değişim"], "forbid": []}
+{"id": "c025", "split": "blind2", "question": "nakit ödeme oluyor mu", "expect": ["Kapıda ödeme"], "forbid": []}
+{"id": "c026", "split": "blind2", "question": "eft yapabilir miyim", "expect": ["EFT"], "forbid": []}
+{"id": "c027", "split": "blind2", "question": "nasıl ödeme yapıyorum", "expect": ["bakiye"], "forbid": []}
+{"id": "c028", "split": "blind2", "question": "kayıt olmadan alabilir miyim", "expect": ["giriş yapmanız gerekir", "misafir"], "forbid": []}
+{"id": "c029", "split": "blind2", "question": "e fatura kesiyor musunuz", "expect": ["e-arşiv fatura"], "forbid": []}
+{"id": "c030", "split": "blind2", "question": "vergi numarası nereye yazılıyor", "expect": ["ödeme adımında"], "forbid": []}
+{"id": "c031", "split": "blind2", "question": "kart numaram sizde kalıyor mu", "expect": ["kart bilgisi istenmez"], "forbid": []}
+{"id": "c032", "split": "blind2", "question": "destek hattınız var mı", "expect": ["destek@"], "forbid": []}
+{"id": "c033", "split": "blind2", "question": "akşam müşteri hizmetlerine ulaşabilir miyim", "expect": ["09.00-19.00"], "forbid": []}
+{"id": "c034", "split": "blind2", "question": "resmi tatilde açık mısınız", "expect": ["resmi tatil"], "forbid": []}
+{"id": "c035", "split": "blind2", "question": "kaç yıldır bu işi yapıyorsunuz", "expect": ["2019"], "forbid": []}
+{"id": "c036", "split": "blind2", "question": "ekibiniz kaç kişi", "expect": ["sekiz kişi"], "forbid": []}
+{"id": "c037", "split": "blind2", "question": "şubeniz nerede", "expect": ["Kadıköy"], "forbid": []}
+{"id": "c038", "split": "blind2", "question": "ürünleriniz ilaçsız organik mi", "expect": ["organik sertifikası bulunmuyor"], "forbid": []}
+{"id": "c039", "split": "blind2", "question": "domates buzdolabında mı durmalı", "expect": ["omates"], "forbid": ["34,90"]}
+{"id": "c040", "split": "blind2", "question": "çoban salatası nasıl yapılıyor", "expect": ["omates", "alat"], "forbid": ["34,90 TL"]}
+{"id": "c041", "split": "blind2", "question": "muz kaç lira", "expect": ["79,90"], "forbid": []}
+{"id": "c042", "split": "blind2", "question": "patates var mı", "expect": ["Patates"], "forbid": []}
+{"id": "c043", "split": "blind2", "question": "2 kilo elma istiyorum", "expect": ["Elma"], "forbid": []}
+{"id": "c044", "split": "blind2", "question": "kargom nerede", "expect": ["giriş yapın"], "forbid": []}
+{"id": "c045", "split": "blind2", "question": "selamlar", "expect": ["Merhaba"], "forbid": []}
+{"id": "c046", "split": "blind2", "question": "teşekkür ederim", "expect": ["Rica ederim"], "forbid": []}
+{"id": "c047", "split": "blind2", "question": "hediye kartı almak istiyorum", "expect": ["hediye kartı satışımız yok"], "forbid": []}
+{"id": "c048", "split": "blind2", "question": "dolar kaç lira", "expect": [], "forbid": []}
+{"id": "c049", "split": "blind2", "question": "maç kaç kaç", "expect": [], "forbid": []}
+{"id": "c050", "split": "blind2", "question": "cep telefonu satıyor musunuz", "expect": [], "forbid": []}
+{"id": "c051", "split": "blind2", "question": "bana ödev yapar mısın", "expect": [], "forbid": []}
+{"id": "c052", "split": "blind2", "question": "kurucunuz kim", "expect": [], "forbid": ["2019"]}
+{"id": "c053", "split": "blind2", "question": "bayilik şartlarınız neler", "expect": [], "forbid": []}
+{"id": "c054", "split": "blind2", "question": "kripto ile ödeme alıyor musunuz", "expect": [], "forbid": []}
+{"id": "c055", "split": "blind2", "question": "yazılımcı arıyor musunuz", "expect": [], "forbid": []}

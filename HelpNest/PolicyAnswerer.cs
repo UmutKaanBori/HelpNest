@@ -11,17 +11,32 @@ namespace HelpNestApp;
 /// </summary>
 public static class PolicyAnswerer
 {
-    public sealed record Result(GroundedReply? Reply, KnowledgeAnswer? Kb, IReadOnlyList<SiteConflict> Conflicts);
+    /// <param name="Strong">Soru bir sayfa bölümüyle ya da sahibin eklediği soruyla açıkça örtüştü; sohbet bu cevabı ürün ve sipariş aramasından önce kullanabilir.</param>
+    public sealed record Result(GroundedReply? Reply, KnowledgeAnswer? Kb, IReadOnlyList<SiteConflict> Conflicts, bool Strong = false);
 
     public static GroundedReply Escalation(string text, string reason) => new(text, [], [], Escalate: true, EscalationReason: reason, Kind: "policy_question");
 
     public static Result Answer(StoreDb db, SqliteConnection hn, long store, long uid, string message, string root, AnswerabilityModel? ans,
-        KnowledgeService.Mode mode, IEnumerable<string> computedFacts, bool unknownTermGuard = true)   // kapalıyken site testinde cevapsızda uydurmama %100 → %80 (ml/site/RAPOR.md); birleştirmede yeniden açıldı
+        KnowledgeService.Mode mode, IEnumerable<string> computedFacts, bool unknownTermGuard = true, bool sections = true)   // kapalıyken site testinde cevapsızda uydurmama %100 → %80 (ml/site/RAPOR.md); birleştirmede yeniden açıldı
     {
+        // Mağaza sahibinin kendi yazdığı soru–cevap her şeyden önce gelir ("Asistanı eğit" ekranı).
+        if (SectionAnswerer.MatchFaq(hn, store, message, root) is { } faq)
+            return new(new GroundedReply(faq.Answer, [new AnswerSource("Sık sorulan soru: " + faq.Question, 0, faq.Answer)], ["Siparişlerim"], Kind: "faq"),
+                new(true, faq.Answer, faq.Score, 0, [], mode.ToString(), "mağaza sahibinin eklediği soru", []), [], Strong: true);
         // Prompt 05: site öğrenen mağazada ürün fiyatı/stok/indirim sorusu bilgi bankasından cevaplanmaz (canlı katalog/API yolu).
-        if (SiteKnowledge.HasContent(db, store) && SiteKnowledge.IsPriceQuestion(message))
+        // İstisna: mağazanın kendi kural tutarı ("alt limit kaç TL" → en az sipariş tutarı) ürün fiyatı değildir.
+        bool learned = sections && SiteKnowledge.HasContent(db, store);
+        double coverage = 1;
+        var section = learned ? SectionAnswerer.Find(hn, store, message, root, out coverage) : null;
+        if (SiteKnowledge.HasContent(db, store) && SiteKnowledge.IsPriceQuestion(message) && section is not { Strong: true, HasAmount: true })
             return new(Escalation("Ürün fiyatı, stok ve indirim bilgisini sayfa metninden vermiyorum; güncel bilgi ürün sayfasında ya da temsilcimizde.",
                 "Fiyat/stok sorusu: sayfa metninden cevaplanmaz"), null, []);
+        if (section is { } hit)
+        {
+            var found = new GroundedReply(hit.Text, hit.Sentences.Select(s => new AnswerSource(s.Section, s.Page, s.Text, s.Url)).ToList(), ["Siparişlerim"], Kind: "policy_question");
+            return new(Guard(db, store, found, []), new(true, hit.Text, Math.Min(0.99, hit.Score), 0, hit.Sentences.Select((s, i) => new KbCandidate(s, 0, 0, hit.Score, i + 1)).ToList(),
+                mode.ToString(), "sayfa bölümü soruyla örtüşüyor", []), SiteKnowledge.Conflicts(db, store), hit.Strong);
+        }
         var grounded = GroundedAnswerer.AnswerPolicy(db, store, uid, message);
         var index = KnowledgeService.Index(hn, store, root, ans);
         if (index == null) return new(Guard(db, store, grounded, grounded?.Sources.Select(s => s.Quote) ?? []), null, []);
@@ -31,6 +46,9 @@ public static class PolicyAnswerer
         var typed = KindOf(message);
         if (!ka.Answered && typed != InfoKind.None && ka.Candidates.FirstOrDefault(c => HasMarker(typed, c.Sentence.Text, strong: true) && SharesConcept(message, c.Sentence)) is { } typedHit)
             ka = ka with { Answered = true, Text = typedHit.Sentence.Text, Reason = "bilgi türü ve konu kavramı eşleşti" };
+        // Site öğrenen mağazada bölüm araması cevap bulamadıysa cümle araması yalnızca emin olduğunda ve soruyu yeterince karşıladığında konuşur.
+        if (learned && ka.Answered && (ka.Probability < ka.Threshold || coverage < 0.55))
+            ka = ka with { Answered = false, Reason = "sayfalardaki hiçbir bölüm soruyu yeterince karşılamıyor" };
         if (!ka.Answered)
             return new(Escalation("Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem.", "Bilgi bankasında cevap yok (" + ka.Reason + ")"), ka, []);
         // Site içeriği kelime dağarcığını genişletir ve sözcük çakışmalarını artırır ("havuç suyu" → "limon suyu"). Bu yüzden site öğrenen
@@ -89,6 +107,7 @@ public static class PolicyAnswerer
     static readonly Regex TypeWords = new(@"\b(saat\w*|kacta|gun\w*|kac|hangi|ne|zaman|sure\w*|kadar)\b", RegexOptions.Compiled);
     /// <summary>Sorunun konu kavramları: bilgi türü sözcükleri (saat, gün, kaç…) çıkarılır; yoksa "müşteri hizmetleri saat kaçta açık" teslimat saatlerine bağlanırdı.</summary>
     static HashSet<string> TopicConcepts(string question) => GroundedAnswerer.ConceptsOf(TypeWords.Replace(IntentRouter.Fold(question), " "));
+    public static bool IsPrivacyQuestion(string folded) => PrivacyQuestion.IsMatch(folded);
     public static bool IsPrivacySentence(KbSentence s) => PrivacyPage.IsMatch(IntentRouter.Fold(s.Section + " " + s.Url));
     /// <summary>Sıralama ayarı: bilgi türünü taşıyan cümle öne (yalnızca en iyi adaya yakınsa), süre sorusunda yalnızca ücret içeren cümle geriye, gizlilik sayfası gizlilik dışı sorularda geriye.</summary>
     static Func<KbSentence, double>? Bias(string question)

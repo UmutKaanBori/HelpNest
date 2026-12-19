@@ -35,7 +35,10 @@ public static class KnowledgeService
         c.ExecuteNonQuery();
     }
 
-    /// <summary>GroundedAnswerer ile aynı cümle bölme kuralı (≥ 25 karakter, tekrarsız).</summary>
+    /// <summary>Site sayfasındaki kısa ama tam cümleler de bilgidir ("Pazar kapalıyız."); PDF'te 25 karakter sınırı sürer (satır artıkları).</summary>
+    public static int MinLength(string url) => url != "" ? 12 : 25;
+
+    /// <summary>GroundedAnswerer ile aynı cümle bölme kuralı (PDF'te ≥ 25, sitede ≥ 12 karakter, tekrarsız).</summary>
     public static List<KbSentence> SplitSentences(IEnumerable<(string Title, int Page, string Text)> chunks) =>
         SplitSentences(chunks.Select(c => (c.Title, c.Page, c.Text, "")));
 
@@ -48,21 +51,34 @@ public static class KnowledgeService
             foreach (var raw in Regex.Split(text, @"(?<=[.!?])\s+|\n+"))
             {
                 string s = raw.Trim();
-                if (s.Length < 25 || !seen.Add(s)) continue;
+                if (s.Length < MinLength(url) || !seen.Add(s)) continue;
                 list.Add(new KbSentence("s" + list.Count, title, s, page, url));
             }
         return list;
     }
 
-    static List<(string, int, string, string)> Chunks(SqliteConnection db, long store)
+    internal static List<(string Title, int Page, string Text, string Url)> Chunks(SqliteConnection db, long store)
     {
-        var rows = new List<(string, int, string, string)>();
+        var rows = new List<(string Title, int Page, string Text, string Url)>();
         using (var c = db.CreateCommand())
         {
             c.CommandText = "SELECT section_title, page_number, chunk_text FROM store_policy_chunks WHERE store_id=$s ORDER BY id";
             c.Parameters.AddWithValue("$s", store);
             using var r = c.ExecuteReader();
-            while (r.Read()) rows.Add((r.GetString(0), r.GetInt32(1), r.GetString(2), ""));
+            while (r.Read())
+            {
+                string title = r.GetString(0), text = r.GetString(2); int page = r.GetInt32(1);
+                // PDF parçası cümle ortasında bölünmüşse kalan kısım önceki parçaya eklenir; yarım cümle cevap olamaz.
+                if (rows.Count > 0 && text.Length > 0 && char.IsLower(text[0]) && rows[^1].Text.TrimEnd() is { Length: > 0 } prev && !".!?:".Contains(prev[^1]))
+                {
+                    var end = Regex.Match(text, @"[.!?](\s+|$)");
+                    int cut = end.Success ? end.Index + end.Length : text.Length;
+                    rows[^1] = rows[^1] with { Text = prev + " " + text[..cut].Trim() };
+                    text = text[cut..];
+                    if (text.Trim().Length == 0) continue;
+                }
+                rows.Add((title, page, text, ""));
+            }
         }
         using (var t = db.CreateCommand())
         {
@@ -81,7 +97,17 @@ public static class KnowledgeService
 
     static string Hash(string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s)))[..32];
 
+    internal static string ContentKey(long store, List<(string Title, int Page, string Text, string Url)> chunks) =>
+        $"{store}:" + Hash(string.Join("\n", chunks.Select(c => c.Title + "\u0001" + c.Text + "\u0001" + c.Url)));
+
     static float[][]? Vectors(SqliteConnection db, long store, List<KbSentence> sentences, EmbeddingModel emb)
+    {
+        var map = VectorsFor(db, store, sentences.Select(s => s.Text).Distinct().ToList(), emb);
+        return sentences.Select(s => map[s.Text]).ToArray();
+    }
+
+    /// <summary>Metinlerin vektörleri: veritabanında saklananlar okunur, eksikler hesaplanıp saklanır.</summary>
+    internal static Dictionary<string, float[]> VectorsFor(SqliteConnection db, long store, List<string> texts, EmbeddingModel emb)
     {
         EnsureSchema(db);
         var cached = new Dictionary<string, float[]>();
@@ -98,14 +124,14 @@ public static class KnowledgeService
                 cached[r.GetString(0)] = v;
             }
         }
-        var missing = sentences.Where(s => !cached.ContainsKey(Hash(s.Text))).ToList();
+        var missing = texts.Where(s => !cached.ContainsKey(Hash(s))).ToList();
         if (missing.Count > 0)
         {
-            var computed = emb.EmbedBatch(missing.Select(s => s.Text).ToList(), query: false);
+            var computed = emb.EmbedBatch(missing, query: false);
             using var tx = db.BeginTransaction();
             for (int i = 0; i < missing.Count; i++)
             {
-                string h = Hash(missing[i].Text);
+                string h = Hash(missing[i]);
                 cached[h] = computed[i];
                 var bytes = new byte[computed[i].Length * 4];
                 Buffer.BlockCopy(computed[i], 0, bytes, 0, bytes.Length);
@@ -118,7 +144,7 @@ public static class KnowledgeService
             }
             tx.Commit();
         }
-        return sentences.Select(s => cached[Hash(s.Text)]).ToArray();
+        return texts.ToDictionary(s => s, s => cached[Hash(s)]);
     }
 
     /// <summary>Mağazanın güncel parçalarından indeks (içerik özetiyle önbelleklenir; belge değişince yeniden kurulur).</summary>
@@ -126,7 +152,7 @@ public static class KnowledgeService
     {
         var chunks = Chunks(db, store);
         if (chunks.Count == 0) return null;
-        return FromChunks(chunks, root, ans, $"{store}:" + Hash(string.Join("\n", chunks.Select(c => c.Item3 + "\u0001" + c.Item4))), db, store);
+        return FromChunks(chunks, root, ans, ContentKey(store, chunks), db, store);
     }
 
     /// <summary>Taslak metinden geçici indeks ("yayımlamadan önce dene"): vektörler saklanmaz.</summary>
@@ -197,6 +223,7 @@ public static class KnowledgeService
         db.Open();
         using (var p = db.CreateCommand()) { p.CommandText = "PRAGMA busy_timeout=10000;"; p.ExecuteNonQuery(); }
         Index(db, store, root, AnswerabilityModel.TryLoad(root, out _));
+        SectionAnswerer.Warm(db, store, root);
     }
 
     /// <summary>

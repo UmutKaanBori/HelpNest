@@ -1,0 +1,60 @@
+using System.Text.RegularExpressions;
+
+namespace HelpNestApp;
+
+/// <summary>Mesaj mağaza bilgisine mi, müşterinin kendi siparişine mi, ürün aramasına mı gider? Yalnızca sözcük kuralları; hiçbir işlem başlatmaz.</summary>
+public static class KnowledgeRouting
+{
+    static readonly Regex Own = new(@"\b(siparisim\w*|siparislerim\w*|kargom\w*|paketim\w*|iadem\w*|iadelerim\w*|talebim\w*|taleplerim\w*|adresim\w*|faturam\w*|takip\s+numara\w*)\b", RegexOptions.Compiled);
+    // "adresimi sonradan değiştirebilir miyim", "siparişimi iptal edersem ne olur": kendi siparişi geçse de kural sorusudur.
+    static readonly Regex Rule = new(@"\w+(ebilir|abilir|ebiliyor|abiliyor)\s*(mi|mu)\w*|\bnasil\b|\bne\s+olur\b|\bolur\s+mu\b|\bmumkun\s+mu\b|\bkac\s+(gun|saat)\b|\w+(ersem|arsam|irsem|irsam|ursam|ursem|mazsam|mezsem)\b|\b(kosul|sart|kural)\w*|\b(kim|nereye|neden|kimler)\b|\w+(acak|ecek)\s+mi\w*", RegexOptions.Compiled);
+    static readonly Regex Status = new(@"\b(nerede|asama\w*|ne\s+durumda|ne\s+oldu|geldi\s+mi|cikti\s+mi|onaylandi\s+mi|takip\s+(et|numara)\w*)\b", RegexOptions.Compiled);
+    static readonly Regex OrderNo = new(@"#\s*\d+|\b\d{2,10}\s*(numarali|nolu|no\s?lu)\b", RegexOptions.Compiled);
+    static readonly Regex Action = new(@"\b(iade|iptal|siparis|degisim)\w*\s+(\w+\s+)?(istiyorum|edin|et|edecegim|verecegim|vermek|var|olustur\w*|baslat\w*)\s*$|\biade\s+(talebi|etmek|yapmak)\b.*\bistiyorum\b|\b(yeni|hizli)\s+siparis\b|\bsiparis\w*\s+(vermek|olusturmak|iptal\s+etmek)\s+istiyorum\b", RegexOptions.Compiled);
+    static readonly Regex Recommend = new(@"\b(oner\w*|tavsiye\w*|ne\s+al\w*|alsam|alayim|alalim|yanina|ne\s+gider|ne\s+(yapsam|pisir\w*|hazirla\w*|ikram\w*)|en\s+(ucuz|pahali)\w*)\b", RegexOptions.Compiled);
+    static readonly Regex Shop = new(@"\b(fiyat\w*|stok\w*|kac\s+(tl|para|lira)\w*|ne\s+kadar|var\s+mi\w*|kaldi\s+mi|satiyor\w*|satilir\w*|bulunur\w*|satin|almak|istiyorum|ekle\w*|sepet\w*|olsun|taze\w*|\d+\s*(kilo|kg|gram|adet|tane|demet|paket|kasa))\b", RegexOptions.Compiled);
+    static readonly Regex Topic = new(@"\b(nasil|sakla\w*|dayan\w*|tarif\w*|mevsim\w*|kesil\w*|organik\w*|iade\w*|kargo\w*|teslim\w*)\b", RegexOptions.Compiled);
+    static readonly Regex Question = new(@"\?|\b(mi|mu|miyim|miyiz|misiniz|musunuz|nasil|nedir|ne|neden|kac|hangi|nerede|nereye|kim)\b", RegexOptions.Compiled);
+
+    /// <summary>Müşterinin kendi siparişi/iadesi/adresi hakkında istek ya da durum sorusu (kural sorusu değil).</summary>
+    public static bool IsPersonal(string message)
+    {
+        string f = IntentRouter.Fold(message);
+        if (OrderNo.IsMatch(f) || Action.IsMatch(f)) return true;
+        return Own.IsMatch(f) && (Status.IsMatch(f) || !Rule.IsMatch(f));
+    }
+    static readonly Regex Need = new(@"\b(meyve\w*|sebze\w*|yesillik\w*|bakliyat\w*|kuru\s*gida\w*|kuruyemis\w*|kahvalti\w*|salata\w*|corba\w*|yemek\w*|yemeg\w*|atistir\w*|ikram\w*|smoothie\w*|meyve\s+suyu|tatli\w*|eksi\w*|aci|acili|acisiz|sulu|vitamin\w*|diyet\w*|ucuz\w*|malzeme\w*|sepet\w*|yeni\s+siparis|siparis\s+(ver|olustur)\w*)\b", RegexOptions.Compiled);
+    static readonly Regex NotNeed = new(@"\btaze\w*|\bgunluk\s+m[iu]|\b(nereden|kimden)\b|\bmisafir\s+olarak\b", RegexOptions.Compiled);
+    /// <summary>Ürün listesi göstermeye değer mi: ürün adı (yazım hatası dahil), ürün grubu, kullanım amacı ya da öneri isteği olmalı. "altın kaç lira" için rastgele ürün listelenmez.</summary>
+    public static bool WantsProducts(string message, IEnumerable<string> productNames)
+    {
+        string f = IntentRouter.Fold(message);
+        var names = productNames.ToList();
+        if (MentionsProduct(message, names)) return true;
+        if (NotNeed.IsMatch(f)) return false;
+        if (Recommend.IsMatch(f) || Need.IsMatch(f)) return true;
+        var roots = names.SelectMany(n => Regex.Split(IntentRouter.Fold(n.Split('(')[0]), "[^a-z0-9]+")).Where(w => w.Length >= 5).Distinct().ToArray();
+        return ConversationAgent.HasWord(f, roots);
+    }
+    public static bool IsQuestion(string message) => Question.IsMatch(IntentRouter.Fold(message));
+
+    /// <summary>Katalogdaki bir ürünün fiyatı, stoğu, tazeliği ya da alımı; veya ürün önerisi isteği.</summary>
+    public static bool IsShopping(string message, IEnumerable<string> productNames)
+    {
+        string f = IntentRouter.Fold(message);
+        if (Recommend.IsMatch(f)) return true;
+        if (Topic.IsMatch(f) || !MentionsProduct(message, productNames)) return false;
+        return Shop.IsMatch(f) || f.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 2;
+    }
+
+    // Birçok üründe geçen niteleyiciler tek başına ürün adı değildir ("ürünler ne kadar taze" → "Taze soğan" değil).
+    static readonly HashSet<string> Qualifier = ["taze", "kuru", "kirmizi", "yesil", "beyaz", "siyah", "sari", "kara", "tatli", "eksi", "aci", "yerli", "demet", "paket", "dilim"];
+
+    /// <summary>Mesajda ürün adı ("domates", "domatesin") geçiyor mu. Parantez içi birim bilgisi sayılmaz.</summary>
+    public static bool MentionsProduct(string message, IEnumerable<string> productNames)
+    {
+        var words = Regex.Split(IntentRouter.Fold(message), "[^a-z0-9]+").Where(w => w.Length >= 3).ToList();
+        return productNames.Any(n => Regex.Split(IntentRouter.Fold(n.Split('(')[0]), "[^a-z0-9]+").Where(w => w.Length >= 3 && !Qualifier.Contains(w)).Any(p =>
+            words.Any(w => w == p || p.Length >= 4 && w.StartsWith(p, StringComparison.Ordinal) || w.Length <= p.Length + 3 && p.Length == 3 && w.StartsWith(p, StringComparison.Ordinal) && Regex.IsMatch(w[3..], "^(un|u|lar|lari|larin|in|i|a|e|ler|da|de)$"))));
+    }
+}
