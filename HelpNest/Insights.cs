@@ -95,7 +95,7 @@ public static class Insights
     }
 
     // ---------- Talep ----------
-    public static async Task<Section> DemandAsync(StoreDb db, long store, string root, bool sample, WooCommerceConnector? woo, DateTime today, CancellationToken ct)
+    public static async Task<Section> DemandAsync(StoreDb db, long store, string root, bool sample, WooCommerceConnector? woo, DateTime today, CancellationToken ct, Func<StoreDb>? openDb = null)
     {
         var f = Forecaster.TryLoad(root, out var status);
         if (f == null) return new("yetersiz", "Talep modeli yüklenemedi: " + status, null);
@@ -110,7 +110,16 @@ public static class Insights
         else
         {
             if (woo == null) return new("yetersiz", "Talep tahmini WooCommerce bağlantısı gerektirir.", null);
-            var (sales, synth) = await woo.ListDailySalesAsync(today.AddDays(-150), 60, ct);
+            Dictionary<long, (string Sku, string Name, Dictionary<DateOnly, double> Daily)> sales; bool synth;
+            if (openDb != null)
+            {
+                // Panel isteği: özet HelpNest'te saklanır ve arka planda yenilenir (WooSalesCache); istek uzun süre beklemez.
+                await WooSalesCache.RefreshAsync(openDb, store, woo, today.AddDays(-150), ct);
+                var cached = WooSalesCache.Read(db, store, today.AddDays(-150));
+                if (cached == null) return new("yetersiz", "Sipariş geçmişi WooCommerce'ten alınıyor; bu ilk seferde birkaç dakika sürebilir. Biraz sonra sayfayı yenileyin.", null);
+                (sales, synth) = cached.Value;
+            }
+            else (sales, synth) = await woo.ListDailySalesAsync(today.AddDays(-150), 60, ct);
             synthetic = synth;
             if (sales.Count == 0) return new("yetersiz", "Talep tahmini için sipariş geçmişi gerekir; WooCommerce'te tamamlanmış ya da işlenen sipariş bulunamadı.", null);
             var lastDay = sales.Values.SelectMany(v => v.Daily.Keys).Max();

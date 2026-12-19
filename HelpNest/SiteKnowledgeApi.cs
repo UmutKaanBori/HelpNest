@@ -26,6 +26,7 @@ public static class SiteKnowledgeApi
     public static void Map(WebApplication app, Func<StoreDb> openStoreDb, string helpnestDbPath, string root, bool development,
         Func<HttpRequest, (long UserId, long StoreId)?> caller)
     {
+        var httpClients = app.Services.GetRequiredService<IHttpClientFactory>();
         SiteLink Site(HttpContext ctx) => ctx.Items["helpnest.site"] as SiteLink ?? throw new StoreError(401, "İmzalı site isteği gerekli.");
         (long UserId, long StoreId) Who(HttpRequest req) => caller(req) ?? throw new StoreError(401, "HelpNest'e giriş yapın.");
 
@@ -111,14 +112,12 @@ public static class SiteKnowledgeApi
         {
             var o = Who(req);
             string url = CommerceTools.S(body, "url").Trim();
-            var allow = development
-                ? (Environment.GetEnvironmentVariable("HELPNEST_CRAWL_ALLOW") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(s => s.ToLowerInvariant()).ToHashSet()
-                : [];
+            var allow = SiteCrawler.DevAllowFromEnv(development);
             SiteCrawler crawler;
             using (var db = openStoreDb())
             {
                 SiteKnowledge.SetOrigin(db, o.StoreId, url, "tarayici");
-                crawler = new SiteCrawler(url, allow) { SkipKeys = SiteKnowledge.ExcludedKeys(db, o.StoreId).ToHashSet() };
+                crawler = new SiteCrawler(url, allow, http: httpClients.CreateClient(SiteCrawler.HttpClientName)) { SkipKeys = SiteKnowledge.ExcludedKeys(db, o.StoreId).ToHashSet() };
             }
             CrawlState[o.StoreId] = new { state = "taraniyor", url, at = DateTime.UtcNow.ToString("O") };
             _ = Task.Run(async () =>

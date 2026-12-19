@@ -44,6 +44,7 @@ function helpnest_demo_tr_map() {
 		'Reviews'                                        => 'Yorumlar',
 		'Reviews (%d)'                                   => 'Yorumlar (%d)',
 		'Related products'                               => 'Benzer ürünler',
+		'There are no payment methods available. Please contact us for help placing your order.' => 'Kullanılabilir ödeme yöntemi yok. Demo bakiyeyle ödeme için giriş yapın; bakiyeniz sepet tutarına yetmiyorsa sepetinizi azaltın.',
 		'Category:'                                      => 'Kategori:',
 		'Categories:'                                    => 'Kategoriler:',
 		'Tag:'                                           => 'Etiket:',
@@ -161,6 +162,16 @@ function helpnest_demo_tr_map() {
 		'Refunded'                                       => 'İade edildi',
 		'%1$s for %2$s item'                             => '%2$s ürün, %1$s',
 		'%1$s for %2$s items'                            => '%2$s ürün, %1$s',
+		// Sepet/ödeme bloğu uyarıları ve hesap oluşturma (resmî paket bazı sürümlerde bunları içermiyor).
+		'Please fix the following error before continuing' => 'Devam etmeden önce lütfen şu hatayı düzeltin',
+		'Please fix the following errors before continuing' => 'Devam etmeden önce lütfen şu hataları düzeltin',
+		'Create a password'                              => 'Şifre oluşturun',
+		'Password strength'                              => 'Şifre gücü',
+		'There are no payment methods available. This may be an error on our side. Please contact us if you need any help placing your order.' => 'Kullanılabilir ödeme yöntemi yok. Demo bakiyeyle ödeme için giriş yapın; bakiyeniz sepet tutarına yetmiyorsa sepetinizi azaltın.',
+		'Category:'                                      => 'Kategori:',
+		'Categories:'                                    => 'Kategoriler:',
+		'Tag:'                                           => 'Etiket:',
+		'Tags:'                                          => 'Etiketler:',
 	);
 	return $map;
 }
@@ -205,3 +216,8 @@ add_filter( 'pre_load_script_translations', function ( $translations, $file, $ha
 	}
 	return wp_json_encode( array( 'locale_data' => array( 'messages' => $messages ) ) );
 }, 20, 4 );
+
+// Blok temada ürün sayfasındaki kategori/etiket satırı (core/post-terms) önekini şablondan sabit İngilizce alır.
+add_filter( 'render_block_core/post-terms', function ( $html ) {
+	return strtr( $html, array( 'Categories:' => 'Kategoriler:', 'Category:' => 'Kategori:', 'Tags:' => 'Etiketler:', 'Tag:' => 'Etiket:' ) );
+} );

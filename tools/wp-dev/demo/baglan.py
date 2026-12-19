@@ -10,9 +10,11 @@ from playwright.sync_api import sync_playwright
 ap = argparse.ArgumentParser()
 ap.add_argument("--wp", default="http://127.0.0.1:8090"); ap.add_argument("--hn", default="http://127.0.0.1:5095")
 ap.add_argument("--accounts", default=".test-runs/wp-demo-hesaplar.txt"); ap.add_argument("--level", default="return_request")
+ap.add_argument("--owner-user", default=""); ap.add_argument("--owner-pass", default="")  # boşsa rastgele
 a = ap.parse_args()
 creds = dict(l.split("=", 1) for l in Path(".test-runs/wp-admin.txt").read_text(encoding="utf-8-sig").splitlines() if "=" in l)
-owner_user, owner_pass = "manav-" + uuid.uuid4().hex[:6], "demo-" + uuid.uuid4().hex[:12]
+owner_user = a.owner_user or "manav-" + uuid.uuid4().hex[:6]
+owner_pass = a.owner_pass or "demo-" + uuid.uuid4().hex[:12]
 urllib.request.urlopen(urllib.request.Request(a.hn + "/api/auth/register", data=json.dumps({"fullName": "Demo Mağaza Sahibi", "storeName": "Manavınız (örnek)", "username": owner_user, "password": owner_pass}).encode(), headers={"Content-Type": "application/json"})).read()
 with open(a.accounts, "a", encoding="utf-8") as f:
     f.write(f"helpnest_sahip={owner_user} sifre={owner_pass}\nwordpress_yonetici=admin sifre={creds['sifre']}\n")

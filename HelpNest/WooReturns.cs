@@ -15,6 +15,8 @@ public interface IWooOrderSource
     Task<WooOrderDetail> GetOrderDetailAsync(long customerId, long orderId, CancellationToken ct = default);
     Task AddOrderNoteAsync(long orderId, string note, bool customerNote, CancellationToken ct = default);
     Task<(int Customer, int Store)> CountOrdersAsync(long customerId, CancellationToken ct = default);
+    /// <summary>Otomatik onaylanan talebi siparişe işaretler. Para iadesi kararı mağazanındır (demo mağazada bakiye eklentisi yapar).</summary>
+    Task MarkAutoApprovedAsync(long orderId, long returnId, long lineId, int quantity, CancellationToken ct = default);
 }
 
 public sealed class WooConnectorOrderSource(WooCommerceConnector c) : IWooOrderSource
@@ -22,6 +24,7 @@ public sealed class WooConnectorOrderSource(WooCommerceConnector c) : IWooOrderS
     public Task<WooOrderDetail> GetOrderDetailAsync(long customerId, long orderId, CancellationToken ct = default) => c.GetOrderDetailAsync(customerId, orderId, ct);
     public Task AddOrderNoteAsync(long orderId, string note, bool customerNote, CancellationToken ct = default) => c.AddOrderNoteAsync(orderId, note, customerNote, ct);
     public Task<(int Customer, int Store)> CountOrdersAsync(long customerId, CancellationToken ct = default) => c.CountOrdersAsync(customerId, ct);
+    public Task MarkAutoApprovedAsync(long orderId, long returnId, long lineId, int quantity, CancellationToken ct = default) => c.MarkAutoApprovedAsync(orderId, returnId, lineId, quantity, ct);
 }
 
 /// <summary>Model önerisi (para kararı değil). Status: kapsam_disi | model_yok | oneri.</summary>
@@ -30,7 +33,8 @@ public sealed record ReturnSuggestion(string Status, bool? Damaged, bool? Produc
 
 /// <summary>
 /// WooCommerce fotoğraflı iade (eklenti seti Prompt 03). Akış: müşteri talebi → görüntü modeli öneri → mağaza sahibi karar →
-/// para iadesini sahip WooCommerce'in kendi iade ekranından yapar. HelpNest iade API'sini hiçbir yolda çağırmaz; otomatik onay yoktur.
+/// para iadesini sahip WooCommerce'in kendi iade ekranından yapar. HelpNest iade API'sini hiçbir yolda çağırmaz.
+/// Model ürünü eşleştirip bozulma görürse talep sahibi beklemeden onaylanır (<see cref="TryAutoApproveAsync"/>); diğer her durumda karar sahibindir.
 /// </summary>
 public static class WooReturns
 {
@@ -231,6 +235,54 @@ public static class WooReturns
         AuditLog.Write(db, store, "owner", actor, approve ? "woo_return_approve" : "woo_return_reject", "return:" + id, "ok");
     }
 
+    /// <summary>Otomatik kararı veren (decided_by). Sahip kararlarından ayrılır: uyuşma oranına ve etiket kuyruğuna girmez.</summary>
+    public const string AutoActor = "ai";
+    static readonly string[] AutoReasons = ["curuk", "ezik"];
+
+    /// <summary>HELPNEST_RETURN_AUTO_APPROVE=off otomatik onayı kapatır; her talep sahibin incelemesine düşer.</summary>
+    public static bool AutoApproveEnabled => !string.Equals(Environment.GetEnvironmentVariable("HELPNEST_RETURN_AUTO_APPROVE"), "off", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Model ürünü eşleştirip bozulma gördüyse çürük/ezik talebini onaylar ve siparişi işaretler. Fotoğraf başka bir siparişin iadesinde
+    /// kullanılmışsa onaylamaz. Dönen değer talebin son durumudur. WooCommerce'e ulaşılamazsa onay kalır, para iadesini sahip yapar.
+    /// </summary>
+    public static async Task<string> TryAutoApproveAsync(StoreDb db, long store, long id, IWooOrderSource orders, CancellationToken ct = default)
+    {
+        WooReturnAlerts.EnsureSchema(db);
+        string Status() => db.Text("SELECT status FROM hn.woo_returns WHERE id=$p0 AND store_id=$p1", id, store);
+        var rows = db.Rows("SELECT order_id, line_id, quantity, product_name, reason, suggestion_status, suggestion_damaged, suggestion_json FROM hn.woo_returns WHERE id=$p0 AND store_id=$p1", id, store);
+        if (rows.Count == 0) throw new StoreError(404, "İade talebi bulunamadı.");
+        var r = rows[0];
+        var s = JsonSerializer.Deserialize<ReturnSuggestion>(Convert.ToString(r["suggestion_json"])!);
+        if (Convert.ToString(r["suggestion_status"]) != "oneri" || Convert.ToInt64(r["suggestion_damaged"] ?? 0L) != 1 || s?.ProductMatch != true
+            || !AutoReasons.Contains(Convert.ToString(r["reason"]))) return Status();
+        // Uyarı incelemesi tamamlanmadıysa (özet yok) fotoğraf tekrarı bilinemez: insana bırakılır.
+        if (db.Number("SELECT count(*) FROM hn.woo_return_photo_hashes WHERE store_id=$p0 AND return_id=$p1", store, id) == 0
+            || db.Number("SELECT count(*) FROM hn.woo_return_alerts WHERE store_id=$p0 AND return_id=$p1 AND kind='foto_tekrari'", store, id) > 0) return Status();
+        if (db.Execute("UPDATE hn.woo_returns SET status='onaylandi', decided_by=$p2, decided_at=datetime('now') WHERE id=$p0 AND store_id=$p1 AND status='inceleniyor'",
+                id, store, AutoActor) == 0) return Status();
+        AuditLog.Write(db, store, "system", AutoActor, "woo_return_approve", "return:" + id, "ok", $"bozulma {s.RotProbability}, ürün {s.ProductProbability}, model {s.ModelVersion}");
+        long orderId = Convert.ToInt64(r["order_id"]);
+        try
+        {
+            await orders.AddOrderNoteAsync(orderId, $"HelpNest: {r["product_name"]} için iade talebini yapay zekâ onayladı (bozulma olasılığı %{s.RotProbability * 100:0}).", false, ct);
+            await orders.MarkAutoApprovedAsync(orderId, id, Convert.ToInt64(r["line_id"]), Convert.ToInt32(r["quantity"]), ct);
+        }
+        catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            AuditLog.Write(db, store, "system", AutoActor, "woo_return_auto_mark", "return:" + id, "error", e.GetType().Name);
+        }
+        return Status();
+    }
+
+    /// <summary>Talep açılınca müşteriye gösterilen sonuç.</summary>
+    public static string CustomerMessage(string status) => status switch
+    {
+        "iade_edildi" => "Yapay zekâ onayladı: iade tutarı bakiyenize geri yüklendi.",
+        "onaylandi" => "Yapay zekâ onayladı: iade talebiniz kabul edildi. Para iadesini mağaza yapacak.",
+        _ => "İade talebiniz alındı. Mağaza fotoğrafları inceleyip size dönecek.",
+    };
+
     /// <summary>WooCommerce'te iade kaydı oluşunca (eklenti kancası ya da webhook) onaylı talepler "iade edildi" olur.</summary>
     public static int MarkRefunded(StoreDb db, long store, long orderId)
     {
@@ -246,7 +298,7 @@ public static class WooReturns
         EnsureSchema(db);
         var rows = db.Rows("""
             SELECT suggestion_damaged d, status s FROM hn.woo_returns
-            WHERE store_id=$p0 AND suggestion_status='oneri' AND status IN ('onaylandi','reddedildi','iade_edildi') AND decided_at >= datetime('now', $p1)
+            WHERE store_id=$p0 AND suggestion_status='oneri' AND decided_by<>'ai' AND status IN ('onaylandi','reddedildi','iade_edildi') AND decided_at >= datetime('now', $p1)
             """, store, $"-{days} days");
         int n = rows.Count, agree = rows.Count(r => (Convert.ToInt64(r["d"] ?? 0L) == 1) == (Convert.ToString(r["s"]) != "reddedildi"));
         long noModel = db.Number("SELECT count(*) FROM hn.woo_returns WHERE store_id=$p0 AND suggestion_status<>'oneri' AND decided_at >= datetime('now', $p1)", store, $"-{days} days");
@@ -258,7 +310,7 @@ public static class WooReturns
         WooReturnAlerts.EnsureSchema(db);
         return db.Rows("""
             SELECT id, customer_id customerId, order_id orderId, order_number orderNumber, product_name productName, quantity, line_total_kurus lineTotalKurus,
-                   reason, status, suggestion_status suggestionStatus, suggestion_json suggestion, photo_count photoCount, created_at createdAt, decided_at decidedAt,
+                   reason, status, suggestion_status suggestionStatus, suggestion_json suggestion, photo_count photoCount, created_at createdAt, decided_at decidedAt, (decided_by='ai') autoApproved,
                    (SELECT count(*) FROM hn.woo_return_alerts a WHERE a.return_id=woo_returns.id) alertCount
             FROM hn.woo_returns WHERE store_id=$p0
             ORDER BY CASE status WHEN 'inceleniyor' THEN 0 WHEN 'onaylandi' THEN 1 ELSE 2 END, id DESC LIMIT 200
@@ -270,7 +322,7 @@ public static class WooReturns
         EnsureSchema(db);
         return db.Rows("""
             SELECT id, order_number orderNumber, product_name productName, quantity, reason, status,
-                   CASE WHEN status='reddedildi' THEN decision_reason ELSE '' END decisionReason, created_at createdAt
+                   CASE WHEN status='reddedildi' THEN decision_reason ELSE '' END decisionReason, created_at createdAt, (decided_by='ai') autoApproved
             FROM hn.woo_returns WHERE store_id=$p0 AND customer_id=$p1 ORDER BY id DESC LIMIT 50
             """, store, customerId);
     }

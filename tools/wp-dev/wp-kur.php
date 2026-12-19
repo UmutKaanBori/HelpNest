@@ -16,6 +16,9 @@
 if ( PHP_SAPI !== 'cli' ) {
 	exit( 1 );
 }
+// Kurulum adımları komut satırından çalışır; ortak.ps1'deki max_execution_time=120 web sunucusu içindir. Uzun adımlar
+// (ör. demo-siparisler: 12 aylık ~7.000 sentetik sipariş) 120 saniyede kesilip yarım kalmasın.
+set_time_limit( 0 );
 $site = $argv[1];
 $step = $argv[2];
 $_SERVER['HTTP_HOST']   = parse_url( getenv( 'HELPNEST_WP_URL' ) ?: 'http://127.0.0.1:8090', PHP_URL_HOST ) . ':' . ( parse_url( getenv( 'HELPNEST_WP_URL' ) ?: 'http://127.0.0.1:8090', PHP_URL_PORT ) ?: 80 );
@@ -360,11 +363,151 @@ if ( 'demo-gorunum' === $step ) {
 	echo 'gorunum tamam dil_dosyasi=', $copied, "\n";
 	exit( 0 );
 }
+if ( 'demo-manav' === $step ) {
+	// <frontend_web/img klasörü>: baslat.bat'taki eski "Manavınız" mağazasının deneyimi (demo/helpnest-demo-manav.php): demo bakiye ile
+	// ödeme (tek ödeme yöntemi), kargo 49,90 TL / 250 TL üstü ücretsiz, HOSGELDIN25 ve KAL30 kuponları, 7 ürünün gerçek fotoğrafları,
+	// reklam bandı. Tekrar çalıştırılabilir; var olan kurulumda veri silmeden uygulanır.
+	require_once ABSPATH . 'wp-admin/includes/image.php'; require_once ABSPATH . 'wp-admin/includes/file.php'; require_once ABSPATH . 'wp-admin/includes/media.php';
+	wp_mkdir_p( WPMU_PLUGIN_DIR );
+	copy( __DIR__ . '/demo/helpnest-demo-manav.php', WPMU_PLUGIN_DIR . '/helpnest-demo-manav.php' );
+	// Ödeme: yalnızca demo bakiye (Manavınız'daki gibi); hesap gerekir, kayıt formunda şifre müşteri tarafından belirlenir.
+	update_option( 'woocommerce_helpnest_bakiye_settings', array( 'enabled' => 'yes', 'title' => 'Demo bakiye', 'description' => 'Tutar bakiyenizden düşer. Yeni hesaplara deneme için 1.000 TL bakiye tanımlanır.' ) );
+	foreach ( array( 'cod', 'bacs', 'cheque' ) as $g ) { $o = get_option( "woocommerce_{$g}_settings" ); $o = is_array( $o ) ? $o : array(); $o['enabled'] = 'no'; update_option( "woocommerce_{$g}_settings", $o ); }
+	update_option( 'woocommerce_gateway_order', array( 'helpnest_bakiye' => 0 ) );
+	update_option( 'woocommerce_enable_guest_checkout', 'no' );
+	update_option( 'woocommerce_enable_checkout_login_reminder', 'yes' );
+	update_option( 'woocommerce_enable_signup_and_login_from_checkout', 'yes' );
+	update_option( 'woocommerce_enable_myaccount_registration', 'yes' );
+	update_option( 'woocommerce_registration_generate_username', 'yes' );
+	update_option( 'woocommerce_registration_generate_password', 'no' );
+	// Kargo: Türkiye bölgesi, sabit 49,90 TL; 250 TL ve üzeri ücretsiz (Manavınız commerce_policy: shipping 4990, free_shipping 25000).
+	$zone = null;
+	foreach ( WC_Shipping_Zones::get_zones() as $z ) { if ( 'Türkiye' === $z['zone_name'] ) { $zone = new WC_Shipping_Zone( $z['id'] ); } }
+	if ( ! $zone ) { $zone = new WC_Shipping_Zone(); $zone->set_zone_name( 'Türkiye' ); $zone->add_location( 'TR', 'country' ); $zone->save(); }
+	$have = array();
+	foreach ( $zone->get_shipping_methods() as $m ) { $have[ $m->id ] = $m->get_instance_id(); }
+	foreach ( array( 'flat_rate' => array( 'title' => 'Kargo', 'tax_status' => 'none', 'cost' => '49.90' ), 'free_shipping' => array( 'title' => 'Ücretsiz kargo', 'requires' => 'min_amount', 'min_amount' => '250', 'ignore_discounts' => 'no' ) ) as $method => $settings ) {
+		$iid = $have[ $method ] ?? $zone->add_shipping_method( $method );
+		update_option( "woocommerce_{$method}_{$iid}_settings", $settings );
+	}
+	// Kuponlar (Manavınız store_campaigns).
+	foreach ( array( array( 'hosgeldin25', 25, 250, 'Sepette 25 TL İndirim: 250 TL ve üzeri alışverişlerde 25 TL indirim.' ), array( 'kal30', 30, 150, 'Sana Özel 30 TL Sadakat Kuponu: bir sonraki siparişinde geçerli 30 TL indirim.' ) ) as $c ) {
+		$cid = wc_get_coupon_id_by_code( $c[0] );
+		$coupon = new WC_Coupon( $cid ? $cid : 0 );
+		$coupon->set_code( $c[0] ); $coupon->set_discount_type( 'fixed_cart' ); $coupon->set_amount( $c[1] ); $coupon->set_minimum_amount( $c[2] );
+		$coupon->set_usage_limit_per_user( 1 ); $coupon->set_individual_use( true ); $coupon->set_description( $c[3] ); $coupon->save();
+	}
+	// Eski mağazanın gerçek ürün fotoğrafları (frontend_web/img) bu 7 ürünün öne çıkan görseli olur; diğer ürünler çizim görselinde kalır.
+	$img_dir = isset( $argv[3] ) ? rtrim( $argv[3], '/\\' ) : '';
+	$photos = 0; $up = wp_upload_dir();
+	foreach ( array( 'HN-DOMATES' => 'tomato', 'HN-HAVUC' => 'carrot', 'HN-SALATALIK' => 'cucumber', 'HN-PATATES' => 'potato', 'HN-PORTAKAL' => 'orange', 'HN-ELMA' => 'apple', 'HN-MUZ' => 'banana' ) as $sku => $file ) {
+		$pid = wc_get_product_id_by_sku( $sku ); $src = $img_dir . '/' . $file . '.jpg';
+		if ( ! $pid ) { continue; }
+		// Manavınız'ın 7 ürünü "Varsayılan sıralama"da en başta ve öne çıkan ürün olarak listelenir.
+		wp_update_post( array( 'ID' => $pid, 'menu_order' => -1 ) ); $prod = wc_get_product( $pid ); $prod->set_featured( true ); $prod->save();
+		if ( '' === $img_dir || ! file_exists( $src ) ) { continue; }
+		$thumb = get_post_thumbnail_id( $pid );
+		if ( $thumb && 'manav-' . $file . '.jpg' === basename( (string) get_attached_file( $thumb ) ) ) { continue; }
+		$dest = $up['path'] . '/manav-' . $file . '.jpg'; copy( $src, $dest );
+		$name = get_the_title( $pid );
+		$att  = wp_insert_attachment( array( 'post_mime_type' => 'image/jpeg', 'post_title' => $name, 'post_status' => 'inherit' ), $dest, $pid );
+		wp_update_attachment_metadata( $att, wp_generate_attachment_metadata( $att, $dest ) );
+		update_post_meta( $att, '_wp_attachment_image_alt', $name );
+		set_post_thumbnail( $pid, $att );
+		$photos++;
+	}
+	// Ödeme ve Fatura sayfası demo bakiyeyi anlatır (asistan cevaplarını mağaza sayfalarından verir). Kaynak dosya
+	// (demo/sayfalar/odeme-ve-fatura.html) testlerin sabit örnek sitesi olduğu için değiştirilmez; yalnızca bu sitede güncellenir.
+	$odeme = get_page_by_path( 'odeme-ve-fatura' );
+	if ( $odeme ) {
+		$html = '<h2>Ödeme yöntemleri</h2>'
+			. '<p>Bu örnek mağazada ödemeler yalnızca hesabınızdaki demo bakiye ile yapılır; gerçek para hareketi yoktur.</p>'
+			. '<p>Her yeni hesaba deneme için 1.000 TL bakiye tanımlanır. Güncel bakiyeniz üst barda ve Hesabım sayfasında görünür.</p>'
+			. '<p>Sipariş verirken tutar bakiyenizden hemen düşer. Bakiyeniz sepet tutarına yetmiyorsa sipariş verilemez.</p>'
+			. '<p>Sipariş vermek için giriş yapmanız gerekir; misafir olarak sipariş verilemez.</p>'
+			. '<p>Kapıda ödeme, havale/EFT, kredi kartı ve banka kartı seçeneğimiz bulunmuyor; bu yüzden taksit seçeneği de yok.</p>'
+			. '<p>İptal edilen siparişlerin tutarı ve onaylanan iadeler bakiyenize geri yüklenir.</p>'
+			. '<h2>Fatura</h2>'
+			. '<p>Her sipariş için e-arşiv fatura düzenlenir ve sipariş e-posta adresinize gönderilir.</p>'
+			. '<p>Kurumsal fatura istiyorsanız ödeme adımında şirket unvanı, vergi dairesi ve vergi numarasını girmeniz gerekir.</p>'
+			. '<h2>Ödeme güvenliği</h2>'
+			. '<p>Demo bakiye ile ödemede kart bilgisi istenmez ve saklanmaz.</p>';
+		wp_update_post( wp_slash( array( 'ID' => $odeme->ID, 'post_content' => $html ) ) );
+	}
+	// SSS: bu mağazada en az sipariş tutarı yok. demo/sayfalar/sss.html testlerin sabit örnek sitesi olduğu için değişmez; yalnızca bu sitede güncellenir.
+	$sss = get_page_by_path( 'sss' );
+	if ( $sss ) {
+		$c = preg_replace( "/<p>En az sipariş tutarımız 100 TL'dir;[^<]*<\/p>/u", '<p>En az sipariş tutarı yoktur; her tutarda sipariş verebilirsiniz. Kargo ücreti 49,90 TL\'dir, 250 TL ve üzeri siparişlerde kargo ücretsizdir.</p>', $sss->post_content );
+		if ( $c && $c !== $sss->post_content ) { wp_update_post( wp_slash( array( 'ID' => $sss->ID, 'post_content' => $c ) ) ); }
+	}
+	// Kampanyalar sayfası: sohbet asistanı kupon sorularını (HOSGELDIN25, KAL30) siteyi öğrenirken bu sayfadan cevaplar.
+	$kamp = array(
+		'post_title'   => 'Kampanyalar ve Kuponlar',
+		'post_name'    => 'kampanyalar-ve-kuponlar',
+		'post_status'  => 'publish',
+		'post_type'    => 'page',
+		'post_content' => '<h2>Geçerli kuponlar</h2>'
+			. '<p>HOSGELDIN25 kuponu 250 TL ve üzeri sepetlerde 25 TL indirim sağlar.</p>'
+			. '<p>KAL30 kuponu 150 TL ve üzeri sepetlerde 30 TL indirim sağlar.</p>'
+			. '<p>Her kupon her müşteri hesabında yalnızca bir kez kullanılabilir ve aynı siparişte tek kupon geçerlidir.</p>'
+			. '<p>Kupon kodunu sepet ya da ödeme sayfasındaki "Kupon ekle" alanına yazmanız yeterlidir.</p>'
+			. '<h2>Ücretsiz kargo</h2>'
+			. '<p>Kargo ücreti 49,90 TL\'dir; 250 TL ve üzeri siparişlerde kargo ücretsizdir.</p>'
+			. '<h2>Demo bakiye</h2>'
+			. '<p>Her yeni hesaba 1.000 TL demo bakiye tanımlanır. Güncel bakiyenizi üst bardaki hesap simgesinin yanında ve Hesabım sayfasında görebilirsiniz.</p>',
+	);
+	$kf  = get_page_by_path( 'kampanyalar-ve-kuponlar' );
+	$kid = $kf ? $kf->ID : 0;
+	if ( $kid ) { $kamp['ID'] = $kid; wp_update_post( wp_slash( $kamp ) ); } else { $kid = (int) wp_insert_post( wp_slash( $kamp ) ); }
+	// Menüye "Kampanyalar" bağlantısı (demo-gorunum menüyü bu sayfa yokken kurar; yoksa Mağaza'nın ardına eklenir).
+	if ( $kid ) {
+		$link = '<!-- wp:navigation-link ' . wp_json_encode( array( 'label' => 'Kampanyalar', 'type' => 'page', 'id' => $kid, 'url' => get_permalink( $kid ), 'kind' => 'post-type' ) ) . ' /-->';
+		foreach ( get_posts( array( 'post_type' => 'wp_navigation', 'post_status' => 'publish', 'numberposts' => -1 ) ) as $nav ) {
+			if ( false !== strpos( $nav->post_content, '"id":' . $kid . ',' ) ) { continue; }
+			$c   = $nav->post_content;
+			$pos = strpos( $c, '/-->' );
+			$c   = false === $pos ? $link . $c : substr( $c, 0, $pos + 4 ) . $link . substr( $c, $pos + 4 );
+			wp_update_post( wp_slash( array( 'ID' => $nav->ID, 'post_content' => $c ) ) );
+		}
+	}
+	// Kayıt ve ödeme formlarındaki gizlilik metni kurulumda İngilizce kaydedilir; Türkçe yapılır.
+	update_option( 'woocommerce_registration_privacy_policy_text', 'Kişisel verileriniz bu sitedeki deneyiminizi desteklemek, hesabınıza erişimi yönetmek ve [privacy_policy] sayfasında açıklanan diğer amaçlar için kullanılır.' );
+	update_option( 'woocommerce_checkout_privacy_policy_text', 'Kişisel verileriniz siparişinizi işlemek, bu sitedeki deneyiminizi desteklemek ve [privacy_policy] sayfasında açıklanan diğer amaçlar için kullanılır.' );
+	flush_rewrite_rules();
+	echo 'manav tamam foto=', $photos, "\n";
+	exit( 0 );
+}
+if ( 'dil-paketi' === $step ) {
+	// Resmî Türkçe dil paketleri (WordPress çekirdeği, WooCommerce, tema): sepet/ödeme bloklarındaki ve hesap menüsündeki İngilizce
+	// metinler ("Subtotal", "Log out", kupon hataları…) bunlarla Türkçeleşir. İnternet yalnızca bu adımda gerekir; inen dosyalar
+	// wp-content/languages altında kalır, sunum internetsiz çalışır. İnternet yoksa uyarı verip çıkar (kurulumu durdurmaz).
+	if ( ! defined( 'FS_METHOD' ) ) { define( 'FS_METHOD', 'direct' ); }
+	require_once ABSPATH . 'wp-admin/includes/file.php'; require_once ABSPATH . 'wp-admin/includes/misc.php';
+	require_once ABSPATH . 'wp-admin/includes/translation-install.php'; require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+	require_once ABSPATH . 'wp-admin/includes/plugin.php'; require_once ABSPATH . 'wp-admin/includes/update.php';
+	WP_Filesystem();
+	$core = wp_download_language_pack( 'tr_TR' );
+	if ( ! $core ) { fwrite( STDERR, "dil paketi indirilemedi (internet yok?); mevcut çeviriler kullanılacak\n" ); exit( 0 ); }
+	// WPLANG yalnızca dil dosyası diskte varsa kabul edilir; bu yüzden indirmeden sonra ayarlanır.
+	update_option( 'WPLANG', 'tr_TR' );
+	switch_to_locale( 'tr_TR' );
+	delete_site_transient( 'update_plugins' ); delete_site_transient( 'update_themes' );
+	wp_update_plugins(); wp_update_themes();
+	$updates = wp_get_translation_updates();
+	$n = 0;
+	if ( $updates ) {
+		$up = new Language_Pack_Upgrader( new Automatic_Upgrader_Skin() );
+		$res = $up->bulk_upgrade( $updates, array( 'clear_update_cache' => true ) );
+		$n = is_array( $res ) ? count( array_filter( $res, function ( $r ) { return $r && ! is_wp_error( $r ); } ) ) : 0;
+	}
+	echo 'dil cekirdek=', $core, ' paket=', $n, "\n";
+	exit( 0 );
+}
 if ( 'demo-hesaplar' === $step ) {
-	// <sifre dosyasi>: 5 demo müşteri (rastgele şifre, dosya git dışında) ve her birine iade süresi içinde tamamlanmış örnek sipariş.
+	// <sifre dosyasi> [ortak şifre]: 5 demo müşteri (şifre verilmezse rastgele; dosya git dışında) ve her birine iade süresi içinde tamamlanmış örnek sipariş.
 	$lines = array();
 	for ( $i = 1; $i <= 5; $i++ ) {
-		$email = "musteri{$i}@helpnest.local"; $user = get_user_by( 'email', $email ); $pass = wp_generate_password( 14, false );
+		$email = "musteri{$i}@helpnest.local"; $user = get_user_by( 'email', $email ); $pass = isset( $argv[4] ) && '' !== $argv[4] ? $argv[4] : wp_generate_password( 14, false );
 		if ( ! $user ) { $uid = wc_create_new_customer( $email, "musteri{$i}", $pass, array( 'first_name' => 'Örnek', 'last_name' => "Müşteri {$i}" ) ); } else { $uid = $user->ID; wp_set_password( $pass, $uid ); }
 		$lines[] = "musteri{$i}={$email} sifre={$pass}";
 		add_filter( 'pre_wp_mail', '__return_false' ); add_filter( 'woocommerce_can_reduce_order_stock', '__return_false' ); add_filter( 'woocommerce_webhook_should_deliver', '__return_false' );

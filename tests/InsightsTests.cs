@@ -7,6 +7,33 @@ static class InsightsTests
 {
     static bool Close(double a, double b, double rel = 1e-3, double abs = 1e-6) => Math.Abs(a - b) <= Math.Max(abs, rel * Math.Abs(b));
 
+    /// <summary>Sahte WooCommerce sipariş listesi: son 120 gün, günde 3 sipariş; sayfa başına 100. İstekler kaydedilir.</summary>
+    sealed class OrdersFake(DateTime today, int delayMs = 0) : HttpMessageHandler
+    {
+        public readonly List<string> Calls = [];
+        public int DelayMs = delayMs;
+        readonly List<(long Id, DateTime At, long Pid, double Qty)> orders = Enumerable.Range(0, 360).Select(i => ((long)i + 1, today.AddDays(-120 + i / 3).AddHours(9 + i % 3), (long)(1 + i % 2), (double)(1 + i % 4))).ToList();
+        public double TotalQty => orders.Sum(o => o.Qty);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
+        {
+            if (DelayMs > 0) await Task.Delay(DelayMs, ct);
+            var qs = System.Web.HttpUtility.ParseQueryString(req.RequestUri!.Query);
+            lock (Calls) Calls.Add(req.RequestUri.PathAndQuery);
+            object body = Array.Empty<object>();
+            if (req.RequestUri.AbsolutePath.EndsWith("/orders"))
+            {
+                var after = DateTime.Parse(qs["after"]!, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal);
+                int page = int.Parse(qs["page"] ?? "1"), per = int.Parse(qs["per_page"] ?? "10");
+                body = orders.Where(o => o.At > after).Skip((page - 1) * per).Take(per).Select(o => new
+                {
+                    id = o.Id, date_created_gmt = o.At.ToString("yyyy-MM-ddTHH:mm:ss"), meta_data = new[] { new { key = "_helpnest_synthetic", value = "1" } },
+                    line_items = new[] { new { product_id = o.Pid, quantity = o.Qty, sku = o.Pid == 1 ? "HN-DOMATES" : "HN-ELMA", name = o.Pid == 1 ? "Domates (kg)" : "Elma (kg)" } },
+                });
+            }
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json") };
+        }
+    }
+
     public static async Task Run(string root, Action<bool, string> check)
     {
         var reg = ModelRegistry.Load(root);
@@ -104,6 +131,38 @@ static class InsightsTests
         var rv0 = await Insights.ReviewsAsync(db, 1, root, false, null, today, CancellationToken.None);
         var dm0 = await Insights.DemandAsync(db, 1, root, false, null, today, CancellationToken.None);
         check(q0.State == "yetersiz" && q0.Reason!.Contains("40") && rv0.State == "yetersiz" && dm0.State == "yetersiz" && dm0.Data == null, "with no data every section says it is insufficient and why (no invented numbers)");
+
+        // Satış özeti önbelleği (WooSalesCache): ilk açılışta tam çekim, sonra yalnızca son günler; özet HelpNest'te kalır.
+        {
+            var fake = new OrdersFake(today);
+            var woo = new WooCommerceConnector("https://shop.test", "ck_t:cs_t", new HttpClient(fake));
+            StoreDb Open() => new(Path.Combine(dir, "store.db"), Path.Combine(dir, "hn.db"));
+            await WooSalesCache.RefreshAsync(Open, 1, woo, today.AddDays(-150), CancellationToken.None);
+            var c1 = WooSalesCache.Read(db, 1, today.AddDays(-150));
+            int fullCalls = fake.Calls.Count;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            fake.DelayMs = 300;
+            await WooSalesCache.RefreshAsync(Open, 1, woo, today.AddDays(-150), CancellationToken.None);
+            long staleMs = sw.ElapsedMilliseconds;
+            await WooSalesCache.Pending(1);
+            fake.DelayMs = 0;
+            var c2 = WooSalesCache.Read(db, 1, today.AddDays(-150));
+            var second = fake.Calls.Skip(fullCalls).ToList();
+            double Total((Dictionary<long, (string Sku, string Name, Dictionary<DateOnly, double> Daily)> Sales, bool Synthetic)? c) => c!.Value.Sales.Values.Sum(v => v.Daily.Values.Sum());
+            check(c1 != null && c1.Value.Synthetic && Total(c1) == fake.TotalQty && fullCalls >= 3 && c2 != null && Total(c2) == fake.TotalQty
+                  && second.Count == 1 && second[0].Contains("after=" + today.AddDays(-WooSalesCache.OverlapDays).ToString("yyyy-MM-dd")) && staleMs < 300,
+                $"sales cache: with a summary on hand the request returns without waiting ({staleMs} ms) while it refreshes; first load pages through all orders ({fullCalls} calls), the next load re-reads only the last {WooSalesCache.OverlapDays} days ({second.Count} call) and totals match ({Total(c2)} = {fake.TotalQty})");
+            WooSalesCache.Wait = TimeSpan.Zero;
+            var slow = new OrdersFake(today, delayMs: 400);
+            using (var db2 = new StoreDb(Path.Combine(dir, "store.db"), Path.Combine(dir, "hn.db")))
+            {
+                db2.Execute("DELETE FROM hn.woo_sales_sync"); db2.Execute("DELETE FROM hn.woo_sales_daily");
+            }
+            var dmSlow = await Insights.DemandAsync(db, 1, root, false, new WooCommerceConnector("https://shop.test", "ck_t:cs_t", new HttpClient(slow)), today, CancellationToken.None, Open);
+            WooSalesCache.Wait = TimeSpan.FromSeconds(12);
+            check(dmSlow.State == "yetersiz" && dmSlow.Reason!.Contains("alınıyor"), "slow store: the insights request does not wait for the full order history and says it is being fetched");
+            for (int i = 0; i < 100 && WooSalesCache.Read(db, 1, today.AddDays(-150)) == null; i++) await Task.Delay(100);
+        }
 
         // 6) Kararlı kümeler: eval mesajlarıyla
         var emb = EmbeddingModel.TryLoad(root, out var es);

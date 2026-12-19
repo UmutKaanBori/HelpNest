@@ -72,7 +72,7 @@ define( 'WP_DEBUG_LOG', true );
 define( 'WP_DEBUG_DISPLAY', false );
 define( 'DISABLE_WP_CRON', true );
 define( 'WP_HTTP_BLOCK_EXTERNAL', true ); // yerel test: dış çağrılar (güncelleme, pazar yeri) engellenir; 127.0.0.1 açık
-define( 'WP_ACCESSIBLE_HOSTS', 'api.wordpress.org' ); // PHP dahili sunucusu Windows'ta tek iş parçacıklı; cron kendine istek atınca kilitlenir. Cron: tools\wp-dev\cron.ps1
+define( 'WP_ACCESSIBLE_HOSTS', 'api.wordpress.org,downloads.wordpress.org' ); // PHP dahili sunucusu Windows'ta tek iş parçacıklı; cron kendine istek atınca kilitlenir. Cron: tools\wp-dev\cron.ps1
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
 require_once ABSPATH . 'wp-settings.php';
 "@
@@ -80,7 +80,8 @@ require_once ABSPATH . 'wp-settings.php';
 
 # 4) Eklenti bağlantısı (kopya değil, junction) ve kurulum
 & "$PSScriptRoot\eklentiyi-bagla.ps1"
-$adminPass = New-Secret 15
+# Sunum demosu basit şifre isteyebilir (demo-kur.ps1); verilmezse rastgele.
+$adminPass = if ($env:HELPNEST_WP_ADMIN_SIFRE) { $env:HELPNEST_WP_ADMIN_SIFRE } else { New-Secret 15 }
 $env:HELPNEST_WP_URL = $WpUrl
 Invoke-WpPhp "$PSScriptRoot\wp-kur.php" @('install', 'HelpNest Manav (geliştirme)', 'admin', $adminPass, 'admin@helpnest.local')
 Invoke-WpPhp "$PSScriptRoot\wp-kur.php" @('setup')

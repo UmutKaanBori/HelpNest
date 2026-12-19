@@ -422,7 +422,7 @@
 					return `<tr class="${String(r.id) === cur ? "is-active" : ""}"><td>${esc(dt(r.createdAt))}<br><span class="description">${esc(ago(r.createdAt))}</span></td>
 						<td><a href="#${r.id}" data-r="${r.id}"><strong>#${esc(r.orderNumber)}</strong></a> · ${esc(r.productName)} × ${r.quantity}${flag}</td>
 						<td>${esc(reasonTr[r.reason] || r.reason)}</td><td>${tl(r.lineTotalKurus)}</td><td class="description">${esc(suggestionText(s))}</td>
-						<td>${badge(retClass[r.status] || "off", retStatus[r.status] || r.status)}${r.decidedAt ? `<br><span class="description">${esc(dt(r.decidedAt))}</span>` : ""}</td></tr>`;
+						<td>${badge(retClass[r.status] || "off", retStatus[r.status] || r.status)}${r.autoApproved ? `<br>${badge("ai", "Yapay zekâ onayladı")}` : ""}${r.decidedAt ? `<br><span class="description">${esc(dt(r.decidedAt))}</span>` : ""}</td></tr>`;
 				}).join("") || `<tr><td colspan="6">${st.tab ? "Bu durumda talep yok." : "İade talebi yok."}</td></tr>`}</tbody></table>${pager(rows.length, st.p)}${precisionText(d.alertPrecision)}`;
 		}
 		async function loadDetail(id, flash) {
@@ -433,7 +433,7 @@
 			const step = (label, at, done) => `<li class="${done ? "is-done" : ""}"><strong>${esc(label)}</strong><span>${at ? esc(dt(at)) : "—"}</span></li>`;
 			const refundNote = "WooCommerce siparişine iade kaydı (tutar ve kalem) eklenir. Para otomatik gönderilmez ve stok değişmez; müşteriye ödemeyi siz yaparsınız. Sipariş tamamen iade edilirse WooCommerce siparişi “İade edildi” durumuna alır.";
 			detail.innerHTML = `<div class="card helpnest-card">
-				<h2>#${esc(r.orderNumber)} · ${esc(r.productName)} × ${r.quantity} ${badge(retClass[r.status] || "off", r.statusTr || retStatus[r.status] || r.status)}</h2>
+				<h2>#${esc(r.orderNumber)} · ${esc(r.productName)} × ${r.quantity} ${badge(retClass[r.status] || "off", r.statusTr || retStatus[r.status] || r.status)}${r.autoApproved ? " " + badge("ai", "Yapay zekâ onayladı") : ""}</h2>
 				${flash ? `<div class="notice notice-${flash[0]} inline helpnest-flash"><p>${esc(flash[1])}</p></div>` : ""}
 				<ol class="helpnest-timeline">${step("Talep açıldı", r.createdAt, true)}${step(r.status === "reddedildi" ? "Reddedildi" : "Onaylandı", r.decidedAt, !!r.decidedAt)}${r.status === "reddedildi" ? "" : step("WooCommerce'te iade kaydı", r.refundedAt, !!r.refundedAt)}</ol>
 				<table class="widefat helpnest-facts"><tbody>

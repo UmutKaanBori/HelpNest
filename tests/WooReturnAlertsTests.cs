@@ -13,6 +13,7 @@ static class WooReturnAlertsTests
     /// <summary>Sahte sipariş kaynağı: her sipariş müşteriye ait, tamamlanmış; tamamlanma zamanı ayarlanabilir. Sipariş sayıları elle verilir.</summary>
     sealed class Orders(DateTime now) : IWooOrderSource
     {
+        public Task MarkAutoApprovedAsync(long orderId, long returnId, long lineId, int quantity, CancellationToken ct = default) => Task.CompletedTask;
         public readonly Dictionary<long, (long Customer, DateTime Completed)> Map = [];
         public readonly Dictionary<long, int> CustomerOrders = [];
         public int StoreOrders = 100;

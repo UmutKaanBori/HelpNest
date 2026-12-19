@@ -21,6 +21,8 @@ public static class WooReturnsApi
             ?? throw new StoreError(409, "Bu mağaza WooCommerce bağlantısı kullanmıyor.");
         int ReturnDays(StoreDb db, long store) => CommerceTools.Policy(db, store).ReturnDays;
         (long UserId, long StoreId) Owner(HttpRequest r) => caller(r) ?? throw new StoreError(401, "Mağaza oturumu gerekli.");
+        async Task<string> AutoDecide(StoreDb db, long store, long id, WooCommerceConnector woo, CancellationToken ct) =>
+            WooReturns.AutoApproveEnabled ? await WooReturns.TryAutoApproveAsync(db, store, id, new WooConnectorOrderSource(woo), ct) : "inceleniyor";
         SiteLink Site(HttpContext ctx) => ctx.Items["helpnest.site"] as SiteLink ?? throw new StoreError(401, "İmzalı site isteği gerekli.");
 
         async Task<WooReturns.CreateInput> ReadForm(HttpRequest req, long store, long customer, string source, string ticket)
@@ -47,7 +49,8 @@ public static class WooReturnsApi
             using var db = openStoreDb();
             var woo = Woo(site.StoreId);
             long id = await WooReturns.CreateAsync(db, input, new WooConnectorOrderSource(woo), b => vision().Analyze(b), files, ReturnDays(db, site.StoreId), DateTimeOffset.UtcNow, ctx.RequestAborted);
-            return Results.Ok(new { id, status = "inceleniyor", detail = "İade talebiniz alındı; mağaza inceleyip size dönecek." });
+            string status = await AutoDecide(db, site.StoreId, id, woo, ctx.RequestAborted);
+            return Results.Ok(new { id, status, detail = WooReturns.CustomerMessage(status) });
         });
         app.MapGet("/api/site/v1/returns", (HttpContext ctx, long customer_id) =>
         {
@@ -96,10 +99,11 @@ public static class WooReturnsApi
             var (store, customer) = WidgetCustomer(db, form["key"].ToString(), ticket);
             var input = await ReadForm(req, store, customer, "sohbet", ticket);
             long id = await WooReturns.CreateAsync(db, input, new WooConnectorOrderSource(Woo(store)), b => vision().Analyze(b), files, ReturnDays(db, store), DateTimeOffset.UtcNow, ct);
+            string status = await AutoDecide(db, store, id, Woo(store), ct);
             db.Execute("INSERT INTO hn.ticket_messages(ticket_id,sender,message,category,confidence,created_at) VALUES($p0,'NestAI',$p1,'İade Talebi',1.0,$p2)",
-                ticket, $"İade talebiniz alındı (talep no {id}). Mağaza fotoğrafları inceleyip size dönecek; para iadesi bu sohbette yapılmaz.",
+                ticket, $"{WooReturns.CustomerMessage(status)} (Talep no {id})",
                 DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
-            return Results.Ok(new { id, status = "inceleniyor" });
+            return Results.Ok(new { id, status });
         });
 
         // ---------- Mağaza sahibi ----------
@@ -143,7 +147,7 @@ public static class WooReturnsApi
                 lineTotalKurus = r["line_total_kurus"], reason = r["reason"], reasonTr = WooReturns.ReasonTr.GetValueOrDefault(Convert.ToString(r["reason"])!, ""),
                 description = r["description"], status = r["status"], statusTr = WooReturns.StatusTr.GetValueOrDefault(Convert.ToString(r["status"])!, ""),
                 suggestion = JsonSerializer.Deserialize<JsonElement>(Convert.ToString(r["suggestion_json"])!), decisionReason = r["decision_reason"],
-                createdAt = r["created_at"], decidedAt = r["decided_at"], refundedAt = r["refunded_at"], photosDeleted = r["photos_deleted_at"] != null, photos,
+                createdAt = r["created_at"], decidedAt = r["decided_at"], autoApproved = Convert.ToString(r["decided_by"]) == WooReturns.AutoActor, refundedAt = r["refunded_at"], photosDeleted = r["photos_deleted_at"] != null, photos,
                 policy = PolicySentence(db, o.StoreId, Convert.ToString(r["reason"])!),
                 // Prompt 04: uyarılar yalnızca sahip ve temsilciye; benzer fotoğrafın kısa ömürlü bağlantısı yan yana gösterim için.
                 alerts = WooReturnAlerts.VisibleTo(roleOf?.Invoke(req) ?? "owner") ? WooReturnAlerts.ForReturn(db, o.StoreId, id).Select(a =>

@@ -85,6 +85,17 @@ static class LlmTierTests
         check(rephraseCancelled && Rephraser.ApplyAsync(new SlowLlm(), "Kargo ücreti 49,90 TL'dir.", "kargo", default, TimeSpan.FromMilliseconds(50)).GetAwaiter().GetResult() == "Kargo ücreti 49,90 TL'dir.",
             "rephrase follows request cancellation; its own timeout falls back to the original sentence");
 
+        // 3b) NestLM giriş cümlesi: bilgi taşımayan kısa giriş kabul edilir; sayı, vaat, olumsuzluk ya da soru içeren giriş reddedilir.
+        string? Intro(string reply) => Rephraser.IntroAsync(new FakeLlm((_, _) => new LlmReply(reply, null)), "Standart kargo ücreti 49,90 TL'dir.", "kargo ücreti ne kadar").GetAwaiter().GetResult();
+        check(Intro("Kargo ücretiyle ilgili bilgiyi hemen paylaşayım.") == "Kargo ücretiyle ilgili bilgiyi hemen paylaşayım."
+              && Intro("\"Kargo konusunda yardımcı olayım\"") == "Kargo konusunda yardımcı olayım."
+              && Intro("Kargo 30 TL'dir.") == null && Intro("Kargo ücretsiz olabilir.") == null && Intro("Kargo ücreti alınmaz.") == null
+              && Intro("Kargo mu soruyorsunuz?") == null && Intro("") == null
+              && Intro("Evet, kupon var.") == null && Intro("Kupon mevcut.") == null
+              && Intro("Iade süresi hakkında bilgi vereyim.") == "İade süresi hakkında bilgi vereyim." 
+              && Rephraser.IntroAsync(new ThrowingLlm(), "a", "b").GetAwaiter().GetResult() == null,
+            "NestLM intro: a short info-free opening is used; numbers, promises, negation or questions are rejected");
+
         // 4) Doğallaştırma korumaları
         const string src = "Teslimden itibaren 48 saat (2 gün) içinde fotoğraflı kalite iade talebi oluşturulabilir.";
         const string q = "iade süresi kaç gün";
