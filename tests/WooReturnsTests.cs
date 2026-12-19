@@ -14,6 +14,7 @@ static class WooReturnsTests
     {
         public readonly List<string> Calls = [];
         public readonly List<string> Notes = [];
+        public readonly List<string> Marks = [];
         readonly Dictionary<long, string> orders;
         public Fake(DateTime now)
         {
@@ -30,6 +31,7 @@ static class WooReturnsTests
             string path = req.RequestUri!.AbsolutePath;
             lock (Calls) Calls.Add(req.Method + " " + path);
             if (req.Method == HttpMethod.Post && path.EndsWith("/notes")) { Notes.Add(path + " " + await req.Content!.ReadAsStringAsync(ct)); return new(HttpStatusCode.Created) { Content = new StringContent("{\"id\":1}") }; }
+            if (req.Method == HttpMethod.Put && path.StartsWith("/wp-json/wc/v3/orders/")) { Marks.Add(await req.Content!.ReadAsStringAsync(ct)); return new(HttpStatusCode.OK) { Content = new StringContent("{\"id\":300}") }; }
             if (req.Method == HttpMethod.Get && path.StartsWith("/wp-json/wc/v3/orders/") && long.TryParse(path.Split('/').Last(), out var id) && orders.TryGetValue(id, out var json))
                 return new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
             return new(HttpStatusCode.NotFound) { Content = new StringContent("{}") };
@@ -144,6 +146,46 @@ static class WooReturnsTests
         await WooReturns.DecideAsync(db, 1, id3, true, "", false, "user:10", orders);
         WooCustomerAuth.HandleOrderWebhook(db, 1, "d-r1", JsonSerializer.Deserialize<JsonElement>("""{"id":300,"status":"completed","customer_id":7,"refunds":[{"id":9,"total":"-20.00"}]}"""), DateTimeOffset.UtcNow);
         check(db.Text("SELECT status FROM hn.woo_returns WHERE id=$p0", id3) == "iade_edildi", "an order webhook carrying a refund marks approved returns as refunded");
+
+        // 6b) Otomatik onay: yalnızca ürün eşleşir ve bozulma görülürse; para iadesi mağazada yapılır
+        using (var adb = new StoreDb(Path.Combine(dir, "auto-store.db"), Path.Combine(dir, "auto-hn.db")))
+        {
+            adb.Execute("CREATE TABLE hn.stores(id INTEGER PRIMARY KEY, owner_id INTEGER, widget_key TEXT, store_name TEXT); INSERT INTO hn.stores VALUES(1,10,'HN-AAAA-BBBB-CCCC','A'); CREATE TABLE hn.tickets(id TEXT PRIMARY KEY, store_id INTEGER);");
+            adb.Initialize();
+            VisionMlOps.EnsureSchema(adb);
+            WooReturns.SetClass(adb, 1, 55, "Domates (kg)", "tomato");
+            async Task<(long Id, string Status)> Auto(VisionAnalysis a, byte[] photo, string reason = "curuk", long order = 300, long line = 3001, long customer = 7)
+            {
+                long id = await WooReturns.CreateAsync(adb, In(order, line, [photo], reason, customer: customer), orders, _ => a, files, 14, DateTimeOffset.UtcNow);
+                return (id, await WooReturns.TryAutoApproveAsync(adb, 1, id, orders));
+            }
+            void Close(long id) => adb.Execute("UPDATE hn.woo_returns SET status='reddedildi' WHERE id=$p0", id);
+            byte[] Pattern(int seed)
+            {
+                var rnd = new Random(seed); using var img = new Image<Rgb24>(64, 64);
+                for (int by = 0; by < 8; by++) for (int bx = 0; bx < 8; bx++) { byte v = (byte)rnd.Next(256); for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) img[bx * 8 + x, by * 8 + y] = new Rgb24(v, v, v); }
+                using var ms = new MemoryStream(); img.SaveAsJpeg(ms); return ms.ToArray();
+            }
+            var fresh = await Auto(Analysis(0.1, 0.95), Pattern(1)); Close(fresh.Id);
+            var mismatch = await Auto(Analysis(0.9, 0.2), Pattern(2)); Close(mismatch.Id);
+            var outOfScope = await Auto(Analysis(0.9, 0.95, ood: true), Pattern(3)); Close(outOfScope.Id);
+            var missing = await Auto(Analysis(0.9, 0.95), Pattern(4), "eksik"); Close(missing.Id);
+            var unmapped = await Auto(Analysis(0.9, 0.95), Pattern(5), line: 3002); Close(unmapped.Id);
+            check(new[] { fresh, mismatch, outOfScope, missing, unmapped }.All(x => x.Status == "inceleniyor") && !fake.Calls.Any(c => c.StartsWith("PUT ")),
+                "fresh, mismatching, out-of-scope, non-damage and unmapped returns still wait for the owner");
+            var ok = await Auto(Analysis(0.9, 0.95), Pattern(6));
+            check(ok.Status == "onaylandi" && adb.Text("SELECT decided_by FROM hn.woo_returns WHERE id=$p0", ok.Id) == "ai" && fake.Calls.Count(c => c == "PUT /wp-json/wc/v3/orders/300") == 1
+                  && fake.Marks.Single().Contains($"{ok.Id}:3001:1") && !fake.Calls.Any(c => c.Contains("/refunds"))
+                  && adb.Number("SELECT count(*) FROM hn.audit_log WHERE actor_type='system' AND actor_id='ai' AND tool='woo_return_approve'") == 1,
+                "a damaged, matching photo is approved without the owner, audited as system/ai, and only marks the order");
+            check(await WooReturns.TryAutoApproveAsync(adb, 1, ok.Id, orders) == "onaylandi" && fake.Marks.Count == 1, "a decided return is not auto-approved twice");
+            check(JsonSerializer.SerializeToElement(WooReturns.Agreement(adb, 1)).GetProperty("agree").GetInt32() == 0
+                  && adb.Number("SELECT count(*) FROM vision_label_queue WHERE iade_id=$p0", -ok.Id) == 0, "automatic approvals count neither as owner agreement nor as training labels");
+            check(WooReturns.MarkRefunded(adb, 1, 300) == 1 && Convert.ToInt64(WooReturns.ListForCustomer(adb, 1, 7).First(r => Convert.ToInt64(r["id"]) == ok.Id)["autoApproved"]) == 1,
+                "the store's refund closes the automatic approval and the customer list shows it");
+            var reused = await Auto(Analysis(0.9, 0.95), Pattern(6), order: 400, line: 4001, customer: 8);
+            check(reused.Status == "inceleniyor", "a photo already used in another order's return is left to the owner");
+        }
 
         // 7) Saklama: karar + 180 gün sonra fotoğraflar silinir, kayıt kalır
         db.Execute("UPDATE hn.woo_returns SET refunded_at=datetime('now','-200 days') WHERE id=$p0", id1);

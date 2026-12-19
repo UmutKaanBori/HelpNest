@@ -384,9 +384,18 @@ sealed partial class HelpNestEndpoints
                                 if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && ok.Sources.Count > 0 && !okText.Contains('\n') && !Rephraser.ScopeSensitive(okText)
                                     && okText == string.Join(' ', ok.Sources.Select(s => s.Quote)))
                                     okText = await Rephraser.ApplyAsync(llmProvider, okText, cleanMsg, ct);
+                                // Koşul/tutar içeren cevap NestLM'e yeniden yazdırılmaz; bunun yerine NestLM yalnızca kısa bir giriş cümlesi yazar,
+                                // kaynak cümleler aynen kalır (Rephraser.IntroAsync denetimi: sayı, olumsuzluk, vaat, soru yok).
+                                string label = PolicyAnswerer.SourceLabel(ok);
+                                if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && okText == ok.Text && !System.Text.RegularExpressions.Regex.IsMatch(cleanMsg, @"\w*\d\w*"))
+                                {
+                                    string? intro = await Rephraser.IntroAsync(llmProvider, okText, cleanMsg, ct);
+                                    if (intro != null) { okText = intro + " " + okText; label += " · NestLM"; }
+                                }
+                                else if (okText != ok.Text) label += " · NestLM";
                                 // Şikâyet sorusu ("ürün ezik gelirse"): kural cevabına fotoğraflı iade için giriş bağlantısı ya da iade yolu eklenir (yalnızca metin).
                                 string? returnHint = CustomerOrderAssistant.ReturnHint(kbDb, st.Value.StoreId, ticketId, cleanMsg, DateTimeOffset.UtcNow);
-                                sitePred = new PolicyPrediction(false, "", PolicyAnswerer.SourceLabel(ok), returnHint == null ? okText : okText + " " + returnHint, res.Kb?.Probability ?? 1.0);
+                                sitePred = new PolicyPrediction(false, "", label, returnHint == null ? okText : okText + " " + returnHint, res.Kb?.Probability ?? 1.0);
                             }
                             else if (res.Reply is { Escalate: true } esc && (esc.EscalationReason.StartsWith("Çelişki", StringComparison.Ordinal) || esc.EscalationReason.StartsWith("Güvenlik", StringComparison.Ordinal)))
                                 sitePred = new PolicyPrediction(true, esc.EscalationReason, "Temsilci", esc.Text, 1.0);

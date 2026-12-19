@@ -57,7 +57,7 @@ Sunum için giriş bilgileri basit ve sabittir (yalnızca bu bilgisayardaki inte
 5. **Widget'ı aç:** Karşılama mesajını yaz, **Widget'ı mağazada göster**'i işaretleyip kaydet. Mağazanın sağ altında **Destek** düğmesi çıkar.
 6. **Ürün eşleştirme:** Ürünlerin hangi görsel model sınıfına (domates, elma…) karşılık geldiğini onayla; fotoğraflı iade bunu kullanır.
 7. **Siteyi öğren:** **Siteyi öğren**'e bas. Asistan kargo, iade, SSS gibi sayfaları okuyup cevaplarında kaynak gösterir.
-8. **Günlük kullanım:** HelpNest → İade talepleri ekranında fotoğraf ve model önerisine bakıp onayla ya da reddet. Onaylanan iadede parayı WooCommerce → Siparişler → İade ile sen iade edersin; demo bakiye ile ödenmiş siparişte tutar müşterinin bakiyesine döner.
+8. **Günlük kullanım:** HelpNest → İade talepleri ekranında fotoğraf ve model önerisine bakıp onayla ya da reddet. Onaylanan iadede parayı WooCommerce → Siparişler → İade ile sen iade edersin; demo bakiye ile ödenmiş siparişte tutar müşterinin bakiyesine döner. **Otomatik onay:** model fotoğrafta doğru ürünü ve bozulmayı görürse çürük/ezik talebi beklemeden onaylanır; demo mağazada tutar bakiyeye kendiliğinden döner. `HELPNEST_RETURN_AUTO_APPROVE=off` ile kapatılır.
 
 ## Müşteri olarak
 - Sağ alttaki **Destek** düğmesi sohbeti açar.
@@ -68,7 +68,7 @@ Sunum için giriş bilgileri basit ve sabittir (yalnızca bu bilgisayardaki inte
 
 ## Mağaza sahibi olarak (WordPress → HelpNest menüsü)
 - **Kurulum:** tek tıkla bağlanma ve "Siteyi öğren".
-- **İade talepleri:** fotoğraf, model önerisi ve gerekçesi, kötüye kullanım uyarısı, onay ya da ret. İade parasını sahip WooCommerce'te **kendisi** iade eder; HelpNest para hareketi yapmaz.
+- **İade talepleri:** fotoğraf, model önerisi ve gerekçesi, kötüye kullanım uyarısı, onay ya da ret. İade parasını sahip WooCommerce'te **kendisi** iade eder; HelpNest para hareketi yapmaz. **Otomatik onay:** model fotoğrafta doğru ürünü ve bozulmayı görürse çürük/ezik talebi beklemeden onaylanır; demo mağazada tutar bakiyeye kendiliğinden döner. `HELPNEST_RETURN_AUTO_APPROVE=off` ile kapatılır.
 - **İçgörüler:** haftalık özet, soru eğilimleri, yorum analizi, talep tahmini, öneri satış katkısı.
 - **Modeller:** her modelin ölçülen başarısı, taban yöntemle karşılaştırmalı.
 

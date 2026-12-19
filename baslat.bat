@@ -9,6 +9,8 @@ rem Yerel NestLM sunucusu (pencere-2-yerel-model.bat) aciksa otomatik baglanir; 
 if not defined HELPNEST_LLM_BACKEND set "HELPNEST_LLM_BACKEND=llamacpp"
 if not defined HELPNEST_LLM_URL set "HELPNEST_LLM_URL=http://127.0.0.1:8080"
 if not defined HELPNEST_LLM_MODEL set "HELPNEST_LLM_MODEL=helpnest"
+rem NestLM sunumda kullanilir: kural/politika cevaplarini dogallastirir (rephrase). Siparis/iade araclari NestLM ile secilmez.
+if not defined HELPNEST_LLM_MODE set "HELPNEST_LLM_MODE=rephrase"
 rem Yerel WooCommerce anahtari Git'e girmez; varsa yalnizca bu sunucu surecine yuklenir.
 if exist ".test-runs\woocommerce-local-secret.txt" set /p HELPNEST_WOO_CREDENTIALS=<".test-runs\woocommerce-local-secret.txt"
 if exist ".test-runs\models" set "HELPNEST_MODELS_DIR=%CD%\.test-runs\models"

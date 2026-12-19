@@ -135,7 +135,7 @@ class HelpNest_Account {
 		if ( 200 !== $r['status'] ) {
 			return array( 'error', is_array( $r['body'] ) && isset( $r['body']['detail'] ) ? wp_strip_all_tags( (string) $r['body']['detail'] ) : __( 'Talep gönderilemedi.', 'helpnest' ) );
 		}
-		return array( 'success', __( 'İade talebiniz alındı. Mağaza fotoğrafları inceleyip size dönecek.', 'helpnest' ) );
+		return array( 'success', is_array( $r['body'] ) && ! empty( $r['body']['detail'] ) ? wp_strip_all_tags( (string) $r['body']['detail'] ) : __( 'İade talebiniz alındı. Mağaza fotoğrafları inceleyip size dönecek.', 'helpnest' ) );
 	}
 
 	public static function render() {
@@ -163,14 +163,14 @@ class HelpNest_Account {
 					'<tr><td>#%1$s</td><td>%2$s × %3$d</td><td>%4$s%5$s</td></tr>',
 					esc_html( $r['orderNumber'] ), esc_html( $r['productName'] ), (int) $r['quantity'],
 					esc_html( isset( $status[ $r['status'] ] ) ? $status[ $r['status'] ] : $r['status'] ),
-					'' !== $r['decisionReason'] ? ' — ' . esc_html( $r['decisionReason'] ) : ''
+					! empty( $r['autoApproved'] ) ? ' — ' . esc_html__( 'Yapay zekâ onayladı', 'helpnest' ) : ( '' !== $r['decisionReason'] ? ' — ' . esc_html( $r['decisionReason'] ) : '' )
 				);
 			}
 			echo '</tbody></table>';
 		}
 		echo '<h3>' . esc_html__( 'Yeni iade talebi', 'helpnest' ) . '</h3>';
 		/* translators: %d: iade süresi (gün) */
-		echo '<p>' . esc_html( sprintf( __( 'Teslim edilmiş siparişler için %d gün içinde talep açabilirsiniz. Para iadesi mağaza incelemesinden sonra yapılır.', 'helpnest' ), $days ) ) . '</p>';
+		echo '<p>' . esc_html( sprintf( __( 'Teslim edilmiş siparişler için %d gün içinde talep açabilirsiniz. Fotoğrafta bozulma net görünüyorsa talep hemen onaylanır; diğer talepleri mağaza inceler.', 'helpnest' ), $days ) ) . '</p>';
 		if ( ! $orders ) {
 			echo '<p>' . esc_html__( 'İade süresi içinde teslim edilmiş siparişiniz yok.', 'helpnest' ) . '</p>';
 			return;
