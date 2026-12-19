@@ -265,9 +265,12 @@ public static class StoreApi
             return ticket;
         }
 
-        void Message(StoreDb db, string ticket, string sender, string message, object? meta = null) =>
+        void Message(StoreDb db, string ticket, string sender, string message, object? meta = null)
+        {
             db.Execute("INSERT INTO hn.ticket_messages(ticket_id,sender,message,created_at,meta) VALUES($p0,$p1,$p2,datetime('now'),$p3)",
                 ticket, sender, message, meta == null ? null : JsonSerializer.Serialize(meta, JsonSerializerOptions.Web));
+            TicketEvents.Publish(db.Number("SELECT store_id FROM hn.tickets WHERE id=$p0", ticket), ticket);
+        }
 
         void EscalateToRepresentative(StoreDb db, long uid, long store, string ticket, string reason, string triggerText, string aiNotice, bool confirmed = false)
         {
@@ -328,7 +331,7 @@ public static class StoreApi
             EmbeddingModel.TryLoad(root, out var embeddingStatus) != null ? "hazır" : embeddingStatus);
 
         // Politika sorusu: belgede yoksa null değil, "devret" bayraklı cevap döner; uydurma yok.
-        GroundedReply? PolicyReply(StoreDb db, long uid, long store, string message, string hnPath, string rootDir, TurnTrace trace)
+        async Task<GroundedReply?> PolicyReplyAsync(StoreDb db, long uid, long store, string message, string hnPath, string rootDir, TurnTrace trace, CancellationToken ct)
         {
             // Prompt 05: ortak cevaplayıcı (PDF + öğrenilen site sayfaları; çelişki ve talimat denetimi).
             using var hnConn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = hnPath }.ToString());
@@ -341,7 +344,7 @@ public static class StoreApi
             var reply0 = res.Reply;
             if (llmMode.HasFlag(LlmMode.Rephrase) && reply0 is { Escalate: false, Kind: "policy_question" } && reply0.Sources.Count > 0 && !reply0.Text.Contains('\n')
                 && reply0.Text == string.Join(' ', reply0.Sources.Select(s => s.Quote)))
-                return reply0 with { Text = Rephraser.Apply(llmForTier, reply0.Text, message) };
+                return reply0 with { Text = await Rephraser.ApplyAsync(llmForTier, reply0.Text, message, ct) };
             return reply0;
         }
 
@@ -367,7 +370,7 @@ public static class StoreApi
         }
 
         // Model kararını uygular. null: bu katman üstlenmedi, eski kural zinciri devam eder.
-        string? RouteByIntent(StoreDb db, long uid, long store, string ticket, string message, RouteDecision d, TurnTrace trace, string hnPath, string rootDir)
+        async Task<string?> RouteByIntentAsync(StoreDb db, long uid, long store, string ticket, string message, RouteDecision d, TurnTrace trace, string hnPath, string rootDir, CancellationToken ct)
         {
             trace.Intent = d.Intent;
             switch (d.Kind)
@@ -420,7 +423,7 @@ public static class StoreApi
                 "product_price" or "product_availability" or "catalog_list" =>
                     GroundedAnswerer.AttributeQuestion(db, message) ?? IntentRouter.CatalogAnswer(db, d.Intent, message),
                 "order_status" => GroundedAnswerer.AnswerOrderStatus(db, store, uid, message),
-                "policy_question" => PolicyReply(db, uid, store, message, hnPath, rootDir, trace),
+                "policy_question" => await PolicyReplyAsync(db, uid, store, message, hnPath, rootDir, trace, ct),
                 _ => null,
             };
             if (d.Intent == "balance")
@@ -813,7 +816,7 @@ public static class StoreApi
                 RouteDecision? decision = null;
                 if (intentModel != null)
                 {
-                    var pred = intentModel.Predict(message);
+                    var pred = await intentModel.PredictAsync(message, req.HttpContext.RequestAborted);
                     trace.Source = pred.Stage.Length > 0 ? pred.Stage : intentModel.Name; trace.Intent = pred.Intent; trace.Confidence = Math.Round(pred.Confidence, 4);
                 HelpNestMetrics.Intent(trace.Source, pred.Intent, pred.Confidence, pred.LatencyMs);
                     trace.Candidates = pred.Top.Select(c => new { intent = c.Intent, p = Math.Round(c.Probability, 4) }).ToArray();
@@ -848,7 +851,7 @@ public static class StoreApi
                         Message(db, ticket, "NestAI", turn.Answer);
                     return Results.Ok(Chat(db, ticket, suggestedTool, trace));
                 }
-                if (decision != null && RouteByIntent(db, uid, store, ticket, message, decision, trace, helpnest, root) is { } routedTool)
+                if (decision != null && await RouteByIntentAsync(db, uid, store, ticket, message, decision, trace, helpnest, root, req.HttpContext.RequestAborted) is { } routedTool)
                     return Results.Ok(Chat(db, ticket, routedTool, trace));
 
                 string lower = message.ToLower(TrCulture);
@@ -1556,7 +1559,7 @@ public static class StoreApi
             "account" => await connector.VerifyCustomerAsync(storeId, customerId, null, ct),
             "orders" => await connector.GetOrdersAsync(storeId, customerId, ct),
             "get_order_items" => await connector.GetOrderItemsAsync(storeId, customerId, ReadLong("orderId"), ct),
-            "returns" => Task.FromResult<object>(CommerceTools.Execute(db, customerId, "returns", body, idem)).GetAwaiter().GetResult(),
+            "returns" => CommerceTools.Execute(db, customerId, "returns", body, idem),
             "search_products" => await connector.SearchProductsAsync(storeId, CommerceTools.S(body, "query"), ReadInt("limit", 20), ct),
             "get_product_stock" => await connector.GetProductStockAsync(storeId, ReadLong("productId"), ct),
             "get_eligible_campaigns" => await connector.GetEligibleCampaignsAsync(storeId, customerId, string.IsNullOrWhiteSpace(CommerceTools.S(body, "context")) ? "general" : CommerceTools.S(body, "context"), ct),

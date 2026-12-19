@@ -31,7 +31,24 @@ Siteyi sıfırdan kurmak için `tools\wp-dev\demo-kur.ps1 -Sifirla` (yaklaşık 
 | WordPress yönetimi | http://127.0.0.1:8090/wp-admin/ |
 | HelpNest paneli | http://127.0.0.1:5095 |
 
-Şifreler: `.test-runs\wp-demo-hesaplar.txt` (git dışında). Müşteriler `musteri1` … `musteri5`, yönetici `admin`.
+Sunum için giriş bilgileri basit ve sabittir (yalnızca bu bilgisayardaki internetsiz demo içindir; `demo-kur.ps1 -RastgeleSifre` ile rastgele üretilir). Liste ayrıca `.test-runs\wp-demo-hesaplar.txt` dosyasında (git dışında).
+
+| Hesap | Kullanıcı adı | Şifre |
+|---|---|---|
+| WordPress yöneticisi (mağaza sahibi) | `admin` | `admin123` |
+| Müşteriler | `musteri1` … `musteri5` | `musteri123` |
+| HelpNest paneli (mağaza sahibi) | `manav` | `manav123` |
+
+## Mağaza sahibi HelpNest'i nasıl bağlar (adım adım)
+`demo-kur.ps1` bu adımları betikle zaten yapar. Sunumda canlı göstermek ya da gerçek bir mağazada yapmak için:
+1. **Eklentiyi kur:** WordPress yönetimi → Eklentiler → Yeni ekle → Yükle ile HelpNest zip'ini (`tools\wp-dev\paketle.py`) yükleyip etkinleştir. Solda **HelpNest** menüsü çıkar.
+2. **Bağlan:** HelpNest → Kurulum ekranında HelpNest adresini (`http://127.0.0.1:5095`) ve işlem seviyesini (iade için `return_request`) seç, **HelpNest'e bağlan**'a bas.
+3. **Onayla:** Açılan HelpNest sayfasında mağaza sahibi hesabıyla giriş yap (yoksa kayıt ol) ve izin ekranında **Onayla**. Anahtarlar, REST erişimi ve sipariş webhook'u otomatik kurulur; elle anahtar kopyalanmaz.
+4. **Politika PDF'i:** Kurulum ekranında kargo/iade politikasını PDF olarak yükle. Asistan bu kurallara göre cevap verir; widget anahtarı bundan sonra açılır.
+5. **Widget'ı aç:** Karşılama mesajını yaz, **Widget'ı mağazada göster**'i işaretleyip kaydet. Mağazanın sağ altında **Destek** düğmesi çıkar.
+6. **Ürün eşleştirme:** Ürünlerin hangi görsel model sınıfına (domates, elma…) karşılık geldiğini onayla; fotoğraflı iade bunu kullanır.
+7. **Siteyi öğren:** **Siteyi öğren**'e bas. Asistan kargo, iade, SSS gibi sayfaları okuyup cevaplarında kaynak gösterir.
+8. **Günlük kullanım:** HelpNest → İade talepleri ekranında fotoğraf ve model önerisine bakıp onayla ya da reddet. Onaylanan iadede parayı WooCommerce → Siparişler → İade ile sen iade edersin; demo bakiye ile ödenmiş siparişte tutar müşterinin bakiyesine döner.
 
 ## Müşteri olarak
 - Sağ alttaki **Destek** düğmesi sohbeti açar.

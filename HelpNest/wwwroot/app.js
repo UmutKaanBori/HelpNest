@@ -108,7 +108,46 @@ function saveHnSession(payload, matchedName = "") {
   enterPlatform();
 }
 
+// ---------- Canlı görüşme olayları (SSE) ----------
+// /api/inbox/events akışı fetch ile okunur (EventSource Authorization başlığı gönderemez). Bir görüşme değişince
+// "hn:ticket-changed" olayı yayılır; görünümler kendini yeniler. Bağlantı yoksa görünümlerin yoklaması sık çalışır.
+const hnLive = { ok: false, ctrl: null, retry: null };
+function hnLiveStop() {
+  hnLive.ok = false;
+  clearTimeout(hnLive.retry);
+  hnLive.ctrl?.abort();
+  hnLive.ctrl = null;
+}
+async function hnLiveStart() {
+  hnLiveStop();
+  if (!hnState.token) return;
+  const ctrl = new AbortController();
+  hnLive.ctrl = ctrl;
+  try {
+    const res = await fetch("/api/inbox/events", { headers: { Authorization: `Bearer ${hnState.token}`, Accept: "text/event-stream" }, signal: ctrl.signal });
+    if (!res.ok || !res.body) throw new Error("sse " + res.status);
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const block = buf.slice(0, i); buf = buf.slice(i + 2);
+        const ev = (block.match(/^event: ?(.*)$/m) || [])[1] || "message";
+        const data = (block.match(/^data: ?(.*)$/m) || [])[1] || "";
+        if (ev === "ready") hnLive.ok = true;
+        if (ev === "changed") document.dispatchEvent(new CustomEvent("hn:ticket-changed", { detail: { ticketId: data } }));
+      }
+    }
+  } catch (e) { if (ctrl.signal.aborted) return; }
+  hnLive.ok = false;
+  if (hnLive.ctrl === ctrl && hnState.token) hnLive.retry = setTimeout(hnLiveStart, 3000);
+}
+
 function clearHnSession() {
+  hnLiveStop();
   stopCamera();
   hnState.token = "";
   hnState.user = null;
@@ -138,7 +177,12 @@ async function enterPlatform() {
   await loadDashboard(true).catch((e) => toast(e.message, true));
   switchView(hnState.view || "inbox");
   if (hnState.pollTimer) clearInterval(hnState.pollTimer);
+  hnLiveStart();
+  // Canlı bağlantı varken yoklama yalnızca 30 sn'de bir yedek olarak çalışır; yoksa eskisi gibi 4 sn.
+  let lastPoll = 0;
   hnState.pollTimer = setInterval(() => {
+    if (hnLive.ok && Date.now() - lastPoll < 30000) return;
+    lastPoll = Date.now();
     if (hnState.view === "tickets" || hnState.view === "overview") loadDashboard(false).catch(() => {});
     if (hnState.view === "overview" && typeof loadOverview === "function") loadOverview().catch(() => {});
   }, 4000);
@@ -549,3 +593,7 @@ async function bootstrap() {
 }
 
 bootstrap();
+
+document.addEventListener("hn:ticket-changed", () => {
+  if (hnState.view === "tickets" || hnState.view === "overview") loadDashboard(false).catch(() => {});
+});

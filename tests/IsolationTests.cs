@@ -181,6 +181,12 @@ static class IsolationTests
                     var (s1, t1) = await Send(http, HttpMethod.Post, pattern, null, new { key = keyA, ticketId = ticketB });
                     Check(s1 is 403 or 404 && !Leaks(t1), $"{ep}: store A widget key cannot read store B conversation ({s1})");
                 }
+                else if (pattern == "/api/widget/events")
+                {
+                    // Canlı görüşme akışı: A'nın anahtarıyla B'nin görüşmesine abone olunamaz (akış açılmadan 404).
+                    var (s1, t1) = await Send(http, HttpMethod.Get, $"/api/widget/events?key={Uri.EscapeDataString(keyA)}&ticketId={Uri.EscapeDataString(ticketB)}", null);
+                    Check(s1 is 403 or 404 && !Leaks(t1), $"{ep}: store A widget key cannot subscribe to store B conversation ({s1})");
+                }
                 else Check(!Leaks((await Send(http, HttpMethod.Post, pattern, null, new { key = keyA })).Text), $"{ep}: store A widget start reveals nothing from B");
             }
         }
