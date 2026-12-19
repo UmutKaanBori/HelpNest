@@ -34,6 +34,9 @@ sealed partial class HelpNestEndpoints
             "ollama", StringComparison.OrdinalIgnoreCase)
             ? new OllamaLlmProvider()
             : new LlamaCppLlmProvider();
+        // NestLM ısınması (yönlendirme yönergesi + araç şeması): sunucu dinlemeye başlayınca arka planda bir kez.
+        var warmLlm = llmProvider;
+        app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => ConversationAgent.WarmAsync(warmLlm)));
     }
 
     /// <summary>Bütün yönetim, widget ve entegrasyon uç noktalarını kaydeder.</summary>

@@ -583,6 +583,38 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
     /// WordPress/WooCommerce widget sohbetini Manavınız ile aynı ConversationAgent durum makinesi,
     /// yazım hatası toleransı (HasWord + Distance) ve NestLM niyet yönlendirmesiyle çalıştırır.
     /// </summary>
+    public const string RouteSystem = "Türkçe bir manav mağazasının destek asistanısın. Sadece route_message aracını çağır. Müşteri isteğini çoğu zaman dolaylı söyler; niyeti anlamına göre seç:\n" +
+        "- return: teslim edilen ürün bozuk, çürük, ezik, küflü, yenmeyecek/yiyilemeyecek durumda, yanlış ürün ya da eksik geldi; geri vermek istiyor.\n" +
+        "- order_status: siparişinin ya da kargosunun nerede olduğunu, ne zaman geleceğini soruyor veya siparişi hâlâ gelmedi/gecikti.\n" +
+        "- address: teslimat adresini, şehri, ilçeyi, sokağı yanlış yazdı ya da taşındı; adresi değiştirmek istiyor.\n" +
+        "- cancel_order: verdiği siparişten vazgeçip iptal etmek istiyor.\n" +
+        "- order: yeni ürün satın almak istiyor (miktar ya da 'istiyorum/ekle' var). Fiyat, stok ya da kural sorusu order değildir.\n" +
+        "- human: açıkça bir insanla görüşmek istiyor.\n" +
+        "- other: bunların hiçbiri (fiyat sorusu, genel bilgi, selamlaşma).";
+
+    /// <summary>
+    /// Açılışta NestLM'i yönlendirme yönergesi ve araç şemasıyla ısıtır: ilk dolaylı mesajda yönerge ilk kez okunurken
+    /// zaman aşımı (yaklaşık 30 sn, temsilci önerisi) olmasın. Hata yutulur; yalnızca HELPNEST_LLM_MODE cascade içeriyorsa çalışır.
+    /// </summary>
+    public static async Task WarmAsync(ILLMProvider llm, CancellationToken ct = default)
+    {
+        if (!LlmSettings.FromEnv().HasFlag(LlmMode.Cascade)) return;
+        string prompt = JsonSerializer.Serialize(new
+        {
+            state = new { Intent = "", Status = "", items = 0, Missing = "", summary = "" },
+            message = "şehri yanlış girmişim"
+        });
+        for (int i = 0; i < 2; i++)
+        {
+            try
+            {
+                if (llm is LlamaCppLlmProvider lp) await lp.CompleteAsync(RouteSystem, prompt, RouteTools, ct, TimeSpan.FromSeconds(120));
+                else await llm.CompleteAsync(RouteSystem, prompt, RouteTools, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested) { }
+        }
+    }
+
     public async Task<WooAgentTurn> HandleWooCommerceAsync(
         StoreDb db, long store, string ticket, long uid, string message,
         WooCommerceConnector woo, string root, string storeName, CancellationToken ct)
@@ -655,8 +687,10 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             && HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli")
             && !Has(folded, "politika", "kural", "sart", "kosul", "kac gun", "ne olur", "nasil");
         bool addressCue = !message.Contains('?')
-            && HasWord(folded, "adres") && !HasWord(folded, "kargo", "politika", "kural", "nasil")
-            && HasWord(folded, "degistir", "guncelle", "yeni", "duzelt");   // "201'in adresini göster" adres değişikliği değildir
+            && (HasWord(folded, "adres") && !HasWord(folded, "kargo", "politika", "kural", "nasil")
+                && HasWord(folded, "degistir", "guncelle", "yeni", "duzelt")
+                // "şehri yanlış girmişim", "ilçeyi yanlış yazdım": adres düzeltme (NestLM'e bırakılmaz; kesin ve anında).
+                || Regex.IsMatch(folded, @"\b(sehri|sehir|ilceyi|ilce|adresi|adresimi|adres|sokagi|mahalleyi|posta kodunu)\b.{0,20}\byanlis\b|\byanlis\b.{0,12}\b(sehir|ilce|adres|sokak|mahalle)\w*"));   // "201'in adresini göster" adres değişikliği değildir
         bool newOrderCue = !message.Contains('?') && !HasWord(folded, "iptal", "adres", "temsilci", "curuk", "bozuk") && !Has(folded, "iade")
             && HasWord(folded, "siparis") && HasWord(folded, "yeni", "vermek", "vereyim", "olustur", "olusturmak", "istiyorum", "almak", "baslat");
         bool cancelOrderCue = !message.Contains('?') && !Has(folded, "iade")
@@ -683,18 +717,10 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             // Kurallar ve lr niyet modeli işlem bulamadığında NestLM'e açık bir yönergeyle sorulur; müşteri isteğini dolaylı söyleyebilir
             // ("şehri yanlış girmişim" = adres, "siparişim hâlâ gelmedi" = sipariş durumu, "yenmeyecek halde" = iade). NestLM işlem yapmaz:
             // yalnızca adımı (iade formu, sipariş durumu, adres taslağı) açar; para/sipariş değişikliği her zaman müşteri onayı ister.
-            var system = "Türkçe bir manav mağazasının destek asistanısın. Sadece route_message aracını çağır. Müşteri isteğini çoğu zaman dolaylı söyler; niyeti anlamına göre seç:\n" +
-                         "- return: teslim edilen ürün bozuk, çürük, ezik, küflü, yenmeyecek/yiyilemeyecek durumda, yanlış ya da eksik geldi; geri vermek istiyor.\n" +
-                         "- order_status: siparişinin ya da kargosunun nerede olduğunu, ne zaman geleceğini soruyor veya siparişi hâlâ gelmedi/gecikti.\n" +
-                         "- address: teslimat adresini, şehri, ilçeyi, sokağı yanlış yazdı ya da taşındı; adresi değiştirmek istiyor.\n" +
-                         "- cancel_order: verdiği siparişten vazgeçip iptal etmek istiyor.\n" +
-                         "- order: yeni ürün satın almak istiyor (miktar ya da 'istiyorum/ekle' var). Fiyat, stok ya da kural sorusu order değildir.\n" +
-                         "- human: açıkça bir insanla görüşmek istiyor.\n" +
-                         "- other: bunların hiçbiri (fiyat sorusu, genel bilgi, selamlaşma).";
+            var system = RouteSystem;
             string summary = state.Summary.Length > 240 ? state.Summary[^240..] : state.Summary;
             var prompt = JsonSerializer.Serialize(new
             {
-                products = products.Take(40).Select(p => Convert.ToString(p["ad"])).ToArray(),
                 state = new { state.Intent, state.Status, items = state.Items.Count, state.Missing, summary },
                 message = message.Length > 600 ? message[..600] : message
             });
