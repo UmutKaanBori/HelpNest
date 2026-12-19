@@ -25,6 +25,35 @@ class HelpNest_Admin {
 		add_action( 'admin_notices', array( __CLASS__, 'notices' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_action( 'admin_post_helpnest_display', array( __CLASS__, 'save_display' ) );
+		add_action( 'admin_bar_menu', array( __CLASS__, 'admin_bar' ), 80 );
+		add_action( 'template_redirect', array( __CLASS__, 'shortcut' ) );
+	}
+
+	/** Sitenin ön yüzündeki yönetim çubuğunda HelpNest'e doğrudan bağlantı (yalnızca mağaza yöneticileri). */
+	public static function admin_bar( $bar ) {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			return;
+		}
+		$bar->add_node( array( 'id' => 'helpnest', 'title' => 'HelpNest', 'href' => admin_url( 'admin.php?page=helpnest' ) ) );
+		foreach ( self::PAGES as $slug => $title ) {
+			$bar->add_node( array( 'parent' => 'helpnest', 'id' => 'helpnest-' . $slug, 'title' => $title, 'href' => admin_url( 'admin.php?page=' . $slug ) ) );
+		}
+	}
+
+	/** Sitede olmayan /helpnest adresi "Sayfa bulunamadı" yerine yönetimdeki HelpNest ekranına gider (girişsizse WordPress girişi ister). */
+	public static function shortcut() {
+		if ( ! is_404() || ! isset( $_SERVER['REQUEST_URI'] ) ) {
+			return;
+		}
+		$path = trim( (string) wp_parse_url( esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ), PHP_URL_PATH ), '/' );
+		$home = trim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
+		if ( '' !== $home && 0 === strpos( $path, $home . '/' ) ) {
+			$path = substr( $path, strlen( $home ) + 1 );
+		}
+		if ( 'helpnest' === strtolower( $path ) ) {
+			wp_safe_redirect( admin_url( 'admin.php?page=helpnest' ) );
+			exit;
+		}
 	}
 
 	public static function menu() {
