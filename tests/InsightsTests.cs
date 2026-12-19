@@ -11,11 +11,12 @@ static class InsightsTests
     sealed class OrdersFake(DateTime today, int delayMs = 0) : HttpMessageHandler
     {
         public readonly List<string> Calls = [];
+        public int DelayMs = delayMs;
         readonly List<(long Id, DateTime At, long Pid, double Qty)> orders = Enumerable.Range(0, 360).Select(i => ((long)i + 1, today.AddDays(-120 + i / 3).AddHours(9 + i % 3), (long)(1 + i % 2), (double)(1 + i % 4))).ToList();
         public double TotalQty => orders.Sum(o => o.Qty);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
         {
-            if (delayMs > 0) await Task.Delay(delayMs, ct);
+            if (DelayMs > 0) await Task.Delay(DelayMs, ct);
             var qs = System.Web.HttpUtility.ParseQueryString(req.RequestUri!.Query);
             lock (Calls) Calls.Add(req.RequestUri.PathAndQuery);
             object body = Array.Empty<object>();
@@ -139,13 +140,18 @@ static class InsightsTests
             await WooSalesCache.RefreshAsync(Open, 1, woo, today.AddDays(-150), CancellationToken.None);
             var c1 = WooSalesCache.Read(db, 1, today.AddDays(-150));
             int fullCalls = fake.Calls.Count;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            fake.DelayMs = 300;
             await WooSalesCache.RefreshAsync(Open, 1, woo, today.AddDays(-150), CancellationToken.None);
+            long staleMs = sw.ElapsedMilliseconds;
+            await WooSalesCache.Pending(1);
+            fake.DelayMs = 0;
             var c2 = WooSalesCache.Read(db, 1, today.AddDays(-150));
             var second = fake.Calls.Skip(fullCalls).ToList();
             double Total((Dictionary<long, (string Sku, string Name, Dictionary<DateOnly, double> Daily)> Sales, bool Synthetic)? c) => c!.Value.Sales.Values.Sum(v => v.Daily.Values.Sum());
             check(c1 != null && c1.Value.Synthetic && Total(c1) == fake.TotalQty && fullCalls >= 3 && c2 != null && Total(c2) == fake.TotalQty
-                  && second.Count == 1 && second[0].Contains("after=" + today.AddDays(-WooSalesCache.OverlapDays).ToString("yyyy-MM-dd")),
-                $"sales cache: first load pages through all orders ({fullCalls} calls), the next load re-reads only the last {WooSalesCache.OverlapDays} days ({second.Count} call) and totals match ({Total(c2)} = {fake.TotalQty})");
+                  && second.Count == 1 && second[0].Contains("after=" + today.AddDays(-WooSalesCache.OverlapDays).ToString("yyyy-MM-dd")) && staleMs < 300,
+                $"sales cache: with a summary on hand the request returns without waiting ({staleMs} ms) while it refreshes; first load pages through all orders ({fullCalls} calls), the next load re-reads only the last {WooSalesCache.OverlapDays} days ({second.Count} call) and totals match ({Total(c2)} = {fake.TotalQty})");
             WooSalesCache.Wait = TimeSpan.Zero;
             var slow = new OrdersFake(today, delayMs: 400);
             using (var db2 = new StoreDb(Path.Combine(dir, "store.db"), Path.Combine(dir, "hn.db")))
