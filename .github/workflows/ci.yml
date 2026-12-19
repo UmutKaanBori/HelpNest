@@ -47,6 +47,14 @@ jobs:
           dotnet build tests/IntegrationTests.csproj -c Debug
           dotnet build tests/Eval/Eval.csproj -c Debug
 
+      # Panel betiklerinden birindeki sözdizimi hatası giriş ve kayıt ekranını tümüyle bozar; testler tarayıcı çalıştırmadığı için ayrıca denetlenir.
+      - name: Arayüz betikleri sözdizimi
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem HelpNest/wwwroot/*.js, frontend_web/*.js) { node --check $f.FullName; if ($LASTEXITCODE) { $bad = 1 } }
+          exit $bad
+
       - name: Entegrasyon testleri
         run: dotnet run --project tests/IntegrationTests.csproj --no-build --disable-build-servers
 

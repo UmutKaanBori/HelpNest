@@ -446,8 +446,6 @@ function bindEvents() {
     finally { submitBtn.disabled = false; submitBtn.textContent = prev; }
   };
 
-  };
-
   $$(".hn-nav-btn").forEach((btn) => { btn.onclick = () => switchView(btn.dataset.view); });
   $("#menu-btn").onclick = () => $("#sidebar").classList.toggle("open");
   document.addEventListener("click", (e) => { const go = e.target.closest("[data-go]"); if (go) switchView(go.dataset.go); });
