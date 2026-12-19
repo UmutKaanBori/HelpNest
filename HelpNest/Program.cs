@@ -318,7 +318,6 @@ void InitDatabase()
 void SelectLocalDemoStoreIfUnset(long storeId)
 {
     using var commerceDb = new StoreDb(ManavDbPath(), dbPath);
-    commerceDb.Initialize();
     commerceDb.Execute("INSERT OR IGNORE INTO magaza_ayarlari(anahtar,deger) VALUES('demo_store_id',$p0)", storeId.ToString());
 }
 
@@ -331,7 +330,6 @@ void ApplyExtractedRulesToCommercePolicy(long storeId, ExtractedCommerceRules ru
         return;
 
     using var commerceDb = new StoreDb(ManavDbPath(), dbPath);
-    commerceDb.Initialize();
     var current = CommerceTools.Policy(commerceDb, storeId);
     int returnDays = rules.ReturnDays ?? current.ReturnDays;
     double threshold = rules.ConfidenceThreshold ?? current.Threshold;
@@ -1417,7 +1415,6 @@ app.MapDelete("/api/tickets/{ticketId}", (string ticketId, HttpRequest req) =>
 
     using (var commerceDb = new StoreDb(ManavDbPath(), dbPath))
     {
-        commerceDb.Initialize();
         if (commerceDb.Number("SELECT count(*) FROM iadeler WHERE ticket_id=$p0 AND karar='INCELEMEDE'", ticketId) > 0)
             return Results.Conflict(new { detail = "Bu görüşmeye bağlı incelemedeki iade var; önce iadeyi sonuçlandırın." });
         commerceDb.Execute("DELETE FROM agent_conversations WHERE ticket=$p0", ticketId);
@@ -1566,7 +1563,6 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
     if (!string.IsNullOrEmpty(ticketId))
     {
         using var commerceDb = new StoreDb(ManavDbPath(), dbPath);
-        commerceDb.Initialize();
         if (commerceDb.Number("SELECT count(*) FROM customer_tickets WHERE ticket=$p0", ticketId) > 0)
             return Results.Json(new { detail = "Bu görüşme için müşteri oturumu gereklidir." }, statusCode: 403);
     }
