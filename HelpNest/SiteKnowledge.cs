@@ -46,12 +46,16 @@ public static class SiteKnowledge
     static readonly Regex PriceCue = new(@"\b(stok\w*|tuken\w*|indirim\w*|kampanya\w*|firsat\w*|fiyat\w*|kilosu|tanesi|adedi)\b|₺", RegexOptions.Compiled);
     static readonly Regex MoneyAmount = new(@"\d+([.,]\d+)?\s?(tl|lira)\b", RegexOptions.Compiled);
     // Kargo/teslimat/iade/sipariş tutarı kuralları mağaza politikasıdır (fiyat değil); bunlar korunur.
-    static readonly Regex PolicyMoney = new(@"\b(kargo\w*|teslimat\w*|gonderim\w*|iade\w*|siparis\w* tutar\w*|sipariste\w*|siparislerde|en az siparis\w*|sepet\w*)\b", RegexOptions.Compiled);
+    static readonly Regex PolicyMoney = new(@"\b(kargo\w*|teslimat\w*|gonderim\w*|iade\w*|siparis\w* tutar\w*|sipariste\w*|siparislerde|en az siparis\w*|sepet\w*|bakiye\w*)\b", RegexOptions.Compiled);
 
     /// <summary>Fiyat, stok ve indirim cümlesi: sayfa metninden cevap olarak kullanılmaz (bu bilgiler API'den okunur).</summary>
+    // Kupon kodu ve koşulu ("HOSGELDIN25 kuponu 250 TL ve üzeri sepetlerde 25 TL indirim sağlar") mağaza kuralıdır; ürün fiyatı değildir.
+    static readonly Regex CouponPolicy = new(@"\bkupon\w*\b", RegexOptions.Compiled);
+
     public static bool IsPriceOrStock(string sentence)
     {
         string f = Fold(sentence);
+        if (CouponPolicy.IsMatch(f) && !sentence.Contains('₺') && !Regex.IsMatch(f, @"\b(stok\w*|tuken\w*|kilosu|tanesi|adedi)\b")) return false;
         if (PriceCue.IsMatch(f) || sentence.Contains('₺')) return true;
         return MoneyAmount.IsMatch(f) && !PolicyMoney.IsMatch(f);
     }

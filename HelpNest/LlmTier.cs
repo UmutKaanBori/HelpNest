@@ -207,6 +207,41 @@ public static class Rephraser
     /// <summary>Doğallaştırılmış cümle; reddedilirse, LLM kapalı/erişilemezse ya da hata verirse özgün cümle. Sayaçlar LlmStats'ta.</summary>
     public static async Task<string> ApplyAsync(ILLMProvider llm, string source, string question, CancellationToken ct = default, TimeSpan? timeout = null) =>
         (await ApplyDetailedAsync(llm, source, question, ct, timeout).ConfigureAwait(false)).Text;
+    // Giriş soruyu yanıtlamamalı ("Evet, kupon var."): yanlış bir evet/hayır denetimden geçebilir.
+    static readonly Regex IntroAnswers = new(@"^(evet|hayir|tabii|elbette|maalesef)\b|\b(var|yok|mevcut|gecerli|gecersiz|gecerlidir|yoktur)\b", RegexOptions.Compiled);
+    static readonly Regex IntroForbidden = new(@"\d|\b(ucretsiz|bedava|garanti\w*|indirim\w*|hediye\w*|kesin\w*|hemen iade|para iade\w*|ozur\w*)\b", RegexOptions.Compiled);
+
+    /// <summary>
+    /// NestLM'in cevaba eklediği kısa giriş cümlesi ("Kargo ücretiyle ilgili bilgiyi paylaşayım."). Kaynak cümleler değişmez; giriş
+    /// yeni bilgi taşıyamaz: sayı, olumsuzluk, vaat sözcüğü, soru, bağlantı ya da talimat içerirse ve 8–90 karakter dışındaysa kullanılmaz (null).
+    /// </summary>
+    public static async Task<string?> IntroAsync(ILLMProvider llm, string answer, string question, CancellationToken ct = default, TimeSpan? timeout = null)
+    {
+        LlmStats.Add("intro.attempts");
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(timeout ?? TimeSpan.FromSeconds(5));
+            var reply = await llm.CompleteAsync("Bir mağaza destek asistanısın. Müşterinin sorusuna verilecek cevabın başına konacak TEK, kısa (en çok 10 kelime), samimi bir giriş cümlesi yaz. " +
+                "Giriş cümlesi hiçbir bilgi, sayı, tutar, süre, koşul ya da söz içermemeli; yalnızca konuyu nazikçe açmalı. Örnek: \"Kargo ücretiyle ilgili bilgiyi hemen paylaşayım.\" Sadece cümleyi yaz.",
+                $"Soru: {question}\nCevap: {answer}", [], cts.Token).ConfigureAwait(false);
+            if (reply == null || string.IsNullOrWhiteSpace(reply.Content)) { LlmStats.Add("intro.unreachable"); return null; }
+            string text = reply.Content.Trim().Trim('"', '\'', ' ').Split('\n')[0].Trim();
+            string f = Fold(text);
+            bool ok = text.Length is >= 8 and <= 90 && !text.Contains('?') && !text.Contains("http", StringComparison.OrdinalIgnoreCase) && !text.Contains('@')
+                && !SiteKnowledge.LooksLikeInstruction(text) && !HasNegation(text) && !IntroForbidden.IsMatch(f)
+                && text.Count(c => c is '.' or '!' or ':') <= 1
+                && !IntroAnswers.IsMatch(f);
+            if (!ok) { LlmStats.Add("intro.rejected"); return null; }
+            if (!".!:".Contains(text[^1])) text += ".";
+            // Model cümle başındaki "İ" harfini çoğu zaman "I" yazar ("Iade süresi…").
+            text = Regex.Replace(text, @"^I(?=(ade|ptal|lgili|leti|ster|ndir|şte|htiya)\w*)", "İ");
+            LlmStats.Add("intro.accepted");
+            return text;
+        }
+        catch (Exception e) when (e is OperationCanceledException or HttpRequestException && !ct.IsCancellationRequested) { LlmStats.Add("intro.unreachable"); return null; }
+    }
+
     /// <summary>Ölçüm için: kullanılan metin, modelin önerdiği metin (yoksa null) ve red nedeni (kabul edildiyse boş).</summary>
     public static async Task<(string Text, string? Candidate, string Reason)> ApplyDetailedAsync(ILLMProvider llm, string source, string question, CancellationToken ct = default, TimeSpan? timeout = null)
     {

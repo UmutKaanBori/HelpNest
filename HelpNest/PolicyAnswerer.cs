@@ -24,11 +24,11 @@ public static class PolicyAnswerer
             return new(new GroundedReply(faq.Answer, [new AnswerSource("Sık sorulan soru: " + faq.Question, 0, faq.Answer)], ["Siparişlerim"], Kind: "faq"),
                 new(true, faq.Answer, faq.Score, 0, [], mode.ToString(), "mağaza sahibinin eklediği soru", []), [], Strong: true);
         // Prompt 05: site öğrenen mağazada ürün fiyatı/stok/indirim sorusu bilgi bankasından cevaplanmaz (canlı katalog/API yolu).
-        // İstisna: mağazanın kendi kural tutarı ("alt limit kaç TL" → en az sipariş tutarı) ürün fiyatı değildir.
+        // İstisna: mağazanın kendi kural tutarı ("alt limit kaç TL" → en az sipariş tutarı) ve kupon koşulu ürün fiyatı değildir.
         bool learned = sections && SiteKnowledge.HasContent(db, store);
         double coverage = 1;
         var section = learned ? SectionAnswerer.Find(hn, store, message, root, out coverage) : null;
-        if (SiteKnowledge.HasContent(db, store) && SiteKnowledge.IsPriceQuestion(message) && section is not { Strong: true, HasAmount: true })
+        if (SiteKnowledge.HasContent(db, store) && SiteKnowledge.IsPriceQuestion(message) && section is not ({ Strong: true, HasAmount: true } or { StoreRule: true }))
             return new(Escalation("Ürün fiyatı, stok ve indirim bilgisini sayfa metninden vermiyorum; güncel bilgi ürün sayfasında ya da temsilcimizde.",
                 "Fiyat/stok sorusu: sayfa metninden cevaplanmaz"), null, []);
         if (section is { } hit)

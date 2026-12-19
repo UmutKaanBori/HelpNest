@@ -29,10 +29,30 @@ static class PilotTests
         return string.Concat(Regex.Matches(block, "'([^']*)'").Select(m => m.Groups[1].Value));
     }
 
+    /// <summary>"demo-manav" adımının SSS sayfasında değiştirdiği cümle (pilotta en az sipariş tutarı yoktur); desen ve yeni metin wp-kur.php'den okunur.</summary>
+    static string LiveFaqPage(string root, string html)
+    {
+        string php = File.ReadAllText(Path.Combine(root, "tools", "wp-dev", "wp-kur.php"));
+        var m = Regex.Match(php, @"preg_replace\( ""/(<p>En az sipariş.*?)/u"", '((?:[^'\\]|\\.)*)'");
+        if (!m.Success) throw new Exception("wp-kur.php içinde pilot SSS değişikliği bulunamadı.");
+        string live = Regex.Replace(html, m.Groups[1].Value.Replace("\\/", "/"), m.Groups[2].Value.Replace("\\'", "'"));
+        return live != html ? live : throw new Exception("Pilot SSS değişikliği sayfaya uygulanamadı.");
+    }
+
+    /// <summary>Aynı adımın oluşturduğu "Kampanyalar ve Kuponlar" sayfası.</summary>
+    static string LiveCampaignPage(string root)
+    {
+        string php = File.ReadAllText(Path.Combine(root, "tools", "wp-dev", "wp-kur.php"));
+        int start = php.IndexOf("'<h2>Geçerli kuponlar</h2>'", StringComparison.Ordinal);
+        if (start < 0) throw new Exception("wp-kur.php içinde kampanya sayfası bulunamadı.");
+        return string.Concat(Regex.Matches(php[start..php.IndexOf("\n\t);", start, StringComparison.Ordinal)], @"'((?:[^'\\]|\\.)*)'").Select(m => m.Groups[1].Value.Replace("\\'", "'")));
+    }
+
     public static IEnumerable<SitePageIn> Pages(string root, string shop)
     {
         foreach (var p in SiteKnowledgeApi.LoadDemoPages(root))
-            yield return new SitePageIn("wp:" + p.Slug, shop + SiteKnowledgeApi.DemoPath(p), p.Title, p.Kind, p.Slug == "odeme-ve-fatura" ? LivePaymentPage(root) : p.Html, p.NoIndex);
+            yield return new SitePageIn("wp:" + p.Slug, shop + SiteKnowledgeApi.DemoPath(p), p.Title, p.Kind, p.Slug == "odeme-ve-fatura" ? LivePaymentPage(root) : p.Slug == "sss" ? LiveFaqPage(root, p.Html) : p.Html, p.NoIndex);
+        yield return new SitePageIn("wp:kampanyalar-ve-kuponlar", shop + "/sayfa/kampanyalar-ve-kuponlar", "Kampanyalar ve Kuponlar", "page", LiveCampaignPage(root), false);
         // wp-kur.php'nin aynı adımda docs/kvkk/aydinlatma-metni.md dosyasından ürettiği sayfa.
         string md = File.ReadAllText(Path.Combine(root, "docs", "kvkk", "aydinlatma-metni.md"));
         string kvkk = string.Concat(Regex.Split(md.Trim(), @"\r?\n(?:\r?\n)+").Select(b => b.Trim()).Where(b => b != "" && b != "---" && !b.StartsWith("# "))

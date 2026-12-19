@@ -386,9 +386,18 @@ sealed partial class HelpNestEndpoints
                         if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && ok.Sources.Count > 0 && !okText.Contains('\n') && !Rephraser.ScopeSensitive(okText)
                             && okText == string.Join(' ', ok.Sources.Select(s => s.Quote)))
                             okText = await Rephraser.ApplyAsync(llmProvider, okText, cleanMsg, ct);
+                        // Koşul/tutar içeren cevap NestLM'e yeniden yazdırılmaz; bunun yerine NestLM yalnızca kısa bir giriş cümlesi yazar,
+                        // kaynak cümleler aynen kalır (Rephraser.IntroAsync denetimi: sayı, olumsuzluk, vaat, soru yok).
+                        string label = PolicyAnswerer.SourceLabel(ok);
+                        if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && okText == ok.Text && !System.Text.RegularExpressions.Regex.IsMatch(cleanMsg, @"\w*\d\w*"))
+                        {
+                            string? intro = await Rephraser.IntroAsync(llmProvider, okText, cleanMsg, ct);
+                            if (intro != null) { okText = intro + " " + okText; label += " · NestLM"; }
+                        }
+                        else if (okText != ok.Text) label += " · NestLM";
                         // Şikâyet sorusu ("ürün ezik gelirse"): kural cevabına fotoğraflı iade için giriş bağlantısı ya da iade yolu eklenir (yalnızca metin).
                         string? hint = ok.Kind == "faq" ? null : CustomerOrderAssistant.ReturnHint(kbDb, st.Value.StoreId, ticketId, cleanMsg, DateTimeOffset.UtcNow);
-                        return new PolicyPrediction(false, "", PolicyAnswerer.SourceLabel(ok), hint == null ? okText : okText + " " + hint, res.Kb?.Probability ?? 1.0);
+                        return new PolicyPrediction(false, "", label, hint == null ? okText : okText + " " + hint, res.Kb?.Probability ?? 1.0);
                     }
                     // WooCommerce widget sohbetini Manavınız ile aynı ConversationAgent beyni üzerinden çalıştır.
                     WooAgentTurn? wooAgentTurn = null;

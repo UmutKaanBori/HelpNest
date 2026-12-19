@@ -12,7 +12,7 @@ namespace HelpNestApp;
 /// </summary>
 public static class SectionAnswerer
 {
-    public sealed record Hit(string Text, IReadOnlyList<KbSentence> Sentences, double Score, double Coverage, bool Strong)
+    public sealed record Hit(string Text, IReadOnlyList<KbSentence> Sentences, double Score, double Coverage, bool Strong, bool StoreRule = false)
     {
         /// <summary>Cevap bir tutar söylüyor mu ("En az sipariş tutarımız 100 TL").</summary>
         public bool HasAmount => MoneyS.IsMatch(Fold(Text));
@@ -26,7 +26,7 @@ public static class SectionAnswerer
         ["telefon", "eposta", "mail", "ulas", "iletisim", "numaraniz", "whatsapp"],
         ["haftasonu", "cumartesi", "pazar"],
         ["gelal", "gelip", "elden"],
-        ["siparis", "alisveris"],
+        ["siparis", "alisveris", "sepet"],
         ["cevre", "donustur"],
         ["odeme", "odey", "oder"],
         ["gunluk", "her sabah", "taze"],
@@ -46,7 +46,7 @@ public static class SectionAnswerer
         ["kuruldu", "kurulan", "kurulus", "hakkimizda", "kimsiniz", "tanitim"],
         ["poset", "naylon", "plastik"],
         ["paket", "ambalaj", "kutu"],
-        ["cek", "kart", "kupon"],
+        ["cek", "kart"],
         ["saklan", "saklay", "sakla", "muhafaza", "dayan", "tazeligini koru", "tuket"],
         ["degistir", "degisiklik", "guncelle", "duzelt", "ekle", "cikar", "sonradan"],
         ["degisim", "takas"],
@@ -65,7 +65,7 @@ public static class SectionAnswerer
         "acaba", "ama", "bana", "bir", "biz", "bizim", "bu", "cok", "da", "daha", "de", "en", "evet", "gibi", "hangi", "hangisi", "hani", "her", "icin", "ile", "ise", "iste",
         "kac", "kadar", "kim", "lutfen", "merhaba", "mi", "mu", "mıdır", "midir", "mudur", "ne", "neden", "nedir", "neler", "nelerdir", "nasil", "niye", "o", "ben", "benim", "siz", "sizin", "size", "sizi", "sey", "seyi",
         "su", "ve", "veya", "ya", "var", "yok", "zaman", "lazim", "gerek", "gerekli", "gerekir", "gerekiyor", "hakkinda", "bilgi", "konu", "ilgili", "selam", "tum", "hic", "kendi", "musteri", "musunuz", "misiniz", "miyim", "muyum",
-        "olur", "olurmu", "oluyor", "olacak", "lan", "abi", "hocam", "peki", "simdi", "su", "an", "bugun", "yarin", "kosul", "kosullari", "kural", "kurallari", "politikaniz", "politika", "politikasi", "sartlari", "sart", "suresi", "sure", "gun", "gunler", "gunu", "gunde", "saat", "saatler", "saatlerde", "saatleri", "nereye", "kacta", "kaca", "kacinci", "lira", "liralik", "tl", "lirayi", "yerde", "sizde", "sizden", "olarak", "olsa", "ben", "bunu", "bunlar", "onu", "sadece", "hala", "adet", "tane",
+        "olur", "olurmu", "oluyor", "olacak", "lan", "abi", "hocam", "peki", "simdi", "su", "an", "bugun", "yarin", "kosul", "kosullari", "kural", "kurallari", "politikaniz", "politika", "politikasi", "sartlari", "sart", "suresi", "sure", "gun", "gunler", "gunu", "gunde", "saat", "saatler", "saatlerde", "saatleri", "nereye", "nereden", "nerden", "kacta", "kaca", "kacinci", "lira", "liralik", "tl", "lirayi", "yerde", "sizde", "sizden", "olarak", "olsa", "ben", "bunu", "bunlar", "onu", "sadece", "hala", "adet", "tane",
     ];
     static readonly Regex EmptyVerb = new(
         @"^(?!alman)(gel|gelir|geliyor\w*|yap|yapi|ed|et|at|ata|gec|koy|dusun|edi|ede|edebil|ol|al|alin|ali|ver|veri|ist|iste|isti|kullan|bul|soyle|anlat|ogren|bil|bak|gor|cikar|mumkun|lazim|gerek)(ma|me|il|in|iyor|uyor|abil|ebil|mak|mek|ir|er|ar|ur|sa|se|di|du|ti|malı|mali|meli|acak|ecek|yor|alim|elim|eyim|ayim|sem|sam|rsem|rsam|rim|iriz|iyoruz|diniz|diniz)\w*$", RegexOptions.Compiled);
@@ -86,6 +86,7 @@ public static class SectionAnswerer
         (new(@"\bkart\s+(numara|bilgi)\w*(\s+(siz|kayit)\w*)?(\s+(kal|sakla|tut)\w*)?", RegexOptions.Compiled), "kart bilgisi saklanmaz"),
         (new(@"\b(destek\s+hatt\w*|cagri\s+merkez\w*|musteri\s+temsilcisi\s+numara\w*)", RegexOptions.Compiled), "musteri hizmetleri iletisim"),
         (new(@"\b\d+\s*(tl|lira)\w*\s*(lik|luk)?\s+(siparis|alisveris)\w*", RegexOptions.Compiled), "minimum siparis tutari"),
+        (new(@"\bsepet\w*\s+\d+\s*(tl|lira)\w*", RegexOptions.Compiled), "minimum siparis tutari"),
         (new(@"\biade\s+hakk\w*(.*\b(bit|dol|gec)\w*)?", RegexOptions.Compiled), "iade kac saat icinde"),
         (new(@"\b((firma|sirket|magaza|isletme)\w*\s+)?(ne\s+zaman\w*|kac\s+yil\w*|hangi\s+yil\w*|kac\s+sene\w*)\s+(\w+\s+)?(acil|kurul|basla|beri)\w*", RegexOptions.Compiled), "kuruldunuz"),
         (new(@"\bkac\s+(yil|sene)(dir|dan)\w*(\s+\w+)*", RegexOptions.Compiled), "kuruldunuz"),
@@ -217,11 +218,15 @@ public static class SectionAnswerer
     static readonly Regex WhereQ = new(@"\b(magaza|adres|yer|merkez|depo)\w*\s+(\w+\s+)?(nerede|neresi|hangi\s+(semt|ilce|il)\w*)", RegexOptions.Compiled);
     static readonly Regex ListQ = new(@"\b(hangi|neler|nelerdir|nedir|nasil)\b", RegexOptions.Compiled);
 
+    static readonly Regex MinimumS = new(@"\b(en\s+az|minimum)\s+(siparis|alisveris)", RegexOptions.Compiled);
+
     static double KindBias(string fq, PolicyAnswerer.InfoKind kind, KbSentence s, string folded)
     {
         double d = 0;
         if (kind != PolicyAnswerer.InfoKind.None) d += PolicyAnswerer.HasMarker(kind, s.Text) ? DigitDuration.IsMatch(folded) ? 0.15 : 0.12 : -0.04;
         if (ContactQ.IsMatch(fq)) d += ContactS.IsMatch(folded) ? 0.25 : -0.15;
+        // "En az ne kadarlık alışveriş": alt sınırı söyleyen cümle; aynı bölümdeki kargo ücreti değil.
+        if (fq.Contains("minimum siparis", StringComparison.Ordinal) && MinimumS.IsMatch(folded)) d += 0.20;
         if (MoneyQ.IsMatch(fq)) d += MoneyS.IsMatch(folded) ? 0.10 : -0.04;
         // "Teslimat kaç günde": "Teslimden itibaren 48 saat içinde iade…" teslim süresi değil, iade süresidir.
         if (kind == PolicyAnswerer.InfoKind.Duration && !fq.Contains("iade", StringComparison.Ordinal) && folded.Contains("iade", StringComparison.Ordinal)) d -= 0.25;
@@ -250,6 +255,11 @@ public static class SectionAnswerer
         string fq = Rewrite(Fold(question));
         bool privacyQ = PolicyAnswerer.IsPrivacyQuestion(fq);
         if (Region(index, fq) is { } region) return region;
+        if (CouponCue.IsMatch(fq) || CodeIn(question).Count > 0)
+        {
+            var coupon = Coupon(index, question, fq, out bool foreign);
+            if (coupon != null || foreign) return coupon;
+        }
         var terms = Topical(question);
         if (terms.Count == 0) return null;
         var syn = terms.ToDictionary(t => t, SynonymsOf);
@@ -338,6 +348,41 @@ public static class SectionAnswerer
             return new(string.Join(" ", list.Select(s => s.Text)), list, 0.9, 1, true);
         }
         return null;
+    }
+
+    // ---------- Kupon ----------
+    // Kupon kodu ve koşulu mağaza kuralıdır (SiteKnowledge.CouponPolicy); ürün indirimi değildir.
+    static readonly Regex CouponCue = new(@"\b(kupon\w*|kampanya\w*|promosyon\w*|indirim\s+(kod|cek)\w*)\b", RegexOptions.Compiled);
+    static readonly Regex CouponWord = new(@"^(kupon|kampanya|promosyon|indirim|kod|cek|gecerli|aktif|guncel|sepet|siparis|alisveris|magaza|kullan|yaz|gir|ekle|uygula|ayni|birden|fazla|iki|tek|kere|kez|defa|tekrar|alabil|yari|yarar|isliyor|calis|paylas|verir|varsa)", RegexOptions.Compiled);
+    static readonly Regex CodeToken = new(@"\b(?=[\p{L}]*\d)[\p{L}]{3,}\d{1,3}\b", RegexOptions.Compiled);
+    static readonly Regex CouponLimitQ = new(@"\b(kac\s+(kere|kez|defa)|tekrar|birden\s+(fazla|cok)|iki\w*|ayni\s+(anda|siparis\w*)|birlikte)\b", RegexOptions.Compiled);
+    static readonly Regex CouponLimitS = new(@"\b(bir\s+kez|tek\s+kupon|bir\s+kere)\b", RegexOptions.Compiled);
+    static readonly Regex CouponWhereQ = new(@"\b(nere\w*|nasil)\b", RegexOptions.Compiled);
+    static readonly Regex CouponWhereS = new(@"\b(alanina|kutusuna|yazmaniz|girmeniz|yazin|girin)\b", RegexOptions.Compiled);
+    static List<string> CodeIn(string text) => CodeToken.Matches(text).Select(m => IntentRouter.Fold(m.Value)).ToList();
+
+    /// <summary>"Kupon var mı", "KAL30 geçerli mi", "kuponu nereye yazacağım": kuponları anlatan bölümün kendi cümleleri.</summary>
+    /// <param name="foreign">Sorulan kod mağazada yok; başka bir cümle cevap olarak verilmemeli.</param>
+    static Hit? Coupon(Index index, string question, string fq, out bool foreign)
+    {
+        foreign = false;
+        var sec = index.Sections.FirstOrDefault(s => s.Url != "" && s.Sentences.Any(x => Fold(x.Text).Contains("kupon", StringComparison.Ordinal) && CodeIn(x.Text).Count > 0));
+        if (sec == null) return null;
+        Hit Found(IEnumerable<KbSentence> list) { var l = list.ToList(); return new(string.Join(" ", l.Select(s => s.Text)), l, 0.9, 1, true, StoreRule: true); }
+        var asked = CodeIn(question);
+        if (asked.Count > 0)
+        {
+            var own = sec.Sentences.Where(s => CodeIn(s.Text).Intersect(asked).Any()).ToList();
+            if (own.Count > 0) return Found(own);
+            foreign = CouponCue.IsMatch(fq);
+            return null;
+        }
+        // "Domateste kampanya var mı": başka bir konu geçiyorsa soru mağaza kuponları hakkında değildir.
+        if (Topical(question).Any(t => !CouponWord.IsMatch(t))) return null;
+        KbSentence? One(Regex mark) { int i = sec.Body.FindIndex(b => mark.IsMatch(b.Folded)); return i < 0 ? null : sec.Sentences[i]; }
+        if (CouponLimitQ.IsMatch(fq) && One(CouponLimitS) is { } limit) return Found([limit]);
+        if (CouponWhereQ.IsMatch(fq) && One(CouponWhereS) is { } where) return Found([where]);
+        return Found(sec.Sentences.Where(s => CodeIn(s.Text).Count > 0).Take(3));
     }
 
     // ---------- Mağaza sahibinin soru–cevapları ----------

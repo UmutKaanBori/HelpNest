@@ -6,7 +6,11 @@
 if (-not (Test-Path "$WpSite\wp-config.php")) { throw "WordPress kurulu değil ($WpSite). Önce: tools\wp-dev\demo-kur.ps1" }
 Start-Db
 $env:HELPNEST_WP_URL = $WpUrl
+# Mağaza Türkçesi (mu-plugin) güncel sürümüyle; demo-gorunum adımını yeniden çalıştırmadan kopyalanır.
+Copy-Item "$PSScriptRoot\demo\helpnest-demo-tr.php" "$WpSite\wp-content\mu-plugins\helpnest-demo-tr.php" -Force
 & $Php @PhpArgs "$PSScriptRoot\wp-kur.php" $WpSite demo-manav "$Repo\frontend_web\img"
 if ($LASTEXITCODE) { throw 'demo-manav adımı başarısız' }
+# Resmî Türkçe dil paketleri (internet varsa; yoksa uyarıyla geçer). İnen dosyalar kalır, sunum internetsiz çalışır.
+& $Php @PhpArgs "$PSScriptRoot\wp-kur.php" $WpSite dil-paketi
 Start-Web
 Write-Host "Hazır. Mağaza: $WpUrl  (müşteri hesabıyla giriş yapınca üst barda bakiye görünür)"

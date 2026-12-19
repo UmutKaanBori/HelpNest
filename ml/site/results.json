@@ -46,10 +46,10 @@
         "unanswerable": 15,
         "recallAt3": 0.733,
         "mrr": 0.667,
-        "correctRate": 0.689,
+        "correctRate": 0.711,
         "wrongRate": 0,
         "noFabricationRate": 0.933,
-        "siteAnswers": 28,
+        "siteAnswers": 29,
         "linkAccuracy": 1
       }
     },
@@ -70,10 +70,10 @@
         "unanswerable": 15,
         "recallAt3": 0.956,
         "mrr": 0.863,
-        "correctRate": 0.889,
+        "correctRate": 0.911,
         "wrongRate": 0,
         "noFabricationRate": 0.933,
-        "siteAnswers": 29,
+        "siteAnswers": 30,
         "linkAccuracy": 1
       }
     },
@@ -94,10 +94,10 @@
         "unanswerable": 15,
         "recallAt3": 0.956,
         "mrr": 0.863,
-        "correctRate": 0.889,
+        "correctRate": 0.911,
         "wrongRate": 0,
         "noFabricationRate": 0.867,
-        "siteAnswers": 29,
+        "siteAnswers": 30,
         "linkAccuracy": 1
       }
     }
@@ -997,7 +997,7 @@
       "id": "s029",
       "question": "250 tl altı siparişte kargo ücreti var mı",
       "verdict": "dogru",
-      "answer": "250 TL ve üzeri siparişlerde kargo ücretsizdir; bu tutarın altında standart kargo bedeli sipariş toplamına eklenir.",
+      "answer": "Standart kargo ücreti 49,90 TL'dir. 250 TL ve üzeri siparişlerde kargo ücretsizdir; bu tutarın altında standart kargo bedeli sipariş toplamına eklenir.",
       "reason": "",
       "kbReason": "olasılık katı eşiğin üstünde",
       "p": 0.998,
@@ -2544,12 +2544,12 @@
       "split": "test",
       "id": "s047",
       "question": "iade talebini nereden açarım",
-      "verdict": "cevaplamadi",
-      "answer": "",
-      "reason": "Bilgi bankasında cevap yok (sayfalardaki hiçbir bölüm soruyu yeterince karşılamıyor)",
-      "kbReason": "sayfalardaki hiçbir bölüm soruyu yeterince karşılamıyor",
-      "p": 0.89,
-      "source": ""
+      "verdict": "dogru",
+      "answer": "İade talebini Hesabım sayfasındaki İade taleplerim bölümünden ya da sohbet asistanından açabilirsiniz.",
+      "reason": "",
+      "kbReason": "sayfa bölümü soruyla örtüşüyor",
+      "p": 0.727,
+      "source": "http://manaviniz.test/sayfa/iade-ve-degisim"
     },
     {
       "config": "Yalnızca site",
@@ -3984,12 +3984,12 @@
       "split": "test",
       "id": "s047",
       "question": "iade talebini nereden açarım",
-      "verdict": "cevaplamadi",
-      "answer": "",
-      "reason": "Bilgi bankasında cevap yok (sayfalardaki hiçbir bölüm soruyu yeterince karşılamıyor)",
-      "kbReason": "sayfalardaki hiçbir bölüm soruyu yeterince karşılamıyor",
-      "p": 0.898,
-      "source": ""
+      "verdict": "dogru",
+      "answer": "İade talebini Hesabım sayfasındaki İade taleplerim bölümünden ya da sohbet asistanından açabilirsiniz.",
+      "reason": "",
+      "kbReason": "sayfa bölümü soruyla örtüşüyor",
+      "p": 0.726,
+      "source": "http://manaviniz.test/sayfa/iade-ve-degisim"
     },
     {
       "config": "PDF + site",
@@ -5424,12 +5424,12 @@
       "split": "test",
       "id": "s047",
       "question": "iade talebini nereden açarım",
-      "verdict": "cevaplamadi",
-      "answer": "",
-      "reason": "Bilgi bankasında cevap yok (sayfalardaki hiçbir bölüm soruyu yeterince karşılamıyor)",
-      "kbReason": "sayfalardaki hiçbir bölüm soruyu yeterince karşılamıyor",
-      "p": 0.898,
-      "source": ""
+      "verdict": "dogru",
+      "answer": "İade talebini Hesabım sayfasındaki İade taleplerim bölümünden ya da sohbet asistanından açabilirsiniz.",
+      "reason": "",
+      "kbReason": "sayfa bölümü soruyla örtüşüyor",
+      "p": 0.726,
+      "source": "http://manaviniz.test/sayfa/iade-ve-degisim"
     },
     {
       "config": "PDF + site (bilinmeyen kelime denetimi kapalı)",

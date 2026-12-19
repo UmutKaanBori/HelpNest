@@ -164,7 +164,7 @@
 				<table class="widefat striped"><thead><tr><th>Sipariş</th><th>Ürün</th><th>Tutar</th><th>Model önerisi</th><th>Durum</th></tr></thead><tbody>${(d.returns || []).map((r) => {
 					const s = JSON.parse(r.suggestion || "{}");
 					const flag = r.alertCount > 0 ? ` <span class="helpnest-badge" style="background:#fcf0e3;color:#8a4b00;border-radius:3px;padding:1px 6px">İncelemenizi öneririz</span>` : "";
-					return `<tr><td><a href="#${r.id}" data-r="${r.id}">#${esc(r.orderNumber)}</a>${flag}</td><td>${esc(r.productName)} × ${r.quantity}</td><td>${tl(r.lineTotalKurus)}</td><td>${esc(suggestionText(s))}</td><td>${esc(retStatus[r.status] || r.status)}</td></tr>`;
+					return `<tr><td><a href="#${r.id}" data-r="${r.id}">#${esc(r.orderNumber)}</a>${flag}</td><td>${esc(r.productName)} × ${r.quantity}</td><td>${tl(r.lineTotalKurus)}</td><td>${esc(suggestionText(s))}</td><td>${esc(retStatus[r.status] || r.status)}${r.autoApproved ? " · Yapay zekâ onayladı" : ""}</td></tr>`;
 				}).join("") || `<tr><td colspan="5">İade talebi yok.</td></tr>`}</tbody></table>${precisionText(d.alertPrecision)}`;
 		}
 		async function loadDetail(id) {
@@ -173,7 +173,7 @@
 			const photos = (r.photos || []).map((p) => `<a href="${cfg.restPhoto}${r.id}/${p.n}?t=${encodeURIComponent(p.token)}&_wpnonce=${cfg.restNonce}" target="_blank" rel="noopener"><img alt="İade fotoğrafı ${p.n}" style="max-width:180px;max-height:180px;margin:4px;border:1px solid #c3c4c7" src="${cfg.restPhoto}${r.id}/${p.n}?t=${encodeURIComponent(p.token)}&_wpnonce=${cfg.restNonce}"></a>`).join("");
 			const open = r.status === "inceleniyor";
 			detail.innerHTML = `<h2>#${esc(r.orderNumber)} · ${esc(r.productName)} × ${r.quantity}</h2>
-				<p><strong>Neden:</strong> ${esc(r.reasonTr)}${r.description ? " — " + esc(r.description) : ""} · <strong>Tutar:</strong> ${tl(r.lineTotalKurus)} · <strong>Durum:</strong> ${esc(r.statusTr)}</p>
+				<p><strong>Neden:</strong> ${esc(r.reasonTr)}${r.description ? " — " + esc(r.description) : ""} · <strong>Tutar:</strong> ${tl(r.lineTotalKurus)} · <strong>Durum:</strong> ${esc(r.statusTr)}${r.autoApproved ? " · Yapay zekâ onayladı" : ""}</p>
 				${alertsBox(r)}
 				<div>${photos || (r.photosDeleted ? "<p>Fotoğraflar saklama süresi dolduğu için silindi.</p>" : "")}</div>
 				<h3>Model önerisi</h3><p>${esc(suggestionText(s))}${s.ModelVersion ? ` <span class="description">(model ${esc(s.ModelVersion)})</span>` : ""}</p>

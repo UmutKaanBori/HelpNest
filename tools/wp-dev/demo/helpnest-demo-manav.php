@@ -150,6 +150,46 @@ add_action( 'woocommerce_order_status_cancelled', function ( $order_id, $order =
 	$order->save();
 }, 10, 2 );
 
+/**
+ * Yapay zekânın onayladığı iade: HelpNest siparişe "talep:kalem:miktar" yazar (REST, mağaza anahtarıyla), tutarı burası hesaplar ve demo bakiyeye
+ * iade eder. Yalnızca demo bakiyeyle ödenmiş siparişlerde, talep başına bir kez çalışır; başka ödeme yöntemlerinde iadeyi mağaza sahibi yapar.
+ */
+add_action( 'woocommerce_rest_insert_shop_order_object', function ( $order, $request ) {
+	$mark = '';
+	foreach ( (array) $request->get_param( 'meta_data' ) as $m ) {
+		if ( is_array( $m ) && '_helpnest_auto_return' === ( $m['key'] ?? '' ) ) { $mark = (string) ( $m['value'] ?? '' ); }
+	}
+	if ( ! preg_match( '/^(\d+):(\d+):(\d+)$/', $mark, $p ) || HELPNEST_DEMO_BAKIYE_GATEWAY !== $order->get_payment_method() ) {
+		return;
+	}
+	$done = '_helpnest_auto_return_done_' . $p[1];
+	$item = $order->get_item( (int) $p[2] );
+	if ( ! $item instanceof WC_Order_Item_Product || $order->get_meta( $done ) ) {
+		return;
+	}
+	$qty    = min( (int) $p[3], $item->get_quantity() );
+	$left   = (float) $item->get_total() - (float) $order->get_total_refunded_for_item( $item->get_id() );
+	$amount = round( min( $left, (float) $item->get_total() * $qty / max( 1, $item->get_quantity() ) ), 2 );
+	if ( $qty < 1 || $amount <= 0 ) {
+		return;
+	}
+	$order->update_meta_data( $done, '1' );
+	$order->save();
+	$refund = wc_create_refund( array(
+		'order_id'       => $order->get_id(),
+		'amount'         => $amount,
+		'reason'         => 'Yapay zekâ onaylı iade (talep ' . $p[1] . ')',
+		'line_items'     => array( $item->get_id() => array( 'qty' => $qty, 'refund_total' => $amount ) ),
+		'refund_payment' => true,
+		'restock_items'  => false, // bozuk ürün stoğa dönmez
+	) );
+	if ( is_wp_error( $refund ) ) {
+		$order->delete_meta_data( $done );
+		$order->save();
+		$order->add_order_note( 'Otomatik iade yapılamadı: ' . $refund->get_error_message() );
+	}
+}, 10, 2 );
+
 // Sepet ve ödeme blokları: ödeme yöntemi derleme adımı olmadan, düz JavaScript ile kaydedilir.
 add_action( 'woocommerce_blocks_payment_method_type_registration', function ( $registry ) {
 	if ( ! class_exists( 'Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType' ) || class_exists( 'HelpNest_Demo_Bakiye_Blocks' ) ) {

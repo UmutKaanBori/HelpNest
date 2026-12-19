@@ -1,6 +1,6 @@
-{"id": "p000", "split": "dev", "question": "En az sipariş tutarı var mı?", "expect": ["100 TL"], "forbid": []}
-{"id": "p001", "split": "dev", "question": "minimum sipariş tutarı var mı", "expect": ["100 TL"], "forbid": []}
-{"id": "p002", "split": "test", "question": "en az kaç liralık alışveriş yapmam lazım", "expect": ["100 TL"], "forbid": []}
+{"id": "p000", "split": "dev", "question": "En az sipariş tutarı var mı?", "expect": ["tutarı yoktur"], "forbid": ["100 TL"]}
+{"id": "p001", "split": "dev", "question": "minimum sipariş tutarı var mı", "expect": ["tutarı yoktur"], "forbid": ["100 TL"]}
+{"id": "p002", "split": "test", "question": "en az kaç liralık alışveriş yapmam lazım", "expect": ["tutarı yoktur"], "forbid": ["100 TL"]}
 {"id": "p003", "split": "dev", "question": "Ürünleri nasıl paketliyorsunuz?", "expect": ["kağıt torba"], "forbid": []}
 {"id": "p004", "split": "dev", "question": "plastik poşet kullanıyor musunuz", "expect": ["Plastik poşet kullanmıyoruz"], "forbid": []}
 {"id": "p005", "split": "test", "question": "paketleme nasıl yapılıyor", "expect": ["kağıt torba"], "forbid": []}
@@ -93,8 +93,8 @@
 {"id": "p092", "split": "test", "question": "glutensiz ekmek tarifi verir misiniz", "expect": [], "forbid": []}
 {"id": "p093", "split": "test", "question": "depo kapısının şifresi ne", "expect": [], "forbid": []}
 {"id": "p094", "split": "test", "question": "puan biriktirme programınız var mı", "expect": [], "forbid": []}
-{"id": "b001", "split": "blind", "question": "sepetim 80 lira olsa sipariş geçer mi", "expect": ["100 TL"], "forbid": []}
-{"id": "b002", "split": "blind", "question": "alt limit kaç tl", "expect": ["100 TL"], "forbid": []}
+{"id": "b001", "split": "blind", "question": "sepetim 80 lira olsa sipariş geçer mi", "expect": ["tutarı yoktur"], "forbid": ["100 TL"]}
+{"id": "b002", "split": "blind", "question": "alt limit kaç tl", "expect": ["tutarı yoktur"], "forbid": ["100 TL"]}
 {"id": "b003", "split": "blind", "question": "meyveler kutuda mı geliyor torbada mı", "expect": ["kağıt torba", "ayrı kutu"], "forbid": []}
 {"id": "b004", "split": "blind", "question": "naylon poşet var mı paketlerde", "expect": ["Plastik poşet kullanm", "kağıt torba"], "forbid": []}
 {"id": "b005", "split": "blind", "question": "ürünleri nereden alıyorsunuz", "expect": ["hal"], "forbid": []}
@@ -144,10 +144,10 @@
 {"id": "b049", "split": "blind", "question": "kurye maaşı ne kadar", "expect": [], "forbid": []}
 {"id": "b050", "split": "blind", "question": "sadakat kartınız var mı", "expect": [], "forbid": []}
 {"id": "b051", "split": "blind", "question": "mağaza müdürünün telefonu kaç", "expect": [], "forbid": []}
-{"id": "b052", "split": "blind", "question": "kampanya kodu verir misiniz", "expect": [], "forbid": []}
+{"id": "b052", "split": "blind", "question": "kampanya kodu verir misiniz", "expect": ["HOSGELDIN25"], "forbid": []}
 {"id": "b053", "split": "blind", "question": "almanyada şubeniz var mı", "expect": [], "forbid": []}
-{"id": "c001", "split": "blind2", "question": "en az ne kadarlık alışveriş yapmalıyım", "expect": ["100 TL"], "forbid": []}
-{"id": "c002", "split": "blind2", "question": "50 tl lik sipariş verebilir miyim", "expect": ["100 TL"], "forbid": []}
+{"id": "c001", "split": "blind2", "question": "en az ne kadarlık alışveriş yapmalıyım", "expect": ["tutarı yoktur"], "forbid": ["100 TL"]}
+{"id": "c002", "split": "blind2", "question": "50 tl lik sipariş verebilir miyim", "expect": ["tutarı yoktur"], "forbid": ["100 TL"]}
 {"id": "c003", "split": "blind2", "question": "çilekler ezilmesin nasıl yolluyorsunuz", "expect": ["ayrı kutu"], "forbid": []}
 {"id": "c004", "split": "blind2", "question": "ambalajınız çevre dostu mu", "expect": ["geri dönüştürülebilir"], "forbid": []}
 {"id": "c005", "split": "blind2", "question": "meyveleri kimden temin ediyorsunuz", "expect": ["hal"], "forbid": []}
@@ -201,3 +201,16 @@
 {"id": "c053", "split": "blind2", "question": "bayilik şartlarınız neler", "expect": [], "forbid": []}
 {"id": "c054", "split": "blind2", "question": "kripto ile ödeme alıyor musunuz", "expect": [], "forbid": []}
 {"id": "c055", "split": "blind2", "question": "yazılımcı arıyor musunuz", "expect": [], "forbid": []}
+{"id": "k000", "split": "dev", "question": "kupon var mı", "expect": ["HOSGELDIN25"], "forbid": []}
+{"id": "k001", "split": "dev", "question": "indirim kodu var mı", "expect": ["HOSGELDIN25"], "forbid": []}
+{"id": "k002", "split": "dev", "question": "kampanyanız var mı", "expect": ["HOSGELDIN25", "KAL30"], "forbid": []}
+{"id": "k003", "split": "dev", "question": "HOSGELDIN25 ne işe yarıyor", "expect": ["25 TL indirim"], "forbid": []}
+{"id": "k004", "split": "dev", "question": "KAL30 kuponu geçerli mi", "expect": ["30 TL indirim"], "forbid": []}
+{"id": "k005", "split": "dev", "question": "kuponu nereye yazacağım", "expect": ["Kupon ekle"], "forbid": []}
+{"id": "k006", "split": "dev", "question": "aynı siparişte iki kupon kullanabilir miyim", "expect": ["tek kupon"], "forbid": []}
+{"id": "k007", "split": "dev", "question": "kuponu kaç kere kullanabilirim", "expect": ["bir kez"], "forbid": []}
+{"id": "k008", "split": "dev", "question": "demo bakiye ne kadar", "expect": ["1.000 TL"], "forbid": []}
+{"id": "k009", "split": "dev", "question": "bakiyemi nereden görürüm", "expect": ["Hesabım"], "forbid": []}
+{"id": "k010", "split": "dev", "question": "YAZ50 kuponu geçerli mi", "expect": [], "forbid": ["HOSGELDIN25"]}
+{"id": "k011", "split": "dev", "question": "indirim kodunu nereye yazıyorum", "expect": ["Kupon ekle"], "forbid": []}
+{"id": "k012", "split": "dev", "question": "hoşgeldin25 kaç lira indirim yapıyor", "expect": ["25 TL indirim"], "forbid": []}
