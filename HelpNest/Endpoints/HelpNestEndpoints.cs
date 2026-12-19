@@ -165,6 +165,18 @@ sealed partial class HelpNestEndpoints
             }
         }
 
+        // Sık kullanılan sorgular için dizinler: panel gelen kutusu her talep için ticket_messages'ta birkaç alt sorgu çalıştırır,
+        // canlı sohbet ve geçmiş ticket_id ile okur; dizin yokken her biri tüm tabloyu tarar.
+        using (var idx = db.CreateCommand())
+        {
+            idx.CommandText = """
+                CREATE INDEX IF NOT EXISTS idx_ticket_messages_ticket ON ticket_messages(ticket_id, id);
+                CREATE INDEX IF NOT EXISTS idx_tickets_store ON tickets(store_id, created_at);
+                CREATE INDEX IF NOT EXISTS idx_store_faqs_store ON store_faqs(store_id);
+                """;
+            idx.ExecuteNonQuery();
+        }
+
         PdfKnowledgeService.EnsureSchema(db);
         PolicyRuleProposalService.EnsureSchema(db);
         Identity.EnsureSchema(db);

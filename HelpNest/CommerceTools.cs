@@ -82,6 +82,14 @@ public sealed class StoreDb : IDisposable
         AddColumn("iadeler","ticket_id","TEXT NOT NULL DEFAULT ''");
         AddColumn("iadeler","policy_snapshot","TEXT NOT NULL DEFAULT ''");
         AddColumn("iadeler","ml_detail","TEXT NOT NULL DEFAULT ''");
+        // Sipariş geçmişi, iade ve içgörü sorguları bu sütunlarla süzer/birleştirir; demo geçmişi büyüdükçe tam tarama yavaşlar.
+        Execute("""
+        CREATE INDEX IF NOT EXISTS idx_siparisler_kullanici ON siparisler(kullanici_id, store_id, id);
+        CREATE INDEX IF NOT EXISTS idx_siparisler_store_tarih ON siparisler(store_id, tarih);
+        CREATE INDEX IF NOT EXISTS idx_siparis_kalemleri_siparis ON siparis_kalemleri(siparis_id);
+        CREATE INDEX IF NOT EXISTS idx_iadeler_kalem ON iadeler(kalem_id);
+        CREATE INDEX IF NOT EXISTS idx_iadeler_ticket ON iadeler(ticket_id);
+        """);
         string[] names=["Domates","Havuç","Salatalık","Patates","Portakal","Elma","Muz"];
         string[] labels=["tomato","carrot","cucumber","potato","orange","apple","banana"];
         string[] emojis=["🍅","🥕","🥒","🥔","🍊","🍎","🍌"];
