@@ -1773,7 +1773,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                         string okText = ok.Text;
                         if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && ok.Sources.Count > 0 && !okText.Contains('\n')
                             && okText == string.Join(' ', ok.Sources.Select(s => s.Quote)))
-                            okText = Rephraser.Apply(llmProvider, okText, cleanMsg);
+                            okText = await Rephraser.ApplyAsync(llmProvider, okText, cleanMsg, ct);
                         // Şikâyet sorusu ("ürün ezik gelirse"): kural cevabına fotoğraflı iade için giriş bağlantısı ya da iade yolu eklenir (yalnızca metin).
                         string? returnHint = CustomerOrderAssistant.ReturnHint(kbDb, st.Value.StoreId, ticketId, cleanMsg, DateTimeOffset.UtcNow);
                         sitePred = new PolicyPrediction(false, "", PolicyAnswerer.SourceLabel(ok), returnHint == null ? okText : okText + " " + returnHint, res.Kb?.Probability ?? 1.0);

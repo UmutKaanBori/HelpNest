@@ -111,9 +111,9 @@ static class ChatFixTests
 
         // ---- 6) "iade talebim var" (giriş yapmış): iade akışı; KVKK sayfası kaynak olmaz ----
         foreach (var m in new[] { "iade talebim var", "iade etmek istiyorum", "iade yapmak istiyorum", "iade talebi açmak istiyorum" })
-            check(CustomerOrderAssistant.PersonalIntent(m, model) == "create_return", $"a first-person return request opens the return flow (\"{m}\")");
+            check(CustomerOrderAssistant.PersonalIntentAsync(m, model).GetAwaiter().GetResult() == "create_return", $"a first-person return request opens the return flow (\"{m}\")");
         foreach (var m in new[] { "iade süresi kaç gün", "iade talebi nasıl açılır", "iade koşulları nelerdir", "kargo kaç günde gelir" })
-            check(CustomerOrderAssistant.PersonalIntent(m, model) != "create_return", $"a question about the return rule does not open the form (\"{m}\")");
+            check(CustomerOrderAssistant.PersonalIntentAsync(m, model).GetAwaiter().GetResult() != "create_return", $"a question about the return rule does not open the form (\"{m}\")");
         foreach (var m in new[] { "iade talebim var", "iade süresi kaç gün", "kargo ücreti ne kadar", "siparişimi nasıl takip ederim", "sipariş verirken adres" })
             check(!Src(Policy(m)).Contains("gizlilik"), $"the privacy/KVKK page is not a source for return, shipping or order questions (\"{m}\" → {Src(Policy(m))})");
         check(Src(Policy("kişisel verilerimi nasıl kullanıyorsunuz")).Contains("gizlilik"), "the privacy page is still used for a privacy question");
@@ -143,10 +143,10 @@ static class ChatFixTests
             LlmStats.Reset();
             var counting = new CountingLlm();
             foreach (var m in new[] { "iade talebim var", "siparişim nerede", "siparişimi iptal et", "iade süresi kaç gün", "akşama misafir gelcek ne alsam" })
-                CustomerOrderAssistant.PersonalIntent(m, model);
+                CustomerOrderAssistant.PersonalIntentAsync(m, model).GetAwaiter().GetResult();
             check(LlmSettings.FromEnv().HasFlag(LlmMode.Cascade) && LlmStats.Snapshot().GetValueOrDefault("nestlm.calls") == 0 && counting.Calls == 0,
                 "with HELPNEST_LLM_MODE=cascade+rephrase the personal-tool selection (order, return, cancel) never calls the LLM");
-            var sigs = typeof(CustomerOrderAssistant).GetMethods().Where(m => m.Name is "PersonalIntent" or "TryHandleAsync")
+            var sigs = typeof(CustomerOrderAssistant).GetMethods().Where(m => m.Name is "PersonalIntentAsync" or "TryHandleAsync")
                 .SelectMany(m => m.GetParameters()).Select(p => p.ParameterType).ToList();
             check(sigs.Count > 0 && !sigs.Any(t => typeof(ILLMProvider).IsAssignableFrom(t) || t == typeof(LlmIntentClassifier) || t == typeof(LlmCascadeIntentClassifier) || (typeof(IIntentClassifier).IsAssignableFrom(t) && t != typeof(IntentModel))),
                 "the order/return tool code takes only the local lr IntentModel, never an LLM or LLM-backed classifier (NestLM only rephrases rule answers)");
