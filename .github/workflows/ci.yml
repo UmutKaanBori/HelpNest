@@ -27,6 +27,15 @@ jobs:
         with:
           python-version: "3.12"
 
+      # e5 gömme modeli (~135 MB) git'te değil; testler ürün arama, site öğrenme ve soru kümeleri için gerektirir.
+      - name: e5 modeli önbelleği
+        uses: actions/cache@v4
+        with:
+          path: model/embedding/multilingual-e5-small
+          key: e5-small-int8-4d24e2bc
+      - name: e5 modelini indir (SHA-256 doğrulamalı)
+        run: python ml/retrieval/download_model.py
+
       # NuGet.Config kullanıcı önbelleğini yerel kaynak olarak listeler; temiz makinede klasör yoksa geri yükleme hata verir.
       - name: NuGet yerel kaynak klasörü
         shell: pwsh
@@ -99,6 +108,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: e5 modeli önbelleği
+        uses: actions/cache@v4
+        with:
+          path: model/embedding/multilingual-e5-small
+          key: e5-small-int8-4d24e2bc
+      - name: e5 modelini indir (SHA-256 doğrulamalı)
+        run: python3 ml/retrieval/download_model.py
       - name: Linux entegrasyon testleri
         run: dotnet run --project tests/IntegrationTests.csproj --disable-build-servers
       - name: Kapsayıcı imajı

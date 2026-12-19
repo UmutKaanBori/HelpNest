@@ -35,7 +35,15 @@ public static class Insights
         else
         {
             var emb = EmbeddingModel.TryLoad(root, out var st);
-            if (emb == null) return new("yetersiz", "Soru eğilimleri için embedding modeli yüklenemedi: " + st, null);
+            if (emb == null)
+            {
+                // Model yoksa (ör. CI: büyük model dosyası git'te değil) önce veri durumu söylenir; kayıtlı küme de yoksa asıl eksik veridir.
+                bool hasClusters = false;
+                try { hasClusters = QuestionTrends.ForStore(db, store, today).Item2.Count > 0; } catch (Microsoft.Data.Sqlite.SqliteException) { }
+                return new("yetersiz", hasClusters
+                    ? "Soru eğilimleri için embedding modeli yüklenemedi: " + st
+                    : $"Soru kümeleri için en az {QuestionTrends.MinMessagesForClusters} müşteri mesajı gerekir; henüz yeterli mesaj yok. (Embedding modeli de yüklenemedi: {st})", null);
+            }
             QuestionTrends.Update(db, store, emb);
             (signals, clusters, insufficient) = QuestionTrends.ForStore(db, store, today);
             if (QuestionTrends.Proposal(db, store) is { } p) proposal = new { name = p.Name, examples = p.Examples, size = p.Size };
