@@ -413,6 +413,24 @@ if ( 'demo-manav' === $step ) {
 		set_post_thumbnail( $pid, $att );
 		$photos++;
 	}
+	// Ödeme ve Fatura sayfası demo bakiyeyi anlatır (asistan cevaplarını mağaza sayfalarından verir). Kaynak dosya
+	// (demo/sayfalar/odeme-ve-fatura.html) testlerin sabit örnek sitesi olduğu için değiştirilmez; yalnızca bu sitede güncellenir.
+	$odeme = get_page_by_path( 'odeme-ve-fatura' );
+	if ( $odeme ) {
+		$html = '<h2>Ödeme yöntemleri</h2>'
+			. '<p>Bu örnek mağazada ödemeler yalnızca hesabınızdaki demo bakiye ile yapılır; gerçek para hareketi yoktur.</p>'
+			. '<p>Her yeni hesaba deneme için 1.000 TL bakiye tanımlanır. Güncel bakiyeniz üst barda ve Hesabım sayfasında görünür.</p>'
+			. '<p>Sipariş verirken tutar bakiyenizden hemen düşer. Bakiyeniz sepet tutarına yetmiyorsa sipariş verilemez.</p>'
+			. '<p>Sipariş vermek için giriş yapmanız gerekir; misafir olarak sipariş verilemez.</p>'
+			. '<p>Kapıda ödeme, havale/EFT, kredi kartı ve banka kartı seçeneğimiz bulunmuyor; bu yüzden taksit seçeneği de yok.</p>'
+			. '<p>İptal edilen siparişlerin tutarı ve onaylanan iadeler bakiyenize geri yüklenir.</p>'
+			. '<h2>Fatura</h2>'
+			. '<p>Her sipariş için e-arşiv fatura düzenlenir ve sipariş e-posta adresinize gönderilir.</p>'
+			. '<p>Kurumsal fatura istiyorsanız ödeme adımında şirket unvanı, vergi dairesi ve vergi numarasını girmeniz gerekir.</p>'
+			. '<h2>Ödeme güvenliği</h2>'
+			. '<p>Demo bakiye ile ödemede kart bilgisi istenmez ve saklanmaz.</p>';
+		wp_update_post( wp_slash( array( 'ID' => $odeme->ID, 'post_content' => $html ) ) );
+	}
 	flush_rewrite_rules();
 	echo 'manav tamam foto=', $photos, "\n";
 	exit( 0 );
