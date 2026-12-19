@@ -281,6 +281,28 @@ add_action( 'woocommerce_register_form', function () {
 	echo '<p class="hn-bakiye-not">Yeni hesaplara deneme için 1.000 TL bakiye tanımlanır.</p>';
 } );
 
+// ---------- E-postasız kayıt (demo) ----------
+// Sunum internetsiz yapıldığı için e-posta gönderilemez: kayıt formunda yalnızca kullanıcı adı ve şifre istenir. WooCommerce e-posta
+// alanını zorunlu tuttuğu için boş bırakılırsa kullanıcı adından demo adresi (kullanici@musteri.manav.local) üretilir.
+add_action( 'wp_loaded', function () {
+	if ( empty( $_POST['register'] ) || ! empty( $_POST['email'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+		return;
+	}
+	$user = isset( $_POST['username'] ) ? sanitize_user( wp_unslash( $_POST['username'] ), true ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+	if ( '' !== $user ) {
+		$_POST['email'] = strtolower( $user ) . '@musteri.manav.local';
+	}
+}, 5 );
+// Demo adreslerine (.local) e-posta gönderilmez; çevrimdışı sunumda wp_mail beklemesin.
+add_filter( 'pre_wp_mail', function ( $return, $atts ) {
+	$to = implode( ',', (array) ( $atts['to'] ?? array() ) );
+	return ( '' !== $to && preg_match( '/@[a-z0-9.-]+\.local\b/i', $to ) ) ? false : $return;
+}, 10, 2 );
+add_action( 'woocommerce_register_form_start', function () {
+	echo '<style>.woocommerce-form-register p:has(#reg_email){display:none}</style>';
+	echo '<script>document.addEventListener("DOMContentLoaded",function(){var e=document.getElementById("reg_email");if(e){e.required=false;e.removeAttribute("aria-required");}});</script>';
+} );
+
 // ---------- Reklam bandı ve adım şeridi (Manavınız ana sayfası) ----------
 
 function helpnest_demo_manav_bant() {
@@ -288,16 +310,16 @@ function helpnest_demo_manav_bant() {
 	ob_start();
 	?>
 	<div class="hn-manav">
-		<div class="promo-banner" role="region" aria-label="Tazelik garantisi kampanyası">
-			<div class="promo-top">
-				<span class="promo-badge">★ ÖZGÜVEN GARANTİSİ · 0 RİSK ★</span>
-				<span class="promo-tag">FOTOĞRAFLA ANINDA İADE</span>
+		<div class="promo-banner" role="region" aria-label="Kampanyalar">
+			<div class="promo-main">
+				<span class="promo-badge">KARGO BEDAVA</span>
+				<h2 class="promo-headline">250 TL ve üzeri siparişlerde kargo ücretsiz</h2>
 			</div>
-			<h2 class="promo-headline">ÇÜRÜK ÇIKARSA, SEPETİN TAMAMI BİZDEN!</h2>
-			<div class="promo-bottom">
-				<p class="promo-sub">1 kilo elmadan <strong>tek biri</strong> bile çürük çıkarsa, kalan sağlamları afiyetle yiyin — faturayı bize yazın. Kulağa biraz fazla cömert (hatta hafif çılgınca) geliyor, biliyoruz. Ürünlerimize o kadar güveniyoruz ki, çürük bulana neredeyse ödül veriyoruz.</p>
-				<a href="<?php echo esc_url( $iade ); ?>" class="promo-cta">İddiamızı Test Et →</a>
-			</div>
+			<ul class="promo-chips">
+				<li>Yeni üyelere <strong>HOSGELDIN25</strong> ile 25 TL indirim</li>
+				<li>Her sabah halden, aynı gün paketleme</li>
+				<li>Bozuk gelen ürüne <a href="<?php echo esc_url( $iade ); ?>">fotoğrafla iade</a></li>
+			</ul>
 		</div>
 		<ol class="steps-strip">
 			<li><b>1</b><span><strong>Ürünü seçin</strong>Miktarı kilo olarak ayarlayıp sepete ekleyin.</span></li>
@@ -327,16 +349,14 @@ add_action( 'wp_head', function () {
 	?>
 	<style id="helpnest-demo-manav">
 	.hn-manav{margin:0 auto 22px;max-width:var(--wp--style--global--wide-size,1340px)}
-	.hn-manav .promo-banner{position:relative;overflow:hidden;display:grid;gap:14px;padding:28px 30px;margin-bottom:18px;border-radius:20px;background:radial-gradient(circle at 88% 18%,rgba(255,214,68,.32),transparent 42%),linear-gradient(125deg,#0d3523 0%,#15633c 52%,#1f8a4c 100%);color:#fff;border:2px solid #f5c542;box-shadow:0 16px 38px rgba(13,53,35,.26)}
-	.hn-manav .promo-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-	.hn-manav .promo-badge{background:linear-gradient(90deg,#ffd447,#ffb800);color:#142d1f;font-size:.82rem;font-weight:900;letter-spacing:.1em;padding:7px 14px;border-radius:999px;box-shadow:0 4px 14px rgba(255,196,0,.35)}
-	.hn-manav .promo-tag{font-size:.78rem;font-weight:800;letter-spacing:.08em;color:#fff6cc;border:1px solid rgba(255,230,130,.55);padding:5px 11px;border-radius:999px;background:rgba(0,0,0,.18)}
-	.hn-manav .promo-headline{margin:0;font-size:clamp(1.9rem,4.2vw,3.15rem);line-height:1.06;font-weight:900;letter-spacing:-.025em;color:#fff;text-shadow:0 4px 18px rgba(0,0,0,.28)}
-	.hn-manav .promo-bottom{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
-	.hn-manav .promo-sub{margin:0;max-width:68ch;font-size:1rem;line-height:1.5;color:#e5f7ec}
-	.hn-manav .promo-sub strong{color:#ffd447}
-	.hn-manav .promo-cta{white-space:nowrap;padding:13px 22px;font-size:1rem;background:linear-gradient(90deg,#ffd447,#ffb800);color:#142d1f;text-decoration:none;font-weight:800;border-radius:12px;box-shadow:0 8px 22px rgba(255,196,0,.35);transition:transform .15s ease,box-shadow .15s ease}
-	.hn-manav .promo-cta:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(255,196,0,.45)}
+	.hn-manav .promo-banner{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;padding:14px 20px;margin-bottom:14px;border-radius:14px;background:linear-gradient(110deg,#0d3523 0%,#15633c 60%,#1f8a4c 100%);color:#fff}
+	.hn-manav .promo-main{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+	.hn-manav .promo-badge{background:#ffd447;color:#142d1f;font-size:.74rem;font-weight:800;letter-spacing:.08em;padding:5px 10px;border-radius:999px}
+	.hn-manav .promo-headline{margin:0;font-size:clamp(1.05rem,2vw,1.35rem);line-height:1.25;font-weight:800;color:#fff}
+	.hn-manav .promo-chips{display:flex;gap:8px 18px;flex-wrap:wrap;margin:0;padding:0;list-style:none;font-size:.9rem;color:#e5f7ec}
+	.hn-manav .promo-chips li::before{content:"✓ ";color:#ffd447;font-weight:800}
+	.hn-manav .promo-chips strong{color:#ffd447;letter-spacing:.03em}
+	.hn-manav .promo-chips a{color:#fff;text-decoration:underline}
 	.hn-manav .steps-strip{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 	.hn-manav .steps-strip li{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;background:#fff;border:1px solid #e4e1d8;border-radius:14px}
 	.hn-manav .steps-strip b{flex-shrink:0;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#e3f3e8;color:#15633c;font-size:.9rem}
@@ -345,7 +365,6 @@ add_action( 'wp_head', function () {
 	.hn-bakiye-rozet{margin-left:10px;padding:4px 10px;border-radius:999px;background:#e3f3e8;color:#15633c;font-size:.85rem;font-weight:600;text-decoration:none;white-space:nowrap}
 	.hn-bakiye-not{font-size:.9rem;color:#15633c}
 	@media(max-width:760px){.hn-manav .steps-strip{grid-template-columns:1fr}}
-	@media(max-width:720px){.hn-manav .promo-banner{padding:20px}.hn-manav .promo-cta{width:100%;text-align:center}}
 	</style>
 	<?php
 } );
