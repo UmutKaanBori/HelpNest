@@ -83,6 +83,11 @@ jobs:
           if (Select-String -Path "$d/server.log","$d/server.err" -Pattern "HN-LOG-MARKER|test.kisi@example.com|05559998877" -Quiet) { Write-Error "Logda mesaj içeriği bulundu"; exit 1 }
           exit $code
 
+      # Pilot site (Manavınız) soruları gerçek sohbet ucundan geçer; "Asistanı sına" aynı cevabı vermeli.
+      - name: Pilot mağaza soruları
+        shell: pwsh
+        run: ./tools/pilot-test.ps1
+
       - name: Bağımlılık güvenlik taraması
         shell: pwsh
         run: |

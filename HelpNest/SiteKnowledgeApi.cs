@@ -11,6 +11,11 @@ public static class SiteKnowledgeApi
 {
     static readonly ConcurrentDictionary<long, object> CrawlState = new();
 
+    /// <param name="Reason">Asistan cevaplayamadıysa neden (temsilciye aktarım önerisinin gerekçesi); cevapladıysa boş.</param>
+    public sealed record Rehearsal(string Text, string Category, string Reason);
+    /// <summary>Soruyu gerçek müşteri sohbetinde dener ve izini siler; widget uçları kurulurken atanır.</summary>
+    public static Func<long, string, CancellationToken, Task<Rehearsal>>? Rehearse { get; set; }
+
     // Başlık ve HTML kırpılmadan alınır: içerik özeti eklentinin hesapladığıyla bayt bayt aynı olmalı.
     static string Raw(JsonElement p, string key) => p.TryGetProperty(key, out var x) && x.ValueKind == JsonValueKind.String ? x.GetString()! : "";
 
@@ -92,7 +97,7 @@ public static class SiteKnowledgeApi
             AuditLog.Write(db, o.StoreId, "owner", "user:" + o.UserId, "site_learn_exclude", CommerceTools.S(body, "key"), "ok", excluded ? "hariç" : "dahil");
             return Results.Ok(new { ok = true });
         });
-        app.MapPost("/api/site-knowledge/test", (JsonElement body, HttpRequest req) =>
+        app.MapPost("/api/site-knowledge/test", async (JsonElement body, HttpRequest req, CancellationToken ct) =>
         {
             var o = Who(req);
             string q = CommerceTools.S(body, "question").Trim();
@@ -102,10 +107,15 @@ public static class SiteKnowledgeApi
             hn.Open();
             var res = PolicyAnswerer.Answer(db, hn, o.StoreId, 0, q, root, AnswerabilityModel.TryLoad(root, out _), KnowledgeService.ModeFromEnv(), []);
             var r = res.Reply;
+            if (Rehearse == null) throw new StoreError(503, "Sohbet henüz hazır değil; biraz sonra yeniden deneyin.");
+            var chat = await Rehearse(o.StoreId, q, ct);
+            bool answered = chat.Reason == "";
+            // Kaynaklar yalnızca sohbetin verdiği cevap gerçekten sayfalardan geldiyse gösterilir (ürün listesine kargo sayfası kaynak yazılmaz).
+            bool fromPages = answered && r is { Escalate: false } && r.Sources.Any(s => s.Quote != "" && chat.Text.Contains(s.Quote, StringComparison.Ordinal) || PolicyAnswerer.SourceLabel(r) == chat.Category);
             return Results.Ok(new
             {
-                answered = r is { Escalate: false }, text = r?.Escalate == false ? r.Text : r?.Text ?? "Bu sorunun cevabını bulamadım.",
-                reason = r?.EscalationReason ?? "", sources = r?.Sources.Select(s => new { s.Title, s.Url, s.Quote }) ?? [],
+                answered, text = chat.Text, category = chat.Category, reason = chat.Reason,
+                sources = fromPages ? r!.Sources.Select(s => new { s.Title, s.Url, s.Quote }).ToList() : [],
             });
         });
         app.MapPost("/api/site-knowledge/crawl", (JsonElement body, HttpRequest req) =>

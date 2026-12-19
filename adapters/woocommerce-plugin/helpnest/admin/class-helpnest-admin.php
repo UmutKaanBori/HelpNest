@@ -109,7 +109,7 @@ class HelpNest_Admin {
 			return;
 		}
 		wp_enqueue_style( 'helpnest-admin', HELPNEST_URL . 'admin/admin.css', array(), HELPNEST_VERSION );
-		wp_enqueue_script( 'helpnest-admin', HELPNEST_URL . 'admin/admin.js', array( 'wp-api-fetch' ), HELPNEST_VERSION, true );
+		wp_enqueue_script( 'helpnest-admin', HELPNEST_URL . 'admin/admin.js', array( 'wp-api-fetch' ), HELPNEST_VERSION . '-' . filemtime( __DIR__ . '/admin.js' ), true ); // güncellemede tarayıcı eski betiği kullanmasın
 		wp_localize_script(
 			'helpnest-admin',
 			'HelpNestAdmin',

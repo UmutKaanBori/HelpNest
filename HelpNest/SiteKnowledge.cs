@@ -21,7 +21,7 @@ public static class SiteKnowledge
 {
     public const int MaxPagesPerBatch = 25, MaxHtmlChars = 400_000;
 
-    public static void EnsureSchema(StoreDb db)
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "SiteKnowledge", () =>
     {
         db.Execute("""
             CREATE TABLE IF NOT EXISTS hn.site_pages(
@@ -38,7 +38,7 @@ public static class SiteKnowledge
                 synced_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY(store_id, page_key));
             CREATE TABLE IF NOT EXISTS hn.site_origins(store_id INTEGER PRIMARY KEY, origin TEXT NOT NULL, source TEXT NOT NULL, last_full_sync TEXT);
             """);
-    }
+    });
 
     // ---------------- Kurallar ----------------
     static string Fold(string s) => IntentRouter.Fold(s);
@@ -46,7 +46,7 @@ public static class SiteKnowledge
     static readonly Regex PriceCue = new(@"\b(stok\w*|tuken\w*|indirim\w*|kampanya\w*|firsat\w*|fiyat\w*|kilosu|tanesi|adedi)\b|₺", RegexOptions.Compiled);
     static readonly Regex MoneyAmount = new(@"\d+([.,]\d+)?\s?(tl|lira)\b", RegexOptions.Compiled);
     // Kargo/teslimat/iade/sipariş tutarı kuralları mağaza politikasıdır (fiyat değil); bunlar korunur.
-    static readonly Regex PolicyMoney = new(@"\b(kargo\w*|teslimat\w*|gonderim\w*|iade\w*|siparis\w* tutar\w*|sipariste\w*|siparislerde|en az siparis\w*|sepet\w*)\b", RegexOptions.Compiled);
+    static readonly Regex PolicyMoney = new(@"\b(kargo\w*|teslimat\w*|gonderim\w*|iade\w*|siparis\w* tutar\w*|sipariste\w*|siparislerde|en az siparis\w*|sepet\w*|bakiye\w*)\b", RegexOptions.Compiled);
 
     /// <summary>Fiyat, stok ve indirim cümlesi: sayfa metninden cevap olarak kullanılmaz (bu bilgiler API'den okunur).</summary>
     // Kupon kodu ve koşulu ("HOSGELDIN25 kuponu 250 TL ve üzeri sepetlerde 25 TL indirim sağlar") mağaza kuralıdır; ürün fiyatı değildir.

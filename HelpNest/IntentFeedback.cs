@@ -46,7 +46,7 @@ public static class IntentFeedback
         "account_delete", "incident", "out_of_scope", "injection",
     ];
 
-    public static void EnsureSchema(SqliteConnection db)
+    public static void EnsureSchema(SqliteConnection db) => SchemaOnce.Run(db, "IntentFeedback", () =>
     {
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
@@ -62,7 +62,7 @@ public static class IntentFeedback
             )
             """;
         cmd.ExecuteNonQuery();
-    }
+    });
 
     /// <summary>Görüşmenin aktarıma yol açan müşteri mesajlarını maskeleyip etiketle kaydeder. Mağaza dışı görüşmede false.</summary>
     public static bool Record(SqliteConnection db, long storeId, string ticketId, string label, long labeledBy)

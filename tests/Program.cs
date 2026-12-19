@@ -7,6 +7,7 @@ using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 
 if(args.Contains("--smoke")){ await SmokeTests.Run(); return; }
+if(args.Contains("--pilot")){ Environment.ExitCode = await PilotTests.Run(Directory.GetCurrentDirectory(), args); return; }
 if(args.Contains("--isolation")){ Environment.ExitCode = await IsolationTests.Run(); return; }
 if(args.Contains("--site-eval")){ Environment.ExitCode = SiteEval.Run(Directory.GetCurrentDirectory()); return; }
 if(args.Contains("--product-eval")){ Environment.ExitCode = ProductEval.Run(Directory.GetCurrentDirectory()); return; }

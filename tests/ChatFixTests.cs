@@ -52,6 +52,16 @@ static class ChatFixTests
             "<h2>Hangi verileri işliyoruz</h2><p>İade talebi açarsanız sipariş numarası ve iade nedeni.</p><p>Sipariş verirseniz ad, adres ve telefon numaranız teslimat için işlenir.</p><p>Kargo firmasına yalnızca teslimat için gerekli bilgiler iletilir.</p><p>Kişisel verileriniz yalnızca sipariş ve iade süreçlerinde kullanılır.</p>"), "eklenti");
         db.Execute("CREATE TABLE IF NOT EXISTS store_connections(store_id INTEGER PRIMARY KEY, api_base_url TEXT)");
         db.Execute("INSERT OR REPLACE INTO store_connections(store_id,api_base_url) VALUES(1,$p0)", Shop);
+        check(!ConversationAgent.LooksLikeAddress("kargo ücreti ne") && !ConversationAgent.LooksLikeAddress("siparişim ne zaman gelir?") && !ConversationAgent.LooksLikeAddress("iade etmek istiyorum")
+            && ConversationAgent.LooksLikeAddress("Caferağa Mah. Moda Cad. No 12 Daire 3 Kadıköy"), "a question is never captured as a delivery address");
+        check(WidgetSmallTalk.Reply("naber") != null && WidgetSmallTalk.Reply("nasılsın") != null, "small talk (naber, nasılsın) gets a greeting");
+        string[] catalog = ["Domates (1 kg)", "Taze soğan (demet)", "Muz (1 kg)"];
+        check(KnowledgeRouting.IsPersonal("siparişim nerede") && KnowledgeRouting.IsPersonal("iade etmek istiyorum") && KnowledgeRouting.IsPersonal("adresimi değiştir")
+            && !KnowledgeRouting.IsPersonal("adresimi sonradan değiştirebilir miyim") && !KnowledgeRouting.IsPersonal("iade süresi kaç gün"), "own-order requests stay with the order tool, rule questions do not");
+        check(KnowledgeRouting.IsShopping("muz kaç para", catalog) && KnowledgeRouting.IsShopping("domates", catalog) && !KnowledgeRouting.IsShopping("domates nasıl saklanır", catalog)
+            && !KnowledgeRouting.IsShopping("ürünler ne kadar taze", catalog), "product price/stock goes to the catalog, knowledge about a product does not");
+        check(!KnowledgeRouting.WantsProducts("altın kaç lira", catalog) && !KnowledgeRouting.WantsProducts("bana şiir yaz", catalog) && KnowledgeRouting.WantsProducts("salata için ne alayım", catalog)
+            && KnowledgeRouting.WantsProducts("domatez", catalog), "unrelated messages never list random products");
         var ans = AnswerabilityModel.TryLoad(root, out _);
         var model = IntentModel.TryLoad(root, out _);
         using var hn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = hnPath }.ToString());

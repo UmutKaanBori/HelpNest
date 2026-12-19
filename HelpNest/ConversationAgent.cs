@@ -60,7 +60,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
     ];
 
-    public static void EnsureSchema(StoreDb db) => db.Execute("""
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "ConversationAgent", () => db.Execute("""
         CREATE TABLE IF NOT EXISTS agent_conversations (
             ticket TEXT PRIMARY KEY,
             uid INTEGER NOT NULL,
@@ -68,7 +68,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             state_json TEXT NOT NULL,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )
-        """);
+        """));
 
     public ConversationState Load(StoreDb db, string ticket, long uid, long store)
     {
@@ -84,6 +84,27 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             ON CONFLICT(ticket) DO UPDATE SET uid=excluded.uid,state_json=excluded.state_json,updated_at=CURRENT_TIMESTAMP
             WHERE store_id=excluded.store_id AND (uid=excluded.uid OR uid=0 OR excluded.uid=0)
             """, ticket, uid, store, JsonSerializer.Serialize(state));
+    }
+
+    /// <summary>Görüşmede müşteriden bilgi (miktar, adres, sipariş no) ya da onay bekleyen açık bir işlem var mı.</summary>
+    public static bool HasOpenFlow(StoreDb db, string ticket)
+    {
+        EnsureSchema(db);
+        string json = db.Text("SELECT coalesce((SELECT state_json FROM agent_conversations WHERE ticket=$p0),'')", ticket);
+        if (json == "") return false;
+        var s = JsonSerializer.Deserialize<ConversationState>(json);
+        return s != null && s.Status is "DRAFT" or "AWAITING_CONFIRMATION" && s!.Intent != "";
+    }
+    /// <summary>Görüşmenin durum kaydını siler ("Asistanı sına" denemesi).</summary>
+    public static void Forget(StoreDb db, string ticket) { EnsureSchema(db); db.Execute("DELETE FROM agent_conversations WHERE ticket=$p0", ticket); }
+
+    static readonly Regex AddressWord = new(@"\b(mah\w*|sok\w*|sk|cad\w*|cd|bulvar\w*|no|apt\w*|daire|d|kat|blok|site\w*|koy\w*)\b|\d", RegexOptions.Compiled);
+    /// <summary>Adres beklenirken gelen mesaj gerçekten adres mi; "kargo ücreti ne" gibi soru adres olarak kaydedilmez.</summary>
+    public static bool LooksLikeAddress(string message)
+    {
+        string f = Fold(message.Trim());
+        return f.Length >= 10 && !message.Contains('?') && AddressWord.IsMatch(f)
+            && !Regex.IsMatch(f, @"\b(mi|mu|miyim|misiniz|musunuz|nasil|nedir|ne|neden|kac|hangi|nerede|istiyorum|ucret\w*|fiyat\w*|iade\w*|iptal\w*)\b");
     }
 
     private static string Fold(string text) => PolicyMlEngine.FoldTurkishAscii(PolicyMlEngine.NormalizeTurkish(text));
@@ -248,7 +269,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         var products = db.Rows("SELECT id,ad,fiyat_kurus kurus FROM urunler WHERE fiyat_kurus>0 ORDER BY id");
         bool purchaseCue = Has(folded, "istiyorum", "istiyom", "almak", "alacagim", "alcam", "ekle", "siparis", "sepet", "olsun")
             || Number(folded) > 0 && Has(folded, "kilo", "adet") && !message.Contains('?');
-        bool safePurchaseCue = purchaseCue && !message.Contains('?')
+        // "iki kilo muz ne kadar": fiyat sorusudur, sipariş taslağı açmaz.
+        bool priceAsk = Regex.IsMatch(folded, @"\bne\s+kadar\b|\bkac\s+(para|tl|lira)\w*\b|\b(var|yok)\s+m[iu]\b");
+        bool safePurchaseCue = purchaseCue && !message.Contains('?') && !priceAsk
             && !Has(folded, "iade", "iptal", "curuk", "bozuk", "temsilci", "adres", "fiyat", "stok");
         var product = MatchProduct(products, folded, safePurchaseCue, out var ambiguousProducts);
         bool fastOrder = product != null && safePurchaseCue;
@@ -270,7 +293,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
                 "siparis vermek", "siparis olusturmak", "urun almak")
             || state.Status == "AWAITING_CONFIRMATION" && Yes(folded)
             || state.Status is "DRAFT" or "AWAITING_CONFIRMATION" && Has(folded, "vazgectim", "istemiyorum") && !Has(folded, "iade", "siparis")
-            || state.Intent == "create_order" && state.Status == "DRAFT" && state.Missing == "address" && message.Trim().Length >= 10
+            || state.Intent == "create_order" && state.Status == "DRAFT" && state.Missing == "address" && LooksLikeAddress(message)
             || state.Intent == "create_order" && state.Status == "DRAFT" && state.Missing == "quantity" && Number(folded) > 0;
         // Aktif taslak yoksa ve mesajda işlem ipucu yoksa (selam, genel soru vb.) LLM'e gerek yok;
         // mesaj doğrudan politika/katalog yanıtlayıcısına düşer.
@@ -482,7 +505,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         if (action == "return" || Has(folded, "curuk geldi", "bozuk geldi", "iade etmek", "iade istiyorum", "iade yapmak", "iade edecegim"))
         {
             state.Intent = "create_return"; state.Status = "DRAFT"; state.Missing = "order/product/photo";
-            return Finish("İade için siparişinizi ve ürünü belirleyip açıklama ile görsel yüklemem gerekiyor. Aşağıdaki görselli iade alanını kullanabilirsiniz; ürün analizi ve politika kontrolü mevcut backend tarafından yapılır.", "create_return");
+            return Finish("İade için siparişinizi ve ürünü belirleyip açıklama ile görsel yüklemem gerekiyor. Aşağıdaki görselli iade alanını kullanabilirsiniz; talebinizi mağaza inceleyip sonucu size bildirir.", "create_return");
         }
 
         if (action == "free_shipping" || Has(folded, "kargo ucretsiz olsun", "ucretsiz kargo olsun"))
@@ -492,7 +515,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
 
         if (state.Intent == "create_order" && state.Status == "DRAFT" && state.Missing == "address"
-            && message.Trim().Length >= 10 && action is not ("cancel_draft" or "cancel_order" or "return" or "human"))
+            && LooksLikeAddress(message) && action is not ("cancel_draft" or "cancel_order" or "return" or "human"))
         {
             state.PendingAddress = message.Trim();
             state.Status = "AWAITING_CONFIRMATION"; state.ApprovalKey = Guid.NewGuid().ToString("N");
@@ -802,9 +825,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
 
         if (action == "address" || addressCue || state.Intent == "change_address" && state.Status == "DRAFT")
         {
-            if (uid <= 0) return new(false); // Misafire giriş / Hesabım bağlantısı verilir.
+            if (uid <= 0) return new(false, Tool: "intent:address_info"); // Misafire giriş / Hesabım bağlantısı verilir ("şehri yanlış girmişim": mesajda "adres" geçmese de).
             bool awaitingAddr = state.Intent == "change_address" && state.Status == "DRAFT" && state.Missing == "address";
-            string addr = modelAddress.Length >= 10 ? modelAddress : (awaitingAddr && !addressCue ? message.Trim() : "");
+            string addr = modelAddress.Length >= 10 ? modelAddress : (awaitingAddr && !addressCue && LooksLikeAddress(message) ? message.Trim() : "");
             state.Intent = "change_address"; state.Status = "DRAFT";
             if (addr.Length < 10)
             { state.Missing = "address"; return Finish("Yeni teslimat adresinizi yazın (en az 10 karakter). Belirli bir sipariş içinse sipariş numarasını da belirtebilirsiniz.", "Adres Güncelleme"); }

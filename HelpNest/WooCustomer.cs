@@ -44,7 +44,7 @@ public static class ActionLevels
 /// <summary>Denetim kaydı: kim, hangi araç, hangi kaynak, sonuç, zaman. Mesaj metni yazılmaz.</summary>
 public static class AuditLog
 {
-    public static void EnsureSchema(StoreDb db) => db.Execute("""
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "AuditLog", () => db.Execute("""
         CREATE TABLE IF NOT EXISTS hn.audit_log(
             id INTEGER PRIMARY KEY,
             store_id INTEGER NOT NULL,
@@ -56,7 +56,7 @@ public static class AuditLog
             detail TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
         CREATE INDEX IF NOT EXISTS hn.ix_audit_log_store ON audit_log(store_id, id);
-        """);
+        """));
 
     public static void Write(StoreDb db, long store, string actorType, string actorId, string tool, string resource, string result, string detail = "")
     {
@@ -87,7 +87,7 @@ public static class WooCustomerAuth
     static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan BindingLifetime = TimeSpan.FromHours(2);
 
-    public static void EnsureSchema(StoreDb db) => db.Execute("""
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "WooCustomerAuth", () => db.Execute("""
         CREATE TABLE IF NOT EXISTS hn.woo_link_secrets(
             store_id INTEGER PRIMARY KEY,
             link_secret TEXT NOT NULL,
@@ -127,7 +127,7 @@ public static class WooCustomerAuth
             ticket_id TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL DEFAULT (datetime('now')));
         CREATE UNIQUE INDEX IF NOT EXISTS hn.ux_return_requests_pending ON return_requests(store_id, customer_ref, order_id, status);
-        """);
+        """));
 
     public static (string LinkSecret, string WebhookSecret) RotateSecrets(StoreDb db, long store)
     {
@@ -316,6 +316,9 @@ public static class CustomerOrderAssistant
     static readonly Regex OrderNumber = new(@"(?:#\s*|sipari[sş]\w*\s*(?:no|numaras[ıi]|numara)?\s*[:.]?\s*)(\d{1,10})\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly Regex NumberedOrder = new(@"\b(\d{1,10})\s*(?:numaral[ıi]|nolu|no'?lu|no\.?\s|numaral[ıi]\s+sipari[sş])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly Regex BareNumber = new(@"^\s*#?\s*(\d{1,10})\s*$");
+    static readonly Regex ReturnWord = new(@"\b(iade\w*|geri\s+\w+|degisim\w*|degistir\w*|para\w*|yanlis\w*|eksik\w*)\b", RegexOptions.Compiled);
+    static readonly Regex ArrivalCue = new(@"\b(gel\w*|ulas\w*|yolda|cikti\w*|durum\w*)\b", RegexOptions.Compiled);
+    static readonly Regex CancelWord = new(@"\b(iptal\w*|vazgec\w*|istemiyorum)\b", RegexOptions.Compiled);
     static readonly Regex OrderCue = new(@"\b(siparis\w*|kargo\w*|paket\w*|teslim\w*|kurye\w*|gonderi\w*|takip\w*|nerede|verdigim|aldigim)\b", RegexOptions.Compiled);
 
     /// <summary>" Giriş: https://mağaza/my-account/" (mağazanın bağlı adresi yoksa boş).</summary>
@@ -368,6 +371,10 @@ public static class CustomerOrderAssistant
                 && ShopAssistant.LooksLikeProductQuestion(message))
                 return null;
             if (p.Intent == "create_return" && question && ExtractOrderId(message) == null) return null;
+            // Niyet modeli alan dışı cümlede de bir niyet seçer ("iş başvurusu yapmak istiyorum" → iade). Mesajda konunun kendi sözcüğü yoksa kişisel araç çalışmaz.
+            if (ExtractOrderId(message) == null && (p.Intent == "create_return" && !ReturnWord.IsMatch(fm) && !ShopAssistant.HasComplaint(message)
+                || p.Intent == "order_status" && !OrderCue.IsMatch(fm) && !ArrivalCue.IsMatch(fm)
+                || p.Intent == "cancel_order" && !CancelWord.IsMatch(fm))) return null;
             return p.Intent is "order_status" or "create_return" or "cancel_order" or "create_order" ? p.Intent : null;
         }
         string f = PolicyMlEngine.FoldTurkishAscii(PolicyMlEngine.NormalizeTurkish(message));
@@ -395,7 +402,7 @@ public static class CustomerOrderAssistant
         // fallbackIntent: kurallar ve lr niyet bulamadığında NestLM'in dolaylı mesajdan çıkardığı niyet (yalnızca create_return / order_status).
         // İade niyeti (kural ya da NestLM) adres sözcüğünden ("adresime yanlış ürün geldi") önce gelir.
         string? intent = fallbackIntent == "create_return" ? "create_return"
-            : PersonalIntent(message, model) ?? (fallbackIntent == "order_status" ? fallbackIntent : null);
+            : PersonalIntent(message, model) ?? (fallbackIntent is "order_status" or "address_info" ? fallbackIntent : null);
         long? orderId = ExtractOrderId(message);
         // Asistan sipariş numarası sorduysa ve müşteri yalnızca numara yazdıysa iade akışı sürer (niyet modeli tek başına numarayı yorumlayamaz).
         AuditLog.EnsureSchema(db);

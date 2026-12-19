@@ -53,11 +53,11 @@ public static class AnonymousCatalogService
                     if (found.ContainsKey(id) || name.Length == 0) continue;
                     bool inStock = product.GetProperty("inStock").GetBoolean();
                     string price = product.TryGetProperty("fiyat_kurus", out var cents) && cents.ValueKind == JsonValueKind.Number
-                        ? (cents.GetInt64() / 100m).ToString("N2", CultureInfo.GetCultureInfo("tr-TR"))
+                        ? (cents.GetInt64() / 100m).ToString("N2", CultureInfo.GetCultureInfo("tr-TR")) + " TL"
                         : "belirtilmemiş";
                     string stock = product.TryGetProperty("stok", out var count) && count.ValueKind == JsonValueKind.Number
                         ? $" ({count.GetInt64()} adet)" : "";
-                    found[id] = $"{name}: fiyat {price} (mağaza para biriminde), " +
+                    found[id] = $"{name}: fiyat {price}, " +
                         (inStock ? $"stokta{stock}" : "stokta yok");
                 }
             }

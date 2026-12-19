@@ -65,13 +65,13 @@ public static class QuestionTrends
 
     static readonly Regex Unanswered = new(@"bulamadım|yanıtlayamadım|doğrulayabildiğim|tahminde bulunmak istemem|temsilci|aktar", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    public static void EnsureSchema(StoreDb db) => db.Execute("""
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "QuestionTrends", () => db.Execute("""
         CREATE TABLE IF NOT EXISTS hn.qt_centers(id INTEGER PRIMARY KEY, store_id INTEGER NOT NULL, name TEXT NOT NULL, renamed INTEGER NOT NULL DEFAULT 0, vec BLOB NOT NULL,
             examples_json TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL DEFAULT (datetime('now')));
         CREATE TABLE IF NOT EXISTS hn.qt_counts(store_id INTEGER NOT NULL, day TEXT NOT NULL, center_id INTEGER NOT NULL, n INTEGER NOT NULL, unanswered INTEGER NOT NULL, PRIMARY KEY(store_id, day, center_id));
         CREATE TABLE IF NOT EXISTS hn.qt_state(store_id INTEGER PRIMARY KEY, last_message_id INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS hn.qt_pending(id INTEGER PRIMARY KEY, store_id INTEGER NOT NULL, day TEXT NOT NULL, text TEXT NOT NULL, vec BLOB NOT NULL, unanswered INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')));
-        """);
+        """));
 
     static byte[] Pack(float[] v) { var b = new byte[v.Length * 4]; Buffer.BlockCopy(v, 0, b, 0, b.Length); return b; }
     static float[] Unpack(object o) { var b = (byte[])o; var v = new float[b.Length / 4]; Buffer.BlockCopy(b, 0, v, 0, b.Length); return v; }
