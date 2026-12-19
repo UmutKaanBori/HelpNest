@@ -30,3 +30,6 @@ dist/
 
 ml/data/out/
 model/.llm-backend
+
+# Yerel ana anahtar (gizli): asla depoya girmez.
+.helpnest-master.key

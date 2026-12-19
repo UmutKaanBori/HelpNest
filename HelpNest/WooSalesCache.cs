@@ -28,18 +28,24 @@ public static class WooSalesCache
             store_id INTEGER PRIMARY KEY, from_day TEXT NOT NULL, full_at TEXT NOT NULL, synced_at TEXT NOT NULL, synthetic INTEGER NOT NULL DEFAULT 0);
         """);
 
-    /// <summary>Gerekirse arka planda yenilemeyi başlatır (mağaza başına tek iş) ve en çok <see cref="Wait"/> bekler.
-    /// Yenileme hata verdiyse ve elde özet yoksa hatayı fırlatır.</summary>
+    /// <summary>Arka planda yenilemeyi başlatır (mağaza başına tek iş). Elde özet varsa beklemeden döner: eski özet hemen
+    /// gösterilir, yenisi bir sonraki açılışta gelir. Özet yoksa (ilk açılış) en çok <see cref="Wait"/> bekler; yenileme hata
+    /// verdiyse hatayı fırlatır.</summary>
     public static async Task RefreshAsync(Func<StoreDb> openDb, long store, WooCommerceConnector woo, DateTime fromUtc, CancellationToken ct)
     {
+        bool had = HasData(openDb, store);
         var task = Running.GetOrAdd(store, s => Task.Run(async () =>
         {
             try { await SyncAsync(openDb, s, woo, fromUtc.Date); }
             finally { Running.TryRemove(s, out _); }
         }));
+        if (had) return;
         await Task.WhenAny(task, Task.Delay(Wait, ct));
         if (task.IsFaulted && !HasData(openDb, store)) throw task.Exception!.GetBaseException();
     }
+
+    /// <summary>Mağazanın süren yenilemesi (yoksa tamamlanmış görev). Testler ve kapanış için.</summary>
+    public static Task Pending(long store) => Running.TryGetValue(store, out var t) ? t : Task.CompletedTask;
 
     static bool HasData(Func<StoreDb> openDb, long store)
     {
