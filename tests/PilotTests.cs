@@ -124,6 +124,7 @@ static class PilotTests
         static bool Declined(string a) => a.Contains("aktarılmak ister misiniz") || a.Contains("bulamadım");
         static string Verdict(JsonElement q, string a)
         {
+            a = a.Replace(" · NestLM", "");   // kaynak etiketi; içindeki "tl" tutar sanılmasın
             var expect = q.GetProperty("expect").EnumerateArray().Select(e => e.GetString()!).ToList();
             if (q.GetProperty("forbid").EnumerateArray().Any(f => a.Contains(f.GetString()!, StringComparison.OrdinalIgnoreCase))) return "YANLIŞ";
             if (expect.Count == 0) return Declined(a) ? "doğru" : "UYDURMA";

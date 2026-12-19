@@ -397,9 +397,10 @@ public static class CustomerOrderAssistant
     static string Describe(CustomerOrder o) => $"#{o.Number}: {o.StatusText} ({Date(o.CreatedAt)}, {CommerceTools.Tl(o.TotalKurus)} TL)";
 
     public static async Task<AssistantReply?> TryHandleAsync(StoreDb db, long store, string ticketId, string message, IntentModel? model,
-        IStoreConnector connector, string level, DateTimeOffset now, CancellationToken ct)
+        IStoreConnector connector, string level, DateTimeOffset now, CancellationToken ct, string? fallbackIntent = null)
     {
-        string? intent = PersonalIntent(message, model);
+        // fallbackIntent: kurallar ve lr niyet bulamadığında NestLM'in dolaylı mesajdan çıkardığı niyet (yalnızca create_return / order_status).
+        string? intent = PersonalIntent(message, model) ?? (fallbackIntent is "create_return" or "order_status" ? fallbackIntent : null);
         long? orderId = ExtractOrderId(message);
         // Asistan sipariş numarası sorduysa ve müşteri yalnızca numara yazdıysa iade akışı sürer (niyet modeli tek başına numarayı yorumlayamaz).
         AuditLog.EnsureSchema(db);
@@ -474,7 +475,7 @@ public static class CustomerOrderAssistant
             if (orderId != null) await connector.GetOrderStatusAsync(store, customer.Value, orderId.Value, ct);
             AuditLog.Write(db, store, "customer", actor, tool, orderId != null ? "order:" + orderId : "ticket:" + ticketId, "form");
             return new((orderId != null ? $"#{orderId} numaralı sipariş için fotoğraflı" : "Fotoğraflı") +
-                " iade formunu açtım: siparişi ve ürünü seçip 1–3 fotoğraf yükleyin. Para iadesi bu sohbette yapılmaz; mağaza talebi inceleyip size dönecek.",
+                " iade formunu açtım: siparişi ve ürünü seçip 1–3 fotoğraf yükleyin. Yapay zekâ fotoğrafta bozulmayı görürse tutar bakiyenize hemen geri yüklenir; görmezse mağaza talebi inceleyip size döner.",
                 false, "", "İade Talebi", "return_form");
         }
         catch (StoreError e) when (e.Status == 404)
