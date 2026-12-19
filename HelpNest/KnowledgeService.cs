@@ -20,7 +20,7 @@ public static class KnowledgeService
 
     static readonly ConcurrentDictionary<string, HybridRetriever> Indexes = new();
 
-    public static void EnsureSchema(SqliteConnection db)
+    public static void EnsureSchema(SqliteConnection db) => SchemaOnce.Run(db, "KnowledgeService", () =>
     {
         using var c = db.CreateCommand();
         c.CommandText = """
@@ -33,7 +33,7 @@ public static class KnowledgeService
             )
             """;
         c.ExecuteNonQuery();
-    }
+    });
 
     /// <summary>Site sayfasındaki kısa ama tam cümleler de bilgidir ("Pazar kapalıyız."); PDF'te 25 karakter sınırı sürer (satır artıkları).</summary>
     public static int MinLength(string url) => url != "" ? 12 : 25;

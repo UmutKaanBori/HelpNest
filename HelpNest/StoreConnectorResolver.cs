@@ -20,6 +20,19 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
     public void EnsureSchema()
     {
         using var db = dbFactory();
+        EnsureSchema(db);
+    }
+
+    /// <summary>Şemayı kurulu bağlantıyla döndürür; her çağrıda ikinci bir bağlantı açılmaz.</summary>
+    StoreDb Open()
+    {
+        var db = dbFactory();
+        try { EnsureSchema(db); return db; }
+        catch { db.Dispose(); throw; }
+    }
+
+    static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "StoreConnectorResolver", () =>
+    {
         db.Execute("""
         CREATE TABLE IF NOT EXISTS store_connections(
             store_id INTEGER PRIMARY KEY,
@@ -35,12 +48,11 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
         // Prompt 10: mağaza bazında işlem seviyesi; pilot varsayılanı catalog_only.
         if (!db.Rows("PRAGMA table_info(store_connections)").Any(c => Equals(c["name"], "action_level")))
             db.Execute("ALTER TABLE store_connections ADD COLUMN action_level TEXT NOT NULL DEFAULT 'catalog_only'");
-    }
+    });
 
     public string GetActionLevel(long storeId)
     {
-        EnsureSchema();
-        using var db = dbFactory();
+        using var db = Open();
         return ActionLevels.Normalize(db.Text("SELECT action_level FROM store_connections WHERE store_id=$p0", storeId));
     }
 
@@ -49,8 +61,7 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
     {
         string normalized = (level ?? "").Trim().ToLowerInvariant();
         if (!ActionLevels.All.Contains(normalized)) throw new StoreError(400, "İşlem seviyesi catalog_only, order_read veya return_request olmalı.");
-        EnsureSchema();
-        using var db = dbFactory();
+        using var db = Open();
         db.Execute("INSERT INTO store_connections(store_id) VALUES($p0) ON CONFLICT(store_id) DO NOTHING", storeId);
         db.Execute("UPDATE store_connections SET action_level=$p0, updated_at=datetime('now') WHERE store_id=$p1", normalized, storeId);
         if (db.Text("SELECT connector_type FROM store_connections WHERE store_id=$p0", storeId) == "woocommerce")
@@ -60,8 +71,7 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
 
     public StoreConnectionInfo GetConnectionInfo(long storeId)
     {
-        EnsureSchema();
-        using var db = dbFactory();
+        using var db = Open();
         var rows = db.Rows(
             "SELECT store_id, connector_type, api_base_url, credential_ref, allowed_tools_json, last_tested_at, last_error FROM store_connections WHERE store_id=$p0",
             storeId);

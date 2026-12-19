@@ -8,11 +8,14 @@ public sealed class StoreDb : IDisposable
 {
     public SqliteConnection Connection { get; }
     public SqliteTransaction? Transaction { get; private set; }
+    /// <summary>"hn" olarak eklenen helpnest veritabanı dosyası (SchemaOnce anahtarı için).</summary>
+    public string HelpnestFile { get; }
     // Bağlantı havuzu açık: her istekte dosya yeniden açılmaz. Havuzdan gelen bağlantıda busy_timeout ve
     // "hn" eki zaten durur; yalnızca yeni (ya da başka bir helpnest dosyasına bağlı) bağlantıda kurulur.
     // Şema ve geçişler (Initialize) burada değil, açılışta StoreApi.Map içinde bir kez çalışır.
     public StoreDb(string file, string helpnest)
     {
+        HelpnestFile = helpnest;
         Connection = new(new SqliteConnectionStringBuilder { DataSource = file, Pooling = true }.ToString());
         Connection.Open();
         var attached = Scalar("SELECT file FROM pragma_database_list WHERE name='hn'") as string;
@@ -79,6 +82,14 @@ public sealed class StoreDb : IDisposable
         AddColumn("iadeler","ticket_id","TEXT NOT NULL DEFAULT ''");
         AddColumn("iadeler","policy_snapshot","TEXT NOT NULL DEFAULT ''");
         AddColumn("iadeler","ml_detail","TEXT NOT NULL DEFAULT ''");
+        // Sipariş geçmişi, iade ve içgörü sorguları bu sütunlarla süzer/birleştirir; demo geçmişi büyüdükçe tam tarama yavaşlar.
+        Execute("""
+        CREATE INDEX IF NOT EXISTS idx_siparisler_kullanici ON siparisler(kullanici_id, store_id, id);
+        CREATE INDEX IF NOT EXISTS idx_siparisler_store_tarih ON siparisler(store_id, tarih);
+        CREATE INDEX IF NOT EXISTS idx_siparis_kalemleri_siparis ON siparis_kalemleri(siparis_id);
+        CREATE INDEX IF NOT EXISTS idx_iadeler_kalem ON iadeler(kalem_id);
+        CREATE INDEX IF NOT EXISTS idx_iadeler_ticket ON iadeler(ticket_id);
+        """);
         string[] names=["Domates","Havuç","Salatalık","Patates","Portakal","Elma","Muz"];
         string[] labels=["tomato","carrot","cucumber","potato","orange","apple","banana"];
         string[] emojis=["🍅","🥕","🥒","🥔","🍊","🍎","🍌"];

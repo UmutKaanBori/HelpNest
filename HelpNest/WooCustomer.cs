@@ -44,7 +44,7 @@ public static class ActionLevels
 /// <summary>Denetim kaydı: kim, hangi araç, hangi kaynak, sonuç, zaman. Mesaj metni yazılmaz.</summary>
 public static class AuditLog
 {
-    public static void EnsureSchema(StoreDb db) => db.Execute("""
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "AuditLog", () => db.Execute("""
         CREATE TABLE IF NOT EXISTS hn.audit_log(
             id INTEGER PRIMARY KEY,
             store_id INTEGER NOT NULL,
@@ -56,7 +56,7 @@ public static class AuditLog
             detail TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
         CREATE INDEX IF NOT EXISTS hn.ix_audit_log_store ON audit_log(store_id, id);
-        """);
+        """));
 
     public static void Write(StoreDb db, long store, string actorType, string actorId, string tool, string resource, string result, string detail = "")
     {
@@ -87,7 +87,7 @@ public static class WooCustomerAuth
     static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan BindingLifetime = TimeSpan.FromHours(2);
 
-    public static void EnsureSchema(StoreDb db) => db.Execute("""
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "WooCustomerAuth", () => db.Execute("""
         CREATE TABLE IF NOT EXISTS hn.woo_link_secrets(
             store_id INTEGER PRIMARY KEY,
             link_secret TEXT NOT NULL,
@@ -127,7 +127,7 @@ public static class WooCustomerAuth
             ticket_id TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL DEFAULT (datetime('now')));
         CREATE UNIQUE INDEX IF NOT EXISTS hn.ux_return_requests_pending ON return_requests(store_id, customer_ref, order_id, status);
-        """);
+        """));
 
     public static (string LinkSecret, string WebhookSecret) RotateSecrets(StoreDb db, long store)
     {

@@ -14,7 +14,7 @@ public static class Recommend
 {
     public sealed record Model(string Version, Dictionary<string, List<(string Key, double Score)>> Table, List<string> Popular, Dictionary<string, List<string>> CategoryPopular);
 
-    public static void EnsureSchema(StoreDb db) => db.Execute("""
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "Recommend", () => db.Execute("""
         CREATE TABLE IF NOT EXISTS hn.rec_settings(store_id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, holdout_pct INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS hn.rec_events(
             id INTEGER PRIMARY KEY, store_id INTEGER NOT NULL, ticket_id TEXT NOT NULL, customer_hash TEXT NOT NULL DEFAULT '', product_id INTEGER NOT NULL,
@@ -26,7 +26,7 @@ public static class Recommend
         CREATE TABLE IF NOT EXISTS hn.rec_models(
             id INTEGER PRIMARY KEY, store_id INTEGER NOT NULL, version TEXT NOT NULL, status TEXT NOT NULL, file TEXT NOT NULL, metrics_json TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT (datetime('now')));
-        """);
+        """));
 
     public static (bool Enabled, int HoldoutPct) Settings(StoreDb db, long store)
     {
