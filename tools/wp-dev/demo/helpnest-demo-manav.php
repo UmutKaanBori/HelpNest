@@ -242,7 +242,7 @@ JS
 			$decimals = function_exists( 'wc_get_price_decimals' ) ? wc_get_price_decimals() : 2;
 			$desc     = $this->settings['description'] ?? 'Tutar bakiyenizden düşer. Yeni hesaplara deneme için 1.000 TL bakiye tanımlanır.';
 			if ( $uid ) {
-				$desc .= ' Güncel bakiyeniz: ' . wp_strip_all_tags( helpnest_demo_bakiye_html( $balance ) ) . '.';
+				$desc .= ' Güncel bakiyeniz: ' . html_entity_decode( wp_strip_all_tags( helpnest_demo_bakiye_html( $balance ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) . '.';
 			}
 			return array(
 				'title'        => $this->settings['title'] ?? 'Demo bakiye',
@@ -293,6 +293,10 @@ add_action( 'wp_loaded', function () {
 		$_POST['email'] = strtolower( $user ) . '@musteri.manav.local';
 	}
 }, 5 );
+// Demo: kayıtta basit şifreler (ör. musteri123) kabul edilir; WooCommerce'in şifre gücü ölçeri kapatılır.
+add_filter( 'woocommerce_min_password_strength', function () { return 0; } );
+add_action( 'wp_enqueue_scripts', function () { wp_dequeue_script( 'wc-password-strength-meter' ); }, 100 );
+
 // Demo adreslerine (.local) e-posta gönderilmez; çevrimdışı sunumda wp_mail beklemesin.
 add_filter( 'pre_wp_mail', function ( $return, $atts ) {
 	$to = implode( ',', (array) ( $atts['to'] ?? array() ) );
@@ -362,7 +366,7 @@ add_action( 'wp_head', function () {
 	.hn-manav .steps-strip b{flex-shrink:0;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#e3f3e8;color:#15633c;font-size:.9rem}
 	.hn-manav .steps-strip span{font-size:.88rem;color:#6b6b63}
 	.hn-manav .steps-strip strong{display:block;color:#1d1d1b;font-size:.95rem;font-weight:600}
-	.hn-bakiye-rozet{margin-left:10px;padding:4px 10px;border-radius:999px;background:#e3f3e8;color:#15633c;font-size:.85rem;font-weight:600;text-decoration:none;white-space:nowrap}
+	.hn-bakiye-rozet{margin-left:6px;padding:3px 8px;border-radius:999px;background:#e3f3e8;color:#15633c;font-size:.78rem;font-weight:600;text-decoration:none;white-space:nowrap}
 	.hn-bakiye-not{font-size:.9rem;color:#15633c}
 	@media(max-width:760px){.hn-manav .steps-strip{grid-template-columns:1fr}}
 	</style>
