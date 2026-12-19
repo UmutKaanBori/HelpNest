@@ -291,3 +291,24 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
   - Fatura, telefon, hakkımızda, gizlilik, "evde olmazsam", Ankara/Antalya soruları hâlâ temsilciye gidiyor. Bunlar için site cevaplayıcısında eş anlamlılar gerekiyor; her değişiklik `--site-eval` ile ölçülmeli.
   - Çok turlu bağlam yok ("domates" → "ne kadar").
   - WordPress ve HelpNest'te iki gelen kutusu olması: hangisinin günlük çalışma ekranı olacağı ürün kararı.
+
+## Birleştirme: Umut'un WooCommerce sohbet ajanı (ab87e28) + sohbet seti Prompt 02
+- **Umut'tan gelenler (korundu):**
+  - WordPress sohbeti `ConversationAgent.HandleWooCommerceAsync` üzerinden çalışıyor.
+  - Giriş yapmış müşteri, onay ("evet") verdikten sonra sohbetten sipariş iptali ve adres güncellemesi yapabiliyor. Yalnızca hazırlanan/bekleyen siparişte ve sahiplik doğrulamasıyla; para iadesi yok.
+  - Kayıtlı adres bilgisi, "yeni sipariş" için ürün kartları, yazım hatasına dayanıklı kelime eşleştirme (`HasWord`), açılışta katalog ön ısıtması ve eklentide taze müşteri anahtarı uç noktası (`/helpnest/v1/customer-token`).
+  - Kişisel araç seçiminde kademeli sınıflandırıcı (lr → NestLM) ve demo başlatıcıda varsayılan `-Llm cascade+rephrase`.
+- **Çakışma çözümü:**
+  - Prompt 02'deki sabit cevaplar (selamlama, para/talimat reddi) ajandan önce çalışıyor; bu mesajlar ajana ve dil modeline gitmiyor.
+  - Kısa ürün adı, iade durumu, "Yeni" görüşmede müşteri bağı, ödeme/teslimat içerik düzeltmeleri ve yeniden ifade kapsam koruması aynen kaldı.
+- **Birleştirmede eklenen güvenlik kapıları** (gerçek tarayıcı testinde görülen sorunlardan):
+  - `HELPNEST_LLM_MODE=off` iken ajanın NestLM yönlendirmesi ve serbest NestLM cevabı çalışmıyor. Önceki belgelenmiş kural "off = dil modeli hiçbir yolda çağrılmaz" bu yolda bozulmuştu.
+  - NestLM'in "order" kararı tek başına sipariş taslağı açmıyor. Mesajda miktar ya da istek fiili olmalı. Önceden "domates var mı", "salata için ne alayım" ve "minimum sipariş tutarı var mı" sorularına "Nar/Domates için kaç kilo istiyorsunuz?" deniyor, ürün kartı gösterilmiyordu. Miktar sorulurken artık kart da gösteriliyor.
+  - Adres değişikliği yalnızca "değiştir / güncelle / yeni" fiiliyle başlıyor. "201 numaralı siparişin adresini göster" adres değişikliği akışını açıyordu.
+  - Temsilciye düşmeden önceki ürün araması kural/destek sorularında yapılmıyor. "kişisel verilerimi nasıl kullanıyorsunuz" sorusuna rastgele ürün listesi dönüyordu.
+  - Serbest NestLM cevabı ancak mağaza belgesinden parça bulunduysa ve sayı denetimini (`Faithfulness`) geçtiyse kullanılıyor. Ayrıca cevabın içerik kelimelerinin en az %75'i belgede geçmeli, cevap soru ya da bağlantı içermemeli (`Rephraser.Grounded`). Önceden "hakkınızda bilgi verir misiniz" sorusuna anlamsız bir cümle dönüyordu.
+  - `PolicyAnswerer` bilinmeyen kelime denetiminin varsayılanı yeniden açık. Kapalıyken site testinde cevapsız soruda uydurmama %100'den %80'e düşüyor. Canlıda "Antalya'ya ejder meyvesi gönderir misiniz" sorusuna paketleme cümlesi dönüyordu.
+- **Testler:**
+  - Entegrasyon 518 doğrulama. Sohbet gerileme testindeki "kişisel araç LLM almaz" denetimi, Umut'un tasarımına göre değiştirildi: sınıflandırıcı (NestLM dahil) iptal seçse bile bu yol WooCommerce'e yazmıyor.
+  - Smoke (WooCommerce dahil) geçti, izolasyon 201, eklenti 19, değerlendirme kapısı geçti (yanlış işlem 0, injection 0).
+  - Prova 13/13, mobil 5/5. Tam sohbet testi 79 senaryo, NestLM açık.

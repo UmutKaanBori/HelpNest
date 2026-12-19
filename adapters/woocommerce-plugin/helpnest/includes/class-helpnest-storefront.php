@@ -61,6 +61,23 @@ class HelpNest_Storefront {
 				'permission_callback' => '__return_true', // misafir de sepete ekleyebilir; yetki imzalı belirteçten gelir
 			)
 		);
+		register_rest_route(
+			'helpnest/v1',
+			'/customer-token',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'customer_token_endpoint' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+	}
+	/** Oturum açmış müşteri için taze widget anahtarı döndürür (misafirde boş). */
+	public static function customer_token_endpoint() {
+		$s = HelpNest_Settings::get();
+		if ( ! self::should_load() ) {
+			return new WP_REST_Response( array( 'token' => '' ), 200 );
+		}
+		return new WP_REST_Response( array( 'token' => self::customer_token( $s['widget_key'] ) ), 200 );
 	}
 	/**
 	 * Belirteci doğrular (imza, süre, tek kullanım) ve ürünün satılabilir olduğunu denetler. Sepete ekleme tarayıcıda Store API ile yapılır;

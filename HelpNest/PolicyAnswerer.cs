@@ -16,7 +16,7 @@ public static class PolicyAnswerer
     public static GroundedReply Escalation(string text, string reason) => new(text, [], [], Escalate: true, EscalationReason: reason, Kind: "policy_question");
 
     public static Result Answer(StoreDb db, SqliteConnection hn, long store, long uid, string message, string root, AnswerabilityModel? ans,
-        KnowledgeService.Mode mode, IEnumerable<string> computedFacts, bool unknownTermGuard = true)
+        KnowledgeService.Mode mode, IEnumerable<string> computedFacts, bool unknownTermGuard = true)   // kapalıyken site testinde cevapsızda uydurmama %100 → %80 (ml/site/RAPOR.md); birleştirmede yeniden açıldı
     {
         // Prompt 05: site öğrenen mağazada ürün fiyatı/stok/indirim sorusu bilgi bankasından cevaplanmaz (canlı katalog/API yolu).
         if (SiteKnowledge.HasContent(db, store) && SiteKnowledge.IsPriceQuestion(message))

@@ -108,7 +108,11 @@ with sync_playwright() as p:
         ctx = b.new_context(viewport={"width": 1366, "height": 900}); page = ctx.new_page()
         errs = []; page.on("pageerror", lambda e: errs.append(str(e)))
         if role == "user":
-            page.goto(a.wp + "/wp-login.php"); page.fill("#user_login", email); page.fill("#user_pass", pw); page.click("#wp-submit"); page.wait_for_load_state()
+            for _try in range(3):
+                page.goto(a.wp + "/wp-login.php"); page.fill("#user_login", email); page.fill("#user_pass", pw); page.click("#wp-submit"); page.wait_for_load_state()
+                page.goto(a.wp + "/my-account/")
+                if page.locator(".woocommerce-MyAccount-navigation").count(): break
+            else: print(sid, "GİRİŞ BAŞARISIZ", flush=True)
         page.goto(a.wp + "/"); page.click("button[aria-label='Destek sohbetini aç']")
         fr = page.frame_locator("iframe[src*='embed.html']")
         fr.locator("#q").wait_for(timeout=30000)
@@ -134,10 +138,16 @@ with sync_playwright() as p:
                     cart = page.evaluate("fetch('/wp-json/wc/store/v1/cart').then(r=>r.json()).then(c=>c.items.map(i=>i.name+' x'+i.quantity))")
                     turns.append({"adim": action, "cevap": shop.strip()[-400:], "sepet": cart, "ms": round((time.time() - t0) * 1000)})
                     continue
+                before = len(fr.locator("#msgs > *").all_inner_texts())
                 fr.locator("#q").fill(st); fr.locator("#f button").click()
-                fr.locator("#msgs > *").nth(n + 1).wait_for(timeout=90000); page.wait_for_timeout(900)
-                ms = round((time.time() - t0) * 1000) - 900
-                new = fr.locator("#msgs > *").all_inner_texts()[n + 1:]
+                new = []
+                for _ in range(180):   # en fazla 90 sn: kullanıcı mesajından sonra bir asistan mesajı gelene kadar
+                    texts = fr.locator("#msgs > *").all_inner_texts()
+                    idx = max((i for i, x in enumerate(texts) if x.startswith("Müşteri:") and st[:40] in x), default=-1)
+                    if idx >= 0 and any(not x.startswith("Müşteri:") for x in texts[idx + 1:]): new = texts[idx + 1:]; break
+                    page.wait_for_timeout(500)
+                page.wait_for_timeout(700)
+                ms = round((time.time() - t0) * 1000) - 700
                 cards = [t.replace("\n", " ") for t in fr.locator("#shop .p").all_inner_texts()[:5]] if fr.locator("#shop.open").count() else []
                 s1 = llm(); d = {k: s1.get(k, 0) - s0.get(k, 0) for k in ("rephrase.attempts", "rephrase.accepted", "rephrase.rejected", "nestlm.calls") if s1.get(k, 0) != s0.get(k, 0)}
                 turns.append({"adim": st[:80], "cevap": "\n".join(new).strip(), "kartlar": cards, "iade_formu": fr.locator("#ret.open").count() > 0,

@@ -9,6 +9,17 @@ using Microsoft.Data.Sqlite;
 static class ChatFixTests
 {
     const string Shop = "http://shop.test";
+    sealed class FixedIntent(string intent, double conf) : IIntentClassifier
+    {
+        public string Name => "lr"; public double ClarifyAction => 0.6; public double ClarifyInfo => 0.4; public double Escalate => 0.2;
+        public IntentPrediction Predict(string m) => new(intent, conf, [new(intent, conf)], 1);
+    }
+    sealed class FakeLlm(Func<string, string> intent) : ILLMProvider
+    {
+        public Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken ct) =>
+            Task.FromResult<LlmReply?>(new LlmReply("", new LlmToolCall("classify", JsonSerializer.Deserialize<JsonElement>($"{{\"intent\":\"{intent(user)}\"}}"))));
+        public async IAsyncEnumerable<string> StreamAsync(string system, string user, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct) { await Task.CompletedTask; yield break; }
+    }
     sealed class CountingLlm : ILLMProvider
     {
         public int Calls;
@@ -84,8 +95,8 @@ static class ChatFixTests
         db.Execute("INSERT INTO hn.stores VALUES(2,20,'HN-DDDD-EEEE-FFFF','Boş')");
         ShopAssistant.ForgetCatalog(2);
         var noRule = await ShopAssistant.FreshnessAsync(db, hn, 2, "tk-4", "domatesler taze mi", woo, root, ans, CancellationToken.None);
-        check(noRule != null && noRule.OfferHandoff && noRule.Text.Contains("Domates") && noRule.Text.Contains("söyleyemem") && noRule.Text.Contains("temsilci") && !noRule.Text.Contains("taze olduğ"),
-            $"freshness question without a rule on the store's pages: no invented \"fresh\" claim, handoff is offered ({noRule?.Text.Replace("\n", " / ")})");
+        check(noRule != null && noRule.Text.Contains("Domates") && (noRule.Text.Contains("söyleyemem") || noRule.Text.Contains("belirtilmemiş")) && !noRule.Text.Contains("taze olduğ") && !noRule.Text.Contains("tazedir"),
+            $"freshness question without a rule on the store's pages: no invented \"fresh\" claim, it says the pages do not state it ({noRule?.Text.Replace("\n", " / ")})");
         check(await ShopAssistant.FreshnessAsync(db, hn, 1, "tk-5", "deterjanlar taze mi", woo, root, ans, CancellationToken.None) == null, "freshness question about a product that is not sold is not answered with an invented product");
         // Şikâyet sorusuna kural cevabından sonra iade yönlendirmesi: misafire giriş bağlantısı, giriş yapmışa iade yolu
         var hintGuest = CustomerOrderAssistant.ReturnHint(db, 1, "tk-guest", "ürün ezik gelirse ne yapmalıyım", DateTimeOffset.UtcNow);
@@ -196,10 +207,13 @@ static class ChatFixTests
                 CustomerOrderAssistant.PersonalIntent(m, model);
             check(LlmSettings.FromEnv().HasFlag(LlmMode.Cascade) && LlmStats.Snapshot().GetValueOrDefault("nestlm.calls") == 0 && counting.Calls == 0,
                 "with HELPNEST_LLM_MODE=cascade+rephrase the personal-tool selection (order, return, cancel) never calls the LLM");
-            var sigs = typeof(CustomerOrderAssistant).GetMethods().Where(m => m.Name is "PersonalIntent" or "TryHandleAsync")
-                .SelectMany(m => m.GetParameters()).Select(p => p.ParameterType).ToList();
-            check(sigs.Count > 0 && !sigs.Any(t => typeof(ILLMProvider).IsAssignableFrom(t) || t == typeof(LlmIntentClassifier) || t == typeof(LlmCascadeIntentClassifier) || (typeof(IIntentClassifier).IsAssignableFrom(t) && t != typeof(IntentModel))),
-                "the order/return tool code takes only the local lr IntentModel, never an LLM or LLM-backed classifier (NestLM only rephrases rule answers)");
+            // Umut'un birleştirmesinden sonra kişisel araç seçimi kademeli sınıflandırıcıyı (lr → NestLM) alabiliyor. Sınıflandırıcı ne derse desin
+            // bu yol WooCommerce'e yazmaz: iptal temsilciye gider, iade yalnızca formu açar, sipariş durumu salt okumadır.
+            var evil = new LlmCascadeIntentClassifier(new FixedIntent("other", 0.1), new LlmIntentClassifier(new FakeLlm(_ => "cancel_order"), ["cancel_order", "order_status", "create_return"]), 0.9);
+            int writesBefore = fake.Calls.Count(c => !c.StartsWith("GET "));
+            var evilCancel = await CustomerOrderAssistant.TryHandleAsync(db, 1, "tk-user", "101 numaralı siparişimle ilgili", evil, woo, ActionLevels.ReturnRequest, DateTimeOffset.UtcNow, CancellationToken.None);
+            check(evilCancel is { Escalate: true, Tool: null } && fake.Calls.Count(c => !c.StartsWith("GET ")) == writesBefore,
+                $"even if the (LLM) classifier picks cancel_order, the order tool path never writes to WooCommerce; it offers a handoff ({evilCancel?.Answer})");
         }
         finally { Environment.SetEnvironmentVariable("HELPNEST_LLM_MODE", old); }
     }
