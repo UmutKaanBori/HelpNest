@@ -1,7 +1,7 @@
 # Sunum için TEK KOMUTLA tekrar üretilebilir demo mağaza: WordPress + WooCommerce + HelpNest eklentisi, bağlanmış ve siteyi öğrenmiş.
 #   powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo-kur.ps1 [-Sifirla] [-SiparisSayisi 7074]
 # Adımlar: (1) temiz WordPress kurulumu (kur.ps1; yerel kaynaklar önce kullanılır, bulunamazsa resmî paketler indirilir), (2) örnek mağaza ayarları ve
-# yalnızca çevrimdışı ödeme (kapıda ödeme, havale/EFT), (3) 46 ürün + sade çizim görselleri, (4) sayfalar ve tarifler, (5) demo hesapları,
+# yalnızca çevrimdışı ödeme (havale/EFT), (3) 46 ürün + sade çizim görselleri, (4) sayfalar ve tarifler, (5) demo hesapları,
 # (6) SENTETİK 12 aylık sipariş geçmişi ve ürün yorumları, (7) HelpNest'i başlat, (8) tek tıkla bağlanma (betikle), politika PDF'i, siteyi öğren,
 # (9) sentetik görüşme geçmişi ve talep/öneri modelleri. Toplam süre ölçülür ve .test-runs\demo-kur-sure.json'a yazılır.
 # Şifreler rastgele üretilir ve yalnızca .test-runs\wp-demo-hesaplar.txt dosyasına (git dışı) yazılır.

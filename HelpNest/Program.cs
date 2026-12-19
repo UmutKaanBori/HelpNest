@@ -1509,6 +1509,9 @@ app.MapPost("/api/widget/start", (JsonElement body) =>
     string topicLine = topics.Count > 0
         ? $"Mağazamızın yüklenen politika bilgi tabanına ({string.Join(", ", topics)}) göre sorularınızı yanıtlayabilirim."
         : "Mağaza politikaları ve işleyiş kuralları hakkında sorunuzu yazabilirsiniz.";
+    // WooCommerce mağazasında karşılama yetenekleri sayar (ürün, kargo, iade, sipariş); PDF bölüm adları müşteriye gösterilmez.
+    if (new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath).GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
+        topicLine = WidgetSmallTalk.Capabilities;
 
     string ticketId = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24))
         .Replace("+", "-").Replace("/", "_").TrimEnd('=');
@@ -1542,13 +1545,24 @@ app.MapPost("/api/widget/start", (JsonElement body) =>
         welcome.ExecuteNonQuery();
     }
 
+    bool carried = false;
     if (customerCheck is { Ok: true })
     {
         using var linkDb = new StoreDb(ManavDbPath(), dbPath);
         WooCustomerAuth.Bind(linkDb, st.Value.StoreId, ticketId, customerCheck.CustomerId, customerCheck.EmailHash, DateTimeOffset.UtcNow);
         AuditLog.Write(linkDb, st.Value.StoreId, "customer", "woo:" + customerCheck.CustomerId, "bind_customer", "ticket:" + ticketId, "ok");
     }
-    return Results.Ok(new { ticketId, state = "AI", customer = customerCheck is { Ok: true },
+    else if (customerCheck == null && StrProp(body, "continueFrom").Trim() is { Length: >= 16 } previous)
+    {
+        // "Yeni" düğmesi: imzalı anahtar tek kullanımlık; giriş yapmış müşterinin yeni görüşmesi önceki görüşmenin bağını (süresi uzamadan) devralır.
+        using var linkDb = new StoreDb(ManavDbPath(), dbPath);
+        if (WooCustomerAuth.CarryOver(linkDb, st.Value.StoreId, previous, ticketId, DateTimeOffset.UtcNow) is { } carriedId)
+        {
+            carried = true;
+            AuditLog.Write(linkDb, st.Value.StoreId, "customer", "woo:" + carriedId, "bind_customer", "ticket:" + ticketId, "ok", "yeni görüşme, önceki bağ devralındı");
+        }
+    }
+    return Results.Ok(new { ticketId, state = "AI", customer = customerCheck is { Ok: true } || carried,
         customerError = customerCheck is { Ok: false } ? "Müşteri doğrulaması geçersiz veya süresi dolmuş; görüşme misafir olarak başladı." : null });
 });
 
@@ -1680,11 +1694,14 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                 clearPending.ExecuteNonQuery();
             }
             bool humanRequested = folded.Contains("temsilci") || folded.Contains("canli destek") || folded.Contains("insanla gorus");
+            // Selamlama, "neler yapabilirsin", teşekkür, sepet içeriği ve para/injection talepleri: sabit, kaynaksız cevap (hiçbir araç çalışmaz).
+            string? quick = humanRequested || pendingReason != "" ? null : WidgetSmallTalk.Reply(cleanMsg);
+            string? productMiss = null;
             // Prompt 10: WooCommerce mağazasında sipariş/iade sorusu. Müşteri kimliği yalnızca bağlı imzalı anahtardan gelir;
             // misafir ve catalog_only mağazada kişisel araç çalışmaz. Bağlayıcı yanıt vermezse uydurulmaz, aktarım önerilir.
             var widgetResolver = new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath);
             AssistantReply? orderReply = null;
-            if (!humanRequested && pendingReason == "" && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
+            if (!humanRequested && pendingReason == "" && quick == null && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
             {
                 using var toolDb = new StoreDb(ManavDbPath(), dbPath);
                 IStoreConnector? wooConnector = null;
@@ -1694,7 +1711,8 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
             }
             // Anonim widget yalnızca mağazanın canlı, salt okuma kataloğunu sorgular.
             // Prompt 06: anlamsal ürün arama (BM25 + e5), canlı fiyat/stok ve "Sepete ekle" belirteçleri. Politika sözcüğü içeren soru ürün aramasına gitmez.
-            if (!humanRequested && pendingReason == "" && orderReply == null && ShopAssistant.LooksLikeProductQuestion(cleanMsg)
+            // Kısa, kural sözcüğü içermeyen mesaj ("domates", "2 kilo domates") de ürün aramasına gider; sonuç boşsa kural cevabına düşülür.
+            if (!humanRequested && pendingReason == "" && orderReply == null && quick == null && (ShopAssistant.LooksLikeProductQuestion(cleanMsg) || ShopAssistant.MaybeProductName(cleanMsg))
                 && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
             {
                 try
@@ -1705,7 +1723,8 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                         var smart = ShopAssistant.LooksLikeFreshnessQuestion(cleanMsg)
                             ? await ShopAssistant.FreshnessAsync(shopDb, db, st.Value.StoreId, ticketId, cleanMsg, shopWoo, projectRoot, WidgetAnswerability.Value, ct)
                             : await ShopAssistant.SearchAsync(shopDb, st.Value.StoreId, ticketId, cleanMsg, shopWoo, projectRoot, ct);
-                        if (smart != null)
+                        if (smart is { Miss: true }) productMiss = ShopAssistant.LooksLikeProductQuestion(cleanMsg) ? smart.Text : null;   // yalnız ürün adına benzeyen kısa mesajda "bulamadım" denmez; kural yolu sürer
+                        else if (smart != null)
                         {
                             smartAnswer = smart.Text; widgetProducts = smart.Products;
                             // Tazelik bilgisi mağaza sayfalarında yoksa aktarım teklifi (evet/hayır) bekler; "taze" iddiası kurulmaz.
@@ -1722,13 +1741,13 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                 }
                 catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
             }
-            string? catalogAnswer = smartAnswer ?? (humanRequested || pendingReason != "" || orderReply != null || ShopAssistant.LooksLikePolicyQuestion(cleanMsg) ? null : await AnonymousCatalogService.TryAnswerAsync(
+            string? catalogAnswer = smartAnswer ?? (humanRequested || pendingReason != "" || orderReply != null || quick != null || productMiss != null || ShopAssistant.LooksLikePolicyQuestion(cleanMsg) ? null : await AnonymousCatalogService.TryAnswerAsync(
                 st.Value.StoreId, cleanMsg, widgetResolver, ct));
             if (orderReply?.Tool == "return_form") widgetAction = "return_form";
             // Prompt 05: mağaza site sayfalarını öğrendiyse politika sorusu ortak cevaplayıcıdan (PDF + site, hibrit arama,
             // cevaplanabilirlik, sadakat, çelişki ve talimat denetimi). Cevap yoksa eski akış aynen sürer.
             PolicyPrediction? sitePred = null;
-            if (!humanRequested && pendingReason == "" && orderReply == null && catalogAnswer == null)
+            if (!humanRequested && pendingReason == "" && orderReply == null && catalogAnswer == null && quick == null)
             {
                 using var kbDb = new StoreDb(ManavDbPath(), dbPath);
                 if (SiteKnowledge.HasContent(kbDb, st.Value.StoreId))
@@ -1739,7 +1758,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                         // NestLM (HELPNEST_LLM_MODE içinde rephrase): yalnızca kaynak cümleden oluşan cevap doğallaştırılır; Rephraser.Check
                         // yeni sayı/olgu ya da ters anlam bulursa özgün cümle kalır. Bu yolda NestLM işlem aracı (sipariş/iade/iptal) seçmez.
                         string okText = ok.Text;
-                        if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && ok.Sources.Count > 0 && !okText.Contains('\n')
+                        if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && ok.Sources.Count > 0 && !okText.Contains('\n') && !Rephraser.ScopeSensitive(okText)
                             && okText == string.Join(' ', ok.Sources.Select(s => s.Quote)))
                             okText = Rephraser.Apply(llmProvider, okText, cleanMsg);
                         // Şikâyet sorusu ("ürün ezik gelirse"): kural cevabına fotoğraflı iade için giriş bağlantısı ya da iade yolu eklenir (yalnızca metin).
@@ -1750,7 +1769,13 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                         sitePred = new PolicyPrediction(true, esc.EscalationReason, "Temsilci", esc.Text, 1.0);
                 }
             }
-            var pred = sitePred != null ? sitePred : orderReply != null
+            PolicyPrediction PdfOrMiss()
+            {
+                var pdf = PdfKnowledgeService.AnswerFromStoreKnowledge(db, st.Value.StoreId, st.Value.StoreName, GetOrLoadStoreModel(db, st.Value.StoreId, st.Value.StoreName), cleanMsg);
+                // Ürün araması boş döndüyse ve belgelerde de cevap yoksa "bulamadım" cevabı verilir (temsilci teklifi yerine).
+                return pdf.Escalate && productMiss != null ? new PolicyPrediction(false, "", "Canlı Ürün Kataloğu", productMiss, 1.0) : pdf;
+            }
+            var pred = quick != null ? new PolicyPrediction(false, "", "NestAI", quick, 1.0) : sitePred != null ? sitePred : orderReply != null
                 ? new PolicyPrediction(orderReply.Escalate, orderReply.Reason, orderReply.Category, orderReply.Answer, 1.0)
                 : acceptedHandoff
                 ? new PolicyPrediction(true, pendingReason, "Temsilci", "", pendingConfidence)
@@ -1762,8 +1787,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                 ? new PolicyPrediction(true, "Müşteri açıkça insan desteği istedi", "Temsilci", "", 1.0)
                 : catalogAnswer != null
                     ? new PolicyPrediction(false, "", "Canlı Ürün Kataloğu", catalogAnswer, 1.0)
-                : PdfKnowledgeService.AnswerFromStoreKnowledge(db, st.Value.StoreId, st.Value.StoreName,
-                    GetOrLoadStoreModel(db, st.Value.StoreId, st.Value.StoreName), cleanMsg);
+                : PdfOrMiss();
 
             if (pred.Escalate && !acceptedHandoff)
             {
@@ -1774,7 +1798,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                 queue.Parameters.AddWithValue("$r", pred.Reason);
                 queue.Parameters.AddWithValue("$c", pred.Confidence);
                 queue.ExecuteNonQuery();
-                pred = new PolicyPrediction(false, "", "Temsilci", (orderReply is { Escalate: true } ? orderReply.Answer + " " : "Bu soruyu güvenle yanıtlayamadım. ")
+                pred = new PolicyPrediction(false, "", "Temsilci", (orderReply is { Escalate: true } ? orderReply.Answer + " " : humanRequested ? "Sizi bir müşteri temsilcisine bağlayabilirim. " : "Bu soruyu güvenle yanıtlayamadım. ")
                     + "Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", 1.0);
             }
 
@@ -1937,7 +1961,15 @@ app.MapGet("/widget.js", (HttpRequest req) =>
       // Sohbet çerçevesi ilk tıklamada yüklenir: sayfa açılışını yavaşlatmaz.
       // Prompt 06: sayfanın kökeni, sepete ekleme mesajının hedef kökeni olarak çerçeveye verilir (postMessage).
       const SRC = `${HOST}/embed.html?key=${encodeURIComponent(KEY)}&po=${encodeURIComponent(location.origin)}` + (CT ? `#ct=${encodeURIComponent(CT)}` : "");
-      Object.assign(box.style, {position:"fixed",{{side}}:"20px",bottom:"76px",width:"min(380px,94vw)",height:"540px",border:"1px solid #cbd5e1",borderRadius:"18px",zIndex:9999,display:"none",background:"#fff",boxShadow:"0 20px 45px rgba(0,0,0,.2)"});
+      Object.assign(box.style, {position:"fixed",bottom:"76px",border:"1px solid #cbd5e1",borderRadius:"18px",zIndex:9999,display:"none",background:"#fff",boxShadow:"0 20px 45px rgba(0,0,0,.2)",boxSizing:"border-box"});
+      // Dar ekranda (≤ 480 px) pencere iki kenardan 8 px boşlukla tam genişlik ve ekran yüksekliğine sığar; geniş ekranda 380 × 540 px.
+      const SIDE = {{JsonSerializer.Serialize(side)}};
+      const place = () => {
+        const h = `min(540px, ${Math.max(320, window.innerHeight - 92)}px)`;
+        if (window.innerWidth <= 480) Object.assign(box.style, {left:"8px",right:"auto",width:`${window.innerWidth - 16}px`,height:h});   // iframe "auto" genişlikte 300 px kalır, bu yüzden açık genişlik
+        else Object.assign(box.style, {left:SIDE === "left" ? "20px" : "auto",right:SIDE === "right" ? "20px" : "auto",width:"380px",height:h});
+      };
+      place(); window.addEventListener("resize", place);
       btn.onclick = () => { if (!box.src) box.src = SRC; box.style.display = box.style.display === "none" ? "block" : "none"; };
       document.body.append(btn, box);
     })();

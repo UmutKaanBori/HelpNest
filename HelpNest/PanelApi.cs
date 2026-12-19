@@ -87,6 +87,17 @@ public static class PanelApi
                 ORDER BY t.updated_at DESC LIMIT 300
                 """, ("$s", me.StoreId));
             var now = DateTime.UtcNow;
+            // Arama görüşmenin bütün mesajlarında yapılır (yalnızca son mesajda değil): ilk mesajdaki sipariş numarası ya da kod da bulunur.
+            var trCmp = System.Globalization.CultureInfo.GetCultureInfo("tr-TR").CompareInfo;
+            const System.Globalization.CompareOptions ci = System.Globalization.CompareOptions.IgnoreCase;
+            HashSet<string>? textHits = null;
+            if (!string.IsNullOrWhiteSpace(q))
+            {
+                string needle = q.Trim();
+                textHits = Rows(db, "SELECT m.ticket_id, m.message FROM ticket_messages m JOIN tickets t ON t.id=m.ticket_id WHERE t.store_id=$s", ("$s", me.StoreId))
+                    .Where(r => trCmp.IndexOf(Convert.ToString(r["message"]) ?? "", needle, ci) >= 0)
+                    .Select(r => Convert.ToString(r["ticket_id"])!).ToHashSet();
+            }
             var list = tickets.Select(t =>
             {
                 bool replied = Convert.ToInt64(t["agent_replied"]) == 1;
@@ -100,7 +111,7 @@ public static class PanelApi
                     waitingMinutes = waitMin, updatedAt = Convert.ToString(t["updated_at"]), risk = Risk(Convert.ToString(t["first_customer"]) ?? ""),
                 };
             }).Where(t => string.IsNullOrEmpty(status) || t.status == status)
-              .Where(t => string.IsNullOrWhiteSpace(q) || (t.customer + " " + t.lastMessage + " " + t.escalationReason).Contains(q, StringComparison.OrdinalIgnoreCase))
+              .Where(t => string.IsNullOrWhiteSpace(q) || textHits!.Contains(t.id ?? "") || trCmp.IndexOf(t.customer + " " + t.lastMessage + " " + t.escalationReason, q.Trim(), ci) >= 0)
               // Öncelik: temsilci bekleyen > riskli > en yeni
               .OrderBy(t => t.status == "waiting" ? 0 : t.status == "agent" ? 1 : t.status == "ai" ? 2 : 3)
               .ThenByDescending(t => t.status == "ai" ? t.risk ?? 0 : t.waitingMinutes).ToList();
