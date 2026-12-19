@@ -34,7 +34,7 @@ Step 'Ürünler (görsel modelin tanıdığı 12 ürün) ve görseller' { & $Py 
 Step 'Sayfalar, tarifler ve KVKK metni' { Wp @('demo-sayfalar') | Out-Host }
 Step 'Türkçe arayüz, sade menü, ana sayfa mağaza' { Wp @('demo-gorunum', (Join-Path $SourceWp 'wp-content\languages')) | Out-Host }
 Step 'Resmî Türkçe dil paketleri (internet varsa)' { Wp @('dil-paketi') | Out-Host }
-Step 'Manavınız deneyimi: demo bakiye, kargo, kuponlar, gerçek fotoğraflar, reklam bandı' { Wp @('demo-manav', "$Repo\frontend_web\img") | Out-Host }
+Step 'Manavınız deneyimi: demo bakiye, kargo, kuponlar, gerçek fotoğraflar, reklam bandı' { Wp @('demo-manav', "$PSScriptRoot\demo\fotograflar") | Out-Host }
 Step 'Demo müşteri hesapları' { Wp @('demo-hesaplar', $Accounts, $(if ($Basit) { $MusteriSifre } else { '' })) | Out-Host }
 Step 'Sentetik sipariş geçmişi (12 ay)' {
     $json = Join-Path $Repo '.test-runs\demo-siparisler.json'

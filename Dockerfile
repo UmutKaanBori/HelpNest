@@ -16,7 +16,6 @@ RUN groupadd --system helpnest && useradd --system --gid helpnest --home /app he
     && mkdir -p /data /app/model && chown -R helpnest:helpnest /data
 WORKDIR /app
 COPY --from=build /out/ HelpNest/
-COPY frontend_web/ frontend_web/
 COPY model/registry.json model/registry.json
 ENV ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_URLS="http://+:8080" \

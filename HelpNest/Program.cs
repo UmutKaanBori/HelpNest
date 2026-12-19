@@ -130,30 +130,9 @@ app.Use(async (context, next) =>
     catch (JsonException) { context.Response.StatusCode = 400; await context.Response.WriteAsJsonAsync(new { detail = "Geçersiz JSON verisi." }); }
     catch (Exception ex) { context.Response.StatusCode = 500; await context.Response.WriteAsJsonAsync(new { detail = ex.Message }); }
 });
-app.Use(async (context, next) =>
-{
-    int shopPort = int.TryParse(Environment.GetEnvironmentVariable("HELPNEST_SHOP_PORT"), out var configuredShopPort)
-        ? configuredShopPort : 8000;
-    if (context.Request.Path == "/" && context.Connection.LocalPort == shopPort)
-    {
-        context.Response.ContentType = "text/html; charset=utf-8";
-        await context.Response.SendFileAsync(Path.Combine(Directory.GetParent(resolvedHelpNestDir)!.FullName, "frontend_web", "index.html"));
-        return;
-    }
-    await next(context);
-});
 // Prompt 05: demo mağazanın bilgi sayfaları, robots.txt ve sitemap.xml (site haritası tarayıcısının hedefi).
 SiteKnowledgeApi.MapDemoShop(app, Directory.GetParent(resolvedHelpNestDir)!.FullName,
     () => int.TryParse(Environment.GetEnvironmentVariable("HELPNEST_SHOP_PORT"), out var sp) ? sp : 8000);
-app.UseStaticFiles(new StaticFileOptions
-{
-    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(Path.Combine(Directory.GetParent(resolvedHelpNestDir)!.FullName, "frontend_web")),
-    RequestPath = "/static"
-});
-foreach (var merchantPath in new[] { "/magaza-yonetim", "/magaza/yonetim" })
-    app.MapGet(merchantPath, () => Results.File(
-        Path.Combine(Directory.GetParent(resolvedHelpNestDir)!.FullName, "frontend_web", "admin.html"),
-        "text/html; charset=utf-8"));
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
