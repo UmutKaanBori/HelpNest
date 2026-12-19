@@ -18,7 +18,7 @@ public static class InsightsApi
             var today = DateTime.UtcNow.Date;
             var q = Insights.Questions(db, o.StoreId, root, useSample, today);
             var r = await SafeAsync(() => Insights.ReviewsAsync(db, o.StoreId, root, useSample, woo, today, ct), "Yorumlar alınamadı");
-            var d = await SafeAsync(() => Insights.DemandAsync(db, o.StoreId, root, useSample, woo, today, ct), "Talep tahmini için sipariş verisi alınamadı");
+            var d = await SafeAsync(() => Insights.DemandAsync(db, o.StoreId, root, useSample, woo, today, ct, openStoreDb), "Talep tahmini için sipariş verisi alınamadı");
             var sales = Recommend.Report(db, o.StoreId, new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc));
             var dj = d.Data == null ? default : JsonSerializer.SerializeToElement(d.Data);
             bool demandSynthetic = dj.ValueKind == JsonValueKind.Object && dj.TryGetProperty("synthetic", out var sy) && sy.GetBoolean();
