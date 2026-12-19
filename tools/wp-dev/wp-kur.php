@@ -16,6 +16,9 @@
 if ( PHP_SAPI !== 'cli' ) {
 	exit( 1 );
 }
+// Kurulum adımları komut satırından çalışır; ortak.ps1'deki max_execution_time=120 web sunucusu içindir. Uzun adımlar
+// (ör. demo-siparisler: 12 aylık ~7.000 sentetik sipariş) 120 saniyede kesilip yarım kalmasın.
+set_time_limit( 0 );
 $site = $argv[1];
 $step = $argv[2];
 $_SERVER['HTTP_HOST']   = parse_url( getenv( 'HELPNEST_WP_URL' ) ?: 'http://127.0.0.1:8090', PHP_URL_HOST ) . ':' . ( parse_url( getenv( 'HELPNEST_WP_URL' ) ?: 'http://127.0.0.1:8090', PHP_URL_PORT ) ?: 80 );
