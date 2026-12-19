@@ -68,7 +68,38 @@ function helpnest_verify_cart_token( $secret, $token, $now ) {
 	if ( (int) $json['p'] <= 0 || $q < 1 || $q > 20 || ! preg_match( '/^[0-9a-f]{16,64}$/', (string) $json['n'] ) ) {
 		return 'biçim';
 	}
-	return array( 'p' => (int) $json['p'], 'q' => $q, 'n' => (string) $json['n'], 'x' => (int) $json['x'] );
+	$t = isset( $json['t'] ) && is_string( $json['t'] ) && preg_match( '/^[A-Za-z0-9_-]{16,64}$/', $json['t'] ) ? $json['t'] : '';
+	return array( 'p' => (int) $json['p'], 'q' => $q, 'n' => (string) $json['n'], 'x' => (int) $json['x'], 't' => $t );
+}
+
+/**
+ * Sohbet görüşme kimlikleri listesine yenisini ekler (virgülle ayrılmış, en fazla 10, biçimi geçersiz olanlar atılır).
+ * Siparişe "_helpnest_tickets" olarak yazılır; HelpNest satış özetinde asistanın katkısını bu kimliklerle eşleştirir (misafir sipariş dahil).
+ *
+ * @param string $list   Mevcut liste.
+ * @param string $ticket Eklenecek kimlik.
+ */
+function helpnest_merge_tickets( $list, $ticket ) {
+	$out = array();
+	foreach ( array_merge( explode( ',', (string) $list ), array( (string) $ticket ) ) as $t ) {
+		$t = trim( $t );
+		if ( '' !== $t && preg_match( '/^[A-Za-z0-9_-]{16,64}$/', $t ) && ! in_array( $t, $out, true ) ) {
+			$out[] = $t;
+		}
+	}
+	return implode( ',', array_slice( $out, -10 ) );
+}
+
+/**
+ * İade kaydı tutarı (kuruş): HelpNest'teki talep tutarı, kalemin henüz iade edilmemiş kısmıyla sınırlanır.
+ *
+ * @param int $requested_kurus Talep tutarı (kuruş).
+ * @param int $line_total_kurus Kalemin sipariş tutarı (kuruş).
+ * @param int $already_kurus    Bu kalem için daha önce iade edilen tutar (kuruş, pozitif).
+ */
+function helpnest_refund_amount_kurus( $requested_kurus, $line_total_kurus, $already_kurus ) {
+	$left = max( 0, (int) $line_total_kurus - max( 0, (int) $already_kurus ) );
+	return max( 0, min( (int) $requested_kurus, $left ) );
 }
 /** HelpNest sunucu adresi: HTTPS ya da yerel HTTP, yol ve sorgu yok. Geçersizse boş dizge. */
 function helpnest_normalize_server_url( $url ) {

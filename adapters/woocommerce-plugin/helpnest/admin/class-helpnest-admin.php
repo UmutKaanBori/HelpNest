@@ -165,17 +165,17 @@ case 'helpnest-inbox':
 echo '<div id="helpnest-inbox" class="helpnest-split"><div class="helpnest-list"><p class="description">' . esc_html__( 'Yükleniyor…', 'helpnest' ) . '</p></div><div class="helpnest-detail"></div></div>';
 break;
 case 'helpnest-returns':
-echo '<p class="description">' . esc_html__( 'Görsel model yalnızca öneri verir; karar sizindir. Para iadesini onaydan sonra WooCommerce sipariş ekranındaki İade düğmesiyle yaparsınız; HelpNest para iadesi yapmaz.', 'helpnest' ) . '</p>';
+echo '<p class="description">' . esc_html__( 'Görsel model yalnızca öneri verir; karar sizindir. Onayladığınızda WooCommerce siparişine iade kaydı eklenebilir; para otomatik gönderilmez, ödemeyi siz yaparsınız. Ret kararı siparişe not olarak yazılır.', 'helpnest' ) . '</p>';
 echo '<div id="helpnest-returns" class="helpnest-split"><div class="helpnest-list"><p class="description">' . esc_html__( 'Yükleniyor…', 'helpnest' ) . '</p></div><div class="helpnest-detail"></div></div>';
 break;
 case 'helpnest-train':
-echo '<p class="description">' . esc_html__( 'Asistanın cevaplayamadığı sorular benzerliğe göre gruplanır. Bir gruba cevabı bir kez yazın; cevap bilgi bankasına eklenir.', 'helpnest' ) . '</p><div id="helpnest-train"></div>';
+echo '<p class="description">' . esc_html__( 'Asistana kendi soru-cevaplarınızı öğretin ve cevaplayamadığı müşteri sorularına cevap yazın.', 'helpnest' ) . '</p><div id="helpnest-train"></div>';
 break;
 case 'helpnest-insights':
 echo '<div id="helpnest-insights"><p class="description">' . esc_html__( 'Yükleniyor…', 'helpnest' ) . '</p></div>';
 break;
 case 'helpnest-models':
-echo '<p class="description">' . esc_html__( 'HelpNest sunucusunda çalışan modeller. Her model açılışta SHA-256 özetiyle doğrulanır.', 'helpnest' ) . '</p><div id="helpnest-models"></div>';
+echo '<div id="helpnest-models"><p class="description">' . esc_html__( 'Yükleniyor…', 'helpnest' ) . '</p></div>';
 break;
 default:
 echo '<div id="helpnest-overview"><p class="description">' . esc_html__( 'Yükleniyor…', 'helpnest' ) . '</p></div>';
@@ -239,6 +239,11 @@ return;
 </div>
 
 <div class="card helpnest-card">
+<h2><?php esc_html_e( 'Politika içeriği ve asistanın öğrendikleri', 'helpnest' ); ?></h2>
+<div id="helpnest-policy-content"><p class="description"><?php esc_html_e( 'Yükleniyor…', 'helpnest' ); ?></p></div>
+</div>
+
+<div class="card helpnest-card">
 <h2><?php esc_html_e( 'Widget görünümü', 'helpnest' ); ?></h2>
 <form id="helpnest-widget-form">
 <table class="form-table" role="presentation">
@@ -257,8 +262,7 @@ return;
 </div>
 
 <div class="card helpnest-card">
-<h2><?php esc_html_e( 'Ürünler ve görsel model', 'helpnest' ); ?></h2>
-<p class="description"><?php esc_html_e( 'Görsel model 12 meyve-sebzeyi tanır. Ürünlerinizi eşleştirin; eşleşmeyen ürünlerin iade fotoğrafları yalnızca sizin incelemeniz için talebe eklenir.', 'helpnest' ); ?></p>
+<h2><?php esc_html_e( 'Ürünler ve görsel iade modeli', 'helpnest' ); ?></h2>
 <div id="helpnest-classes"><p class="description"><?php esc_html_e( 'Yükleniyor…', 'helpnest' ); ?></p></div>
 </div>
 

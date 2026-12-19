@@ -246,6 +246,22 @@ public sealed class WooCommerceConnector : IStoreConnector
         return res;
     }
 
+    /// <summary>Genel bakış satış özeti: tarih aralığındaki siparişler (kimlik, numara, durum, toplam, müşteri kimliği, kalemler, meta). Ad, adres, e-posta alınmaz.</summary>
+    public async Task<List<JsonElement>> ListOrdersForSalesAsync(DateTime afterUtc, DateTime beforeUtc, int maxPages = 20, CancellationToken ct = default)
+    {
+        var list = new List<JsonElement>();
+        string after = Uri.EscapeDataString(afterUtc.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture));
+        string before = Uri.EscapeDataString(beforeUtc.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture));
+        for (int page = 1; page <= maxPages; page++)
+        {
+            var arr = await GetAsync($"orders?after={after}&before={before}&dates_are_gmt=true&per_page=100&page={page}&status=any&_fields=id,number,status,total,currency,customer_id,date_created_gmt,line_items,meta_data,refunds", ct);
+            if (arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() == 0) break;
+            foreach (var o in arr.EnumerateArray()) list.Add(o.Clone());
+            if (arr.GetArrayLength() < 100) break;
+        }
+        return list;
+    }
+
     /// <summary>Prompt 07: ürün yorumları (yorum metni, puan, tarih, ürün). Yorumcu adı ve e-postası istenmez; metin maskelenerek işlenir.</summary>
     public async Task<List<ReviewIn>> ListReviewsAsync(DateTime afterUtc, int maxPages = 20, CancellationToken ct = default)
     {

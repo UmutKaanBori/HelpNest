@@ -327,3 +327,24 @@ Mağaza: http://127.0.0.1:8010 · Yönetim konsolu: http://127.0.0.1:5090
 - **Ölçüm (yerel, gerçek tarayıcı):** müşteri mesajı panelde 49 ms'de, temsilci yanıtı widget'ta 41 ms'de görünüyor (önceden 4 ve 3,5 sn'ye kadar). Temsilci yanıtı yine panelin **Gelen Kutusu** görünümünden gönderilir.
 - **Sınır:** Olay merkezi tek sunucu içindir (yerel kurulum ve tek Docker kapsayıcısı). Birden fazla sunucu çalıştırılırsa istemciler 30 sn'lik yedek yoklamayla yine güncel kalır.
 - **Testler:** entegrasyon (panel akışı, yetkisiz istek, mağazalar arası ayrım, nabız), smoke (temsilci yanıtı gerçek sunucuda widget'a olay olarak gider), izolasyon (A'nın anahtarıyla B'nin görüşmesine abone olunamaz).
+## WordPress yönetim paneli iyileştirmeleri (eklenti 1.1.0)
+- **Genel bakış: satış ve asistanın katkısı.** Yeni `GET /api/sales/summary` uç noktası WooCommerce siparişlerini canlı okur (60 sn önbellek). Dönüşte ciro, sipariş, ortalama sepet, günlük ciro grafiği, en çok satan 5 ürün, iptal/iade/bekleyen sayıları ve sentetik veri uyarısı var. Dönem seçimi 7/30/90 gün.
+- **Asistanın katkısı veritabanından.** Webhook yerelde teslim edilmediği için (WP-Cron kapalı) katkı daha önce hiç yazılmıyordu. Artık sipariş okunurken `Recommend.Attribute` çağrılıyor (tekrar çağrılabilir). 7 günlük pencere sipariş tarihine göre. Misafir siparişleri için eklenti, sohbetten sepete eklenen ürünün görüşme kimliğini 7 günlük birinci taraf çereze, sipariş verilince `_helpnest_tickets` sipariş metasına yazıyor (klasik ve blok ödeme sayfası). Sayı yalnızca ödenmiş/hazırlanan siparişlerden. Nedensellik notu korunuyor.
+- **Kurulum.**
+  - "Politika içeriği ve asistanın öğrendikleri" bölümü (`GET /api/policies/content`) eklendi. Yüklenen belgeler, asistanın uyguladığı kurallar (iade süresi, kargo, ücretsiz kargo sınırı), belgeden çıkarılan kurallar ve belgedeki cümleleri gösteriyor. Onay bekleyen kurallar buradan onaylanabiliyor ya da reddedilebiliyor. Belge metni aranabilir ve 20'li sayfalarda.
+  - "Ürünler ve görsel iade modeli" bölümü artık ne olduğunu açıklıyor: WooCommerce ürünlerinin görsel modelin tanıdığı 12 meyve-sebzeyle eşleştirilmesi. Liste aranabilir, filtrelenebilir ve 20'li sayfalarda. Seçimler sayfa değişince kaybolmuyor.
+- **Gelen kutusu.** Durum sekmeleri ve sayıları, sunucu tarafı arama, 20'li sayfalama, son hareket tarihi ve "x dk önce", bekleme süresi ve risk rozeti eklendi. Ayrıntıda başlangıç zamanı, mesaj saatleri ve asistan özeti görünüyor.
+- **İade talepleri.**
+  - Durum sekmeleri, talep ve karar tarihleri, 20'li sayfalama ve tarihli zaman çizelgesi (talep → karar → WooCommerce iade kaydı) eklendi.
+  - Onayda varsayılan olarak işaretli bir kutu var: "WooCommerce'te iade kaydı oluştur (para hareketi yok)". Yeni eklenti rotası `POST /helpnest/v1/return-refund/{id}` talebi HelpNest'ten imzalı okur ve yalnızca `onaylandi` durumunda çalışır. Kaydı `wc_create_refund` ile açar: `refund_payment=false`, `restock_items=false`. Tutar, kalemin henüz iade edilmemiş kısmıyla sınırlı. Aynı talep için ikinci kayıt açılmıyor (sipariş metası ve kilit). Kayıt `woocommerce_order_refunded` kancasını tetikliyor ve talep "İade edildi" oluyor.
+  - Ret kararı siparişe not olarak yazılıyor (önceden de öyleydi). HelpNest WooCommerce iade API'sini hâlâ hiç çağırmıyor.
+- **Asistanı eğit.** "+ Soru ekle" ile kendi soru-cevabınızı eklemek mümkün. Liste (`GET /api/faqs`) düzenle/sil düğmeleriyle geliyor. Silme, eklenti vekiline eklenen DELETE yöntemiyle çalışıyor. Cevaplanamayan soru grupları açıklamalı; soru metni eklemeden önce düzeltilebiliyor.
+- **Modeller.**
+  - Ayrıntılı kayıt tablosunun yerine sade bir liste var (`GET /api/models/overview`): ne yapar, nerede kullanılır, kullanımda mı, ölçüm.
+  - NestLM için mağaza başına aç/kapa anahtarı eklendi (`GET/PUT /api/llm-settings`, tablo `hn.store_llm_settings`). Kayıt yoksa `HELPNEST_LLM_MODE` geçerli. Sunucu `off` ile başlatıldıysa mağaza ayarı dil modelini açamıyor (üst sınır; arayüzde açıklanıyor). Anahtar widget sohbetindeki yeniden ifade, serbest NestLM cevabı ve ajan yönlendirmesi için geçerli. İşlem seçimi yine yalnızca niyet modelinde.
+- **Güvenlik.** Yeni uç noktaların hepsi oturum ve mağaza izolasyonuyla çalışıyor ve `tests/isolation-endpoints.json` içinde sınıflandırıldı. Vekil izin listesine yalnızca bu yollar eklendi.
+- **Testler.**
+  - Entegrasyon 528 doğrulama. Yeni testler: misafir siparişinin görüşme kimliğiyle eşleşmesi, sipariş tarihi penceresi, satış özeti, NestLM mağaza anahtarı ve sunucu üst sınırı.
+  - Eklenti testleri 24 (görüşme kimliği listesi, iade kaydı tutar sınırı).
+  - Değerlendirme kapısı geçti (yanlış işlem 0, injection 0). Smoke geçti, izolasyon 212.
+  - Prova 13/13: onay → WooCommerce iade kaydı → "İade edildi"; HelpNest iade API'si çağrısı yok. Mobil 5/5. Yeni `tests/wp-e2e/yonetim.py` 24/24.

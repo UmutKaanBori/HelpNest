@@ -27,7 +27,7 @@ Aşağıdaki "Sonuçlar" tablosu ilk sürümün ölçümüdür; `results.json` b
 
 "Önce" değerleri bu güncellemeden hemen önceki kodla yeniden ölçüldü. Testte "uydurma" sayılan tek cevap "yurt dışına gönderim yapıyor musunuz" sorusuna verilen "bu ilçelerin dışındaki adreslere şimdilik gönderim yapamıyoruz" cümlesidir.
 
-**Pilot mağaza, baştan sona** (`tools/pilot-test.ps1`, `eval/pilot/sorular.jsonl`, gerçek sohbet ucu): 216 sorunun 210'u doğru, uydurma yok (kupon soruları ve pilotun güncel sayfalarıyla). Anlam modeli (`model/embedding/`, Git dışı) kurulu değilken, kupon soruları eklenmeden önceki 203 soruluk sette 192/203.
+**Pilot mağaza, baştan sona** (`tools/pilot-test.ps1`, `eval/pilot/sorular.jsonl`, gerçek sohbet ucu): 224 sorunun 217'si doğru, uydurma yok (kupon soruları ve pilotun güncel sayfalarıyla). Anlam modeli (`model/embedding/`, Git dışı) kurulu değilken, kupon soruları eklenmeden önceki 203 soruluk sette 192/203.
 
 **Dürüstlük notu:** Bu sayılar ayar yapılan sorularda ölçüldü. `test`, `blind` ve `blind2` bölümlerinin hataları da görülüp sözlük genişletildi; site test bölümünün uydurmaları da incelendi. Daha önce görülmemiş sorulardaki ilk ölçüm `blind` için 35/53 (%66), `blind2` için 39/55 (%71) idi. Yeni bir müşteri sorusunda beklenen başarı bu ikinci sayıya yakındır; `blind2` hatalarının çoğu yanlış cevap değil, temsilci önerisiydi (10 cevapsız, 4 yanlış, 2 uydurma).
 

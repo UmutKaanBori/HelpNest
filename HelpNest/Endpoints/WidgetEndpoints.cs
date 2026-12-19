@@ -335,6 +335,9 @@ sealed partial class HelpNestEndpoints
                         clearPending.ExecuteNonQuery();
                     }
                     bool humanRequested = folded.Contains("temsilci") || folded.Contains("canli destek") || folded.Contains("insanla gorus");
+                    // Dil modeli (NestLM) ayarı mağaza başına: WordPress → HelpNest → Modeller ekranındaki anahtar; ayar yoksa HELPNEST_LLM_MODE (sunucuda off ise kapalı).
+                    LlmMode storeLlm;
+                    using (var llmDb = new StoreDb(ManavDbPath(), dbPath)) storeLlm = LlmSettings.ForStore(llmDb, st.Value.StoreId);
                     // Selamlama, "neler yapabilirsin", teşekkür, sepet içeriği ve para/injection talepleri: sabit, kaynaksız cevap (hiçbir araç çalışmaz).
                     string? quick = humanRequested || pendingReason != "" ? null : WidgetSmallTalk.Reply(cleanMsg);
                     string? productMiss = null;
@@ -383,13 +386,13 @@ sealed partial class HelpNestEndpoints
                         // NestLM (HELPNEST_LLM_MODE içinde rephrase): yalnızca kaynak cümleden oluşan cevap doğallaştırılır; Rephraser.Check
                         // yeni sayı/olgu ya da ters anlam bulursa özgün cümle kalır. Bu yolda NestLM işlem aracı (sipariş/iade/iptal) seçmez.
                         string okText = ok.Text;
-                        if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && ok.Sources.Count > 0 && !okText.Contains('\n') && !Rephraser.ScopeSensitive(okText)
+                        if (storeLlm.HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && ok.Sources.Count > 0 && !okText.Contains('\n') && !Rephraser.ScopeSensitive(okText)
                             && okText == string.Join(' ', ok.Sources.Select(s => s.Quote)))
                             okText = await Rephraser.ApplyAsync(llmProvider, okText, cleanMsg, ct);
                         // Koşul/tutar içeren cevap NestLM'e yeniden yazdırılmaz; bunun yerine NestLM yalnızca kısa bir giriş cümlesi yazar,
                         // kaynak cümleler aynen kalır (Rephraser.IntroAsync denetimi: sayı, olumsuzluk, vaat, soru yok).
                         string label = PolicyAnswerer.SourceLabel(ok);
-                        if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && okText == ok.Text && !System.Text.RegularExpressions.Regex.IsMatch(cleanMsg, @"\w*\d\w*"))
+                        if (storeLlm.HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && okText == ok.Text && !System.Text.RegularExpressions.Regex.IsMatch(cleanMsg, @"\w*\d\w*"))
                         {
                             string? intro = await Rephraser.IntroAsync(llmProvider, okText, cleanMsg, ct);
                             if (intro != null) { okText = intro + " " + okText; label += " · NestLM"; }
@@ -526,7 +529,7 @@ sealed partial class HelpNestEndpoints
                     }
                     // Serbest NestLM cevabı yalnızca dil modeli kademesi açıkken (HELPNEST_LLM_MODE içinde cascade), mağaza belgesinden en az bir parça bulunduysa
                     // ve cevap sadakat (kaynakta olmayan sayı/tutar/süre yok), talimat ve bağlantı denetiminden geçerse kullanılır; aksi hâlde temsilci teklifi kalır.
-                    if (pred.Escalate && !acceptedHandoff && !humanRequested && orderReply == null && LlmSettings.FromEnv().HasFlag(LlmMode.Cascade))
+                    if (pred.Escalate && !acceptedHandoff && !humanRequested && orderReply == null && storeLlm.HasFlag(LlmMode.Cascade))
                     {
                         var chunkRows = PdfKnowledgeService.SearchChunks(db, st.Value.StoreId, cleanMsg, topK: 3).ToList();
                         var chunks = chunkRows

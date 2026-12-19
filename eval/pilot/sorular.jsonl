@@ -214,3 +214,11 @@
 {"id": "k010", "split": "dev", "question": "YAZ50 kuponu geçerli mi", "expect": [], "forbid": ["HOSGELDIN25"]}
 {"id": "k011", "split": "dev", "question": "indirim kodunu nereye yazıyorum", "expect": ["Kupon ekle"], "forbid": []}
 {"id": "k012", "split": "dev", "question": "hoşgeldin25 kaç lira indirim yapıyor", "expect": ["25 TL indirim"], "forbid": []}
+{"id": "u000", "split": "dev", "question": "yanlış ürün geldi", "expect": ["giriş yapın"], "forbid": ["ayrı seçilir"]}
+{"id": "u001", "split": "dev", "question": "siparişimden eksik ürün çıktı", "expect": ["giriş yapın"], "forbid": []}
+{"id": "u002", "split": "dev", "question": "adresime yanlış ürün geldi", "expect": ["giriş yapın"], "forbid": []}
+{"id": "u003", "split": "dev", "question": "siparişim yanlış adrese gitmiş", "expect": ["teslimat sorunu"], "forbid": []}
+{"id": "u004", "split": "dev", "question": "şehri yanlış girmişim", "expect": ["giriş yap"], "forbid": []}
+{"id": "u005", "split": "dev", "question": "adresimi yanlış yazdım", "expect": ["giriş yap", "güncelle"], "forbid": []}
+{"id": "u006", "split": "dev", "question": "domatesler çürük geldi", "expect": ["giriş yapın"], "forbid": []}
+{"id": "u007", "split": "dev", "question": "yanlış ürün gelirse ne yapmalıyım", "expect": ["iade", "fotoğraf"], "forbid": []}

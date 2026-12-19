@@ -143,7 +143,7 @@ public static class WooReturnsApi
             var photos = Enumerable.Range(1, count).Select(n => new { n, token = files.Sign(o.StoreId, WooReturns.Category, WooReturns.PhotoName(id, n), TimeSpan.FromMinutes(5)) }).ToList();
             return Results.Ok(new
             {
-                id, orderId = r["order_id"], orderNumber = r["order_number"], customerId = r["customer_id"], productName = r["product_name"], quantity = r["quantity"],
+                id, orderId = r["order_id"], orderNumber = r["order_number"], lineId = r["line_id"], productId = r["product_id"], customerId = r["customer_id"], productName = r["product_name"], quantity = r["quantity"],
                 lineTotalKurus = r["line_total_kurus"], reason = r["reason"], reasonTr = WooReturns.ReasonTr.GetValueOrDefault(Convert.ToString(r["reason"])!, ""),
                 description = r["description"], status = r["status"], statusTr = WooReturns.StatusTr.GetValueOrDefault(Convert.ToString(r["status"])!, ""),
                 suggestion = JsonSerializer.Deserialize<JsonElement>(Convert.ToString(r["suggestion_json"])!), decisionReason = r["decision_reason"],

@@ -39,6 +39,19 @@ sealed partial class HelpNestEndpoints
             var resolver = new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath);
             try { return resolver.GetConnectionInfo(store).ConnectorType == "woocommerce" ? resolver.Resolve(store) : null; } catch (StoreError) { return null; }
         });
+        // WordPress yönetim paneli: satış özeti, politika içeriği, SSS listesi, NestLM anahtarı, model özeti.
+        AdminApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), OpenDb, projectRoot, req =>
+        {
+            var auth = RequireAuth(req);
+            if (auth == null) return null;
+            using var db = OpenDb();
+            var st = GetStoreByOwner(db, auth.Value.UserId);
+            return st == null ? null : (auth.Value.UserId, st.Value.StoreId);
+        }, store =>
+        {
+            var resolver = new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath);
+            try { return resolver.GetConnectionInfo(store).ConnectorType == "woocommerce" ? resolver.Resolve(store) : null; } catch (StoreError) { return null; }
+        });
         SiteKnowledgeApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), dbPath, projectRoot, app.Environment.IsDevelopment(), req =>
         {
             var auth = RequireAuth(req);
