@@ -34,7 +34,9 @@ Step 'Manavınız deneyimi: demo bakiye, kargo, kuponlar, gerçek fotoğraflar, 
 Step 'Demo müşteri hesapları' { Wp @('demo-hesaplar', $Accounts, $(if ($Basit) { $MusteriSifre } else { '' })) | Out-Host }
 Step 'Sentetik sipariş geçmişi (12 ay)' {
     $json = Join-Path $Repo '.test-runs\demo-siparisler.json'
-    & $Py "$Repo\ml\data\generate_orders.py" --out "$Repo\ml\data\out" --woo-json $json --woo-limit 0 | Out-Null
+    # Geçmiş bugüne kadar uzanır: son 12 tam ay (talep tahmini en az 8 haftalık yakın geçmiş ister; sabit 2025 başlangıcı yıllar geçtikçe eskir).
+    $basla = (Get-Date -Day 1).AddMonths(-12).ToString('yyyy-MM-dd')
+    & $Py "$Repo\ml\data\generate_orders.py" --start $basla --out "$Repo\ml\data\out" --woo-json $json --woo-limit 0 | Out-Null
     $args2 = @('demo-siparisler', $json); if ($SiparisSayisi -gt 0) { $args2 += $SiparisSayisi }
     Wp $args2 | Out-Host
 }
