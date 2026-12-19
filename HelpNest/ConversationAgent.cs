@@ -575,13 +575,16 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
     /// </summary>
     public static async Task WarmAsync(ILLMProvider llm, CancellationToken ct = default)
     {
-        if (!LlmSettings.FromEnv().HasFlag(LlmMode.Cascade)) return;
+        if (LlmSettings.FromEnv() == LlmMode.Off) return;
         string prompt = JsonSerializer.Serialize(new
         {
             state = new { Intent = "", Status = "", items = 0, Missing = "", summary = "" },
             message = "şehri yanlış girmişim"
         });
-        for (int i = 0; i < 2; i++)
+        // Giriş cümlesi yönergesi de bir kez ısıtılır (ilk fiyat/kural sorusunda 5 sn sınırı aşılmasın).
+        if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase))
+            await Rephraser.IntroAsync(llm, "Standart kargo ücreti 49,90 TL'dir.", "kargo ücreti ne kadar", ct, TimeSpan.FromSeconds(120));
+        for (int i = 0; i < 2 && LlmSettings.FromEnv().HasFlag(LlmMode.Cascade); i++)
         {
             try
             {
@@ -661,13 +664,13 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         var product = MatchProduct(products, folded, allowTypo: true, out var ambiguousProducts);
         bool fastOrder = product != null && (safePurchaseCue || Number(folded) > 0 && !message.Contains('?') && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres"));
         bool defectReturnCue = !message.Contains('?')
-            && HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli")
+            && (HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli") || Has(folded, "yanlis urun", "eksik urun", "eksik geldi"))
             && !Has(folded, "politika", "kural", "sart", "kosul", "kac gun", "ne olur", "nasil");
         bool addressCue = !message.Contains('?')
             && (HasWord(folded, "adres") && !HasWord(folded, "kargo", "politika", "kural", "nasil")
                 && HasWord(folded, "degistir", "guncelle", "yeni", "duzelt")
                 // "şehri yanlış girmişim", "ilçeyi yanlış yazdım": adres düzeltme (NestLM'e bırakılmaz; kesin ve anında).
-                || Regex.IsMatch(folded, @"\b(sehri|sehir|ilceyi|ilce|adresi|adresimi|adres|sokagi|mahalleyi|posta kodunu)\b.{0,20}\byanlis\b|\byanlis\b.{0,12}\b(sehir|ilce|adres|sokak|mahalle)\w*"));   // "201'in adresini göster" adres değişikliği değildir
+                || Regex.IsMatch(folded, @"\b(sehri|ilceyi|adresi|adresimi|sokagi|mahalleyi|posta kodunu)\s+yanlis\s+(gir|yaz)\w*|\byanlis\s+(sehir|ilce|adres|sokak|mahalle)(i|imi)?\s+(gir|yaz)\w*"));   // "201'in adresini göster" adres değişikliği değildir
         bool newOrderCue = !message.Contains('?') && !HasWord(folded, "iptal", "adres", "temsilci", "curuk", "bozuk") && !Has(folded, "iade")
             && HasWord(folded, "siparis") && HasWord(folded, "yeni", "vermek", "vereyim", "olustur", "olusturmak", "istiyorum", "almak", "baslat");
         bool cancelOrderCue = !message.Contains('?') && !Has(folded, "iade")
