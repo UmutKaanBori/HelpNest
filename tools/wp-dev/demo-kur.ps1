@@ -33,6 +33,7 @@ Step 'Mağaza ayarları ve çevrimdışı ödeme' { Wp @('demo-ayar') | Out-Host
 Step 'Ürünler (46) ve görseller' { & $Py "$Repo\ml\data\generate_orders.py" --sample-products "$Repo\adapters\woocommerce-plugin\sample-products.csv" | Out-Null; Wp @('demo-urunler', "$Repo\adapters\woocommerce-plugin\sample-products.csv", "$PSScriptRoot\demo\gorseller") | Out-Host }
 Step 'Sayfalar, tarifler ve KVKK metni' { Wp @('demo-sayfalar') | Out-Host }
 Step 'Türkçe arayüz, sade menü, ana sayfa mağaza' { Wp @('demo-gorunum', (Join-Path $SourceWp 'wp-content\languages')) | Out-Host }
+Step 'Resmî Türkçe dil paketleri (internet varsa)' { Wp @('dil-paketi') | Out-Host }
 Step 'Manavınız deneyimi: demo bakiye, kargo, kuponlar, gerçek fotoğraflar, reklam bandı' { Wp @('demo-manav', "$Repo\frontend_web\img") | Out-Host }
 Step 'Demo müşteri hesapları' { Wp @('demo-hesaplar', $Accounts, $(if ($Basit) { $MusteriSifre } else { '' })) | Out-Host }
 Step 'Sentetik sipariş geçmişi (12 ay)' {

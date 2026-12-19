@@ -223,6 +223,17 @@ add_filter( 'woocommerce_package_rates', function ( $rates ) {
 	return $free ? $free : $rates;
 }, 100 );
 
+// SSS sayfasındaki kural: en az sipariş tutarı 100 TL (kargo hariç ara toplam). Klasik ve blok sepet/ödeme bu kancayı kullanır.
+add_action( 'woocommerce_check_cart_items', function () {
+	if ( ! function_exists( 'WC' ) || ! WC()->cart || WC()->cart->is_empty() ) {
+		return;
+	}
+	$min = 100;
+	if ( (float) WC()->cart->get_displayed_subtotal() < $min ) {
+		wc_add_notice( sprintf( 'En az sipariş tutarımız %s. Sepetinize biraz daha ürün ekleyin.', wp_strip_all_tags( wc_price( $min ) ) ), 'error' );
+	}
+} );
+
 // ---------- Bakiyenin görünmesi ----------
 
 /** Üst bardaki hesap simgesinin yanında bakiye (Manavınız'daki "Bakiye: … TL" rozeti). */

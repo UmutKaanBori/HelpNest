@@ -434,8 +434,50 @@ if ( 'demo-manav' === $step ) {
 			. '<p>Demo bakiye ile ödemede kart bilgisi istenmez ve saklanmaz.</p>';
 		wp_update_post( wp_slash( array( 'ID' => $odeme->ID, 'post_content' => $html ) ) );
 	}
+	// Kampanyalar sayfası: sohbet asistanı kupon sorularını (HOSGELDIN25, KAL30) siteyi öğrenirken bu sayfadan cevaplar.
+	$kamp = array(
+		'post_title'   => 'Kampanyalar ve Kuponlar',
+		'post_name'    => 'kampanyalar-ve-kuponlar',
+		'post_status'  => 'publish',
+		'post_type'    => 'page',
+		'post_content' => '<h2>Geçerli kuponlar</h2>'
+			. '<p>HOSGELDIN25 kuponu 250 TL ve üzeri sepetlerde 25 TL indirim sağlar.</p>'
+			. '<p>KAL30 kuponu 150 TL ve üzeri sepetlerde 30 TL indirim sağlar.</p>'
+			. '<p>Her kupon her müşteri hesabında yalnızca bir kez kullanılabilir ve aynı siparişte tek kupon geçerlidir.</p>'
+			. '<p>Kupon kodunu sepet ya da ödeme sayfasındaki "Kupon ekle" alanına yazmanız yeterlidir.</p>'
+			. '<h2>Ücretsiz kargo</h2>'
+			. '<p>Kargo ücreti 49,90 TL\'dir; 250 TL ve üzeri siparişlerde kargo ücretsizdir.</p>'
+			. '<h2>Demo bakiye</h2>'
+			. '<p>Her yeni hesaba 1.000 TL demo bakiye tanımlanır. Güncel bakiyenizi üst bardaki hesap simgesinin yanında ve Hesabım sayfasında görebilirsiniz.</p>',
+	);
+	$kf = get_page_by_path( 'kampanyalar-ve-kuponlar' );
+	if ( $kf ) { $kamp['ID'] = $kf->ID; wp_update_post( wp_slash( $kamp ) ); } else { wp_insert_post( wp_slash( $kamp ) ); }
 	flush_rewrite_rules();
 	echo 'manav tamam foto=', $photos, "\n";
+	exit( 0 );
+}
+if ( 'dil-paketi' === $step ) {
+	// Resmî Türkçe dil paketleri (WordPress çekirdeği, WooCommerce, tema): sepet/ödeme bloklarındaki ve hesap menüsündeki İngilizce
+	// metinler ("Subtotal", "Log out", kupon hataları…) bunlarla Türkçeleşir. İnternet yalnızca bu adımda gerekir; inen dosyalar
+	// wp-content/languages altında kalır, sunum internetsiz çalışır. İnternet yoksa uyarı verip çıkar (kurulumu durdurmaz).
+	if ( ! defined( 'FS_METHOD' ) ) { define( 'FS_METHOD', 'direct' ); }
+	require_once ABSPATH . 'wp-admin/includes/file.php'; require_once ABSPATH . 'wp-admin/includes/misc.php';
+	require_once ABSPATH . 'wp-admin/includes/translation-install.php'; require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+	require_once ABSPATH . 'wp-admin/includes/plugin.php'; require_once ABSPATH . 'wp-admin/includes/update.php';
+	WP_Filesystem();
+	update_option( 'WPLANG', 'tr_TR' );
+	$core = wp_download_language_pack( 'tr_TR' );
+	if ( ! $core ) { fwrite( STDERR, "dil paketi indirilemedi (internet yok?); mevcut çeviriler kullanılacak\n" ); exit( 0 ); }
+	delete_site_transient( 'update_plugins' ); delete_site_transient( 'update_themes' );
+	wp_update_plugins(); wp_update_themes();
+	$updates = wp_get_translation_updates();
+	$n = 0;
+	if ( $updates ) {
+		$up = new Language_Pack_Upgrader( new Automatic_Upgrader_Skin() );
+		$res = $up->bulk_upgrade( $updates, array( 'clear_update_cache' => true ) );
+		$n = is_array( $res ) ? count( array_filter( $res, function ( $r ) { return $r && ! is_wp_error( $r ); } ) ) : 0;
+	}
+	echo 'dil cekirdek=', $core, ' paket=', $n, "\n";
 	exit( 0 );
 }
 if ( 'demo-hesaplar' === $step ) {
