@@ -393,7 +393,9 @@ public static class CustomerOrderAssistant
         IStoreConnector connector, string level, DateTimeOffset now, CancellationToken ct, string? fallbackIntent = null)
     {
         // fallbackIntent: kurallar ve lr niyet bulamadığında NestLM'in dolaylı mesajdan çıkardığı niyet (yalnızca create_return / order_status).
-        string? intent = PersonalIntent(message, model) ?? (fallbackIntent is "create_return" or "order_status" ? fallbackIntent : null);
+        // İade niyeti (kural ya da NestLM) adres sözcüğünden ("adresime yanlış ürün geldi") önce gelir.
+        string? intent = fallbackIntent == "create_return" ? "create_return"
+            : PersonalIntent(message, model) ?? (fallbackIntent == "order_status" ? fallbackIntent : null);
         long? orderId = ExtractOrderId(message);
         // Asistan sipariş numarası sorduysa ve müşteri yalnızca numara yazdıysa iade akışı sürer (niyet modeli tek başına numarayı yorumlayamaz).
         AuditLog.EnsureSchema(db);

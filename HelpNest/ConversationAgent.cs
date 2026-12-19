@@ -664,7 +664,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         var product = MatchProduct(products, folded, allowTypo: true, out var ambiguousProducts);
         bool fastOrder = product != null && (safePurchaseCue || Number(folded) > 0 && !message.Contains('?') && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres"));
         bool defectReturnCue = !message.Contains('?')
-            && (HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli") || Has(folded, "yanlis urun", "eksik urun", "eksik geldi"))
+            && (HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli") || Has(folded, "yanlis urun", "eksik urun", "eksik geldi", "eksik gelmis", "eksik cikti", "eksik gonder", "urun eksik"))
             && !Has(folded, "politika", "kural", "sart", "kosul", "kac gun", "ne olur", "nasil");
         bool addressCue = !message.Contains('?')
             && (HasWord(folded, "adres") && !HasWord(folded, "kargo", "politika", "kural", "nasil")
@@ -682,7 +682,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         string modelAddress = "";
 
         bool deterministicHit = defectReturnCue || addressCue || newOrderCue || cancelOrderCue
-            || HasWord(folded, "temsilci") || Has(folded, "canli destek", "insanla gorus", "iade etmek", "iade istiyorum", "iade yapmak")
+            || HasWord(folded, "temsilci") || Has(folded, "canli destek", "insanla gorus", "iade etmek", "iade istiyorum", "iade yapmak", "yanlis adrese", "baska adrese", "yanlis kisiye")
             || state.Status == "AWAITING_CONFIRMATION" && Yes(folded)
             || state.Intent == "change_address" && state.Status == "DRAFT" && message.Trim().Length >= 10
             || state.Intent == "cancel_order" && state.Status == "DRAFT" && Number(folded) > 0
@@ -725,10 +725,17 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             return Finish("Hangi ürünü kastettiniz: " + string.Join(" veya ", ambiguousProducts) + "?");
         }
 
-        if (action == "human" || HasWord(folded, "temsilci") || Has(folded, "canli destek", "insanla gorus"))
+        // "Siparişim yanlış adrese gitmiş": adres değişikliği değil teslimat sorunu; temsilci teklifi.
+        bool wrongDelivery = Has(folded, "yanlis adrese", "baska adrese", "yanlis kisiye");
+        if (action == "human" || wrongDelivery || HasWord(folded, "temsilci") || Has(folded, "canli destek", "insanla gorus"))
         {
             state.PausedIntent = state.Intent; state.PausedStatus = state.Status;
-            state.PendingHandoffReason = "Müşteri insan desteği istedi";
+            state.PendingHandoffReason = wrongDelivery ? "Sipariş yanlış adrese teslim edilmiş olabilir" : "Müşteri insan desteği istedi";
+            if (wrongDelivery)
+            {
+                state.Intent = "handoff"; state.Status = "AWAITING_CONFIRMATION";
+                return Finish("Siparişinizin yanlış adrese gitmesi teslimat sorunu; bunu bir müşteri temsilcisinin incelemesi gerekiyor. Temsilciye aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", "Temsilci");
+            }
             state.Intent = "handoff"; state.Status = "AWAITING_CONFIRMATION";
             return Finish("Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", "Temsilci");
         }
@@ -785,8 +792,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
 
         if (action == "return" || defectReturnCue)
-            // CustomerOrderAssistant fotoğraflı iade formunu veya giriş bağlantısını açar. NestLM kararıysa lr niyeti boş kalsa da iade yolu açılır.
-            return new(false, Tool: action == "return" && !defectReturnCue ? "intent:create_return" : "");
+            // CustomerOrderAssistant fotoğraflı iade formunu veya giriş bağlantısını açar. Kural ya da NestLM kararı iade niyetini aktarır:
+            // lr niyeti boş kalsa ya da mesajda "adresime" geçse de iade yolu açılır.
+            return new(false, Tool: "intent:create_return");
         if (action == "order_status")
             return new(false, Tool: "intent:order_status");   // Sipariş listesi/durumu CustomerOrderAssistant'tan (salt okuma).
 

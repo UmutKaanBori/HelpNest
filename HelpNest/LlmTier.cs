@@ -209,7 +209,7 @@ public static class Rephraser
         (await ApplyDetailedAsync(llm, source, question, ct, timeout).ConfigureAwait(false)).Text;
     // Giriş soruyu yanıtlamamalı ("Evet, kupon var."): yanlış bir evet/hayır denetimden geçebilir.
     static readonly Regex IntroAnswers = new(@"^(evet|hayir|tabii|elbette|maalesef)\b|\b(var|yok|mevcut|gecerli|gecersiz|gecerlidir|yoktur)\b", RegexOptions.Compiled);
-    static readonly Regex IntroForbidden = new(@"\d|\b(ucretsiz|bedava|garanti\w*|indirim\w*|hediye\w*|kesin\w*|hemen iade|para iade\w*|ozur\w*)\b", RegexOptions.Compiled);
+    static readonly Regex IntroForbidden = new(@"\d|\b(ucretsiz|bedava|garanti\w*|indirim\w*|hediye\w*|kesin\w*|hemen iade|para iade\w*|ozur\w*|hata\w*|kabul\w*|sorumlu\w*|kusur\w*)\b", RegexOptions.Compiled);
 
     /// <summary>
     /// NestLM'in cevaba eklediği kısa giriş cümlesi ("Kargo ücretiyle ilgili bilgiyi paylaşayım."). Kaynak cümleler değişmez; giriş
