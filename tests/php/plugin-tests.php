@@ -71,5 +71,17 @@ check( 'imza' === helpnest_verify_cart_token( 'başka', $good, 1900000000 ), 'ca
 check( 'imza' === helpnest_verify_cart_token( 'gizli', substr( $good, 0, -1 ) . ( 'a' === substr( $good, -1 ) ? 'b' : 'a' ), 1900000000 ), 'tampered cart token is rejected' );
 check( 'süresi dolmuş' === helpnest_verify_cart_token( 'gizli', $good, 2000000001 ), 'expired cart token is rejected' );
 check( 'biçim' === helpnest_verify_cart_token( 'gizli', 'merhaba', 1 ) && 'biçim' === helpnest_verify_cart_token( 'gizli', hn_cart_token( 'gizli', 42, 500, 2000000000, 'abcdef0123456789' ), 1 ), 'unsigned or out-of-range cart token is rejected' );
+check( '' === $ok['t'], 'malformed conversation id in a cart token is dropped (short "tk")' );
+$tb   = 'c1.' . helpnest_base64url( json_encode( array( 'p' => 42, 'q' => 1, 't' => 'abcdef0123456789abcd', 'x' => 2000000000, 'n' => 'abcdef0123456789' ) ) );
+$tok  = helpnest_verify_cart_token( 'gizli', $tb . '.' . hash_hmac( 'sha256', 'cart|' . $tb, 'gizli' ), 1900000000 );
+check( is_array( $tok ) && 'abcdef0123456789abcd' === $tok['t'], 'cart token carries the conversation id for sales attribution' );
+
+// Satış katkısı: siparişe yazılan görüşme kimlikleri
+$many = implode( ',', array_map( function ( $i ) { return 'ticket-000000000' . sprintf( '%02d', $i ); }, range( 1, 12 ) ) );
+check( 'aaaaaaaaaaaaaaaa,bbbbbbbbbbbbbbbb' === helpnest_merge_tickets( 'aaaaaaaaaaaaaaaa,<script>,aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb' ), 'ticket list drops malformed ids and duplicates' );
+check( 10 === count( explode( ',', helpnest_merge_tickets( $many, '' ) ) ) && false !== strpos( helpnest_merge_tickets( $many, '' ), 'ticket-00000000012' ), 'ticket list keeps the newest 10' );
+
+// İade kaydı tutarı: talep tutarı, kalemin iade edilmemiş kısmını aşamaz
+check( 5000 === helpnest_refund_amount_kurus( 5000, 12000, 0 ) && 2000 === helpnest_refund_amount_kurus( 5000, 12000, 10000 ) && 0 === helpnest_refund_amount_kurus( 5000, 12000, 12000 ), 'refund record amount is capped at the unrefunded line total' );
 echo $fails ? "FAILED: {$fails}/{$n}\n" : "SUCCESS: {$n} plugin tests\n";
 exit( $fails ? 1 : 0 );

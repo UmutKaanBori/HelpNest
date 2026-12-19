@@ -132,6 +132,48 @@ static class RecommendTests
               && rep.GetProperty("byKind").GetProperty("sohbet_sepet").GetProperty("items").GetInt64() == 1,
             "order webhook attributes chat-added and accepted items (same customer, last 7 days; older events and other customers are not counted; counted once)");
         check(rep.GetProperty("note").GetString() == "Bu sayı öneriden sonra gerçekleşen satışı gösterir; önerinin bu satışa neden olduğunu kanıtlamaz.", "the report carries the causality disclaimer");
+        // 5b) Yönetim paneli satış özeti: misafir siparişi (sohbet görüşmesi sipariş metasında), pencere sipariş tarihine göre, iptal ciroya girmez
+        string guestTicket = "tkguest0000000000001";
+        Recommend.Log(db, 1, guestTicket, "", domates.P.Id, "sohbet_sepet", "oneri");
+        string nowGmt = DateTime.UtcNow.AddMinutes(-5).ToString("yyyy-MM-ddTHH:mm:ss");
+        JsonElement Order(long id, string status, int customer, string created, string? tickets, params (long Pid, string Total)[] lines) => JsonSerializer.SerializeToElement(new
+        {
+            id, status, customer_id = customer, date_created_gmt = created, total = lines.Sum(l => decimal.Parse(l.Total, System.Globalization.CultureInfo.InvariantCulture)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+            meta_data = tickets == null ? Array.Empty<object>() : new object[] { new { id = 1, key = "_helpnest_tickets", value = tickets } },
+            line_items = lines.Select(l => new { product_id = l.Pid, name = l.Pid == domates.P.Id ? "Domates" : "Diğer", quantity = 1, total = l.Total }).ToArray(),
+        });
+        var guest = Order(601, "processing", 0, nowGmt, guestTicket + ",<bad>", (domates.P.Id, "34.90"), (cat.First(x => x.P.Sku == "limon").P.Id, "29.90"));
+        var noTicket = Order(602, "completed", 0, nowGmt, null, (domates.P.Id, "34.90"));
+        var old = Order(603, "completed", 0, DateTime.UtcNow.AddDays(-10).ToString("yyyy-MM-ddTHH:mm:ss"), guestTicket, (domates.P.Id, "34.90"));
+        var cancelled = Order(604, "cancelled", 0, nowGmt, guestTicket, (domates.P.Id, "34.90"));
+        check(Recommend.OrderTickets(guest).SequenceEqual([guestTicket]), "order meta _helpnest_tickets yields only well-formed conversation ids");
+        foreach (var o in new[] { guest, noTicket, old, cancelled }) Recommend.Attribute(db, 1, o, DateTimeOffset.UtcNow);
+        Recommend.Attribute(db, 1, guest, DateTimeOffset.UtcNow);
+        var attr = Recommend.AttributionsFor(db, 1, new long[] { 601, 602, 603 });
+        check(attr.Count == 1 && attr[0].OrderId == 601 && attr[0].TotalKurus == 3490 && attr[0].Kind == "sohbet_sepet",
+            "guest order is attributed through the conversation id on the order (only the chat-added line, once); an order placed before the chat event is not");
+        var sum = JsonSerializer.SerializeToElement(AdminApi.Summarize(db, 1, [guest, noTicket, old, cancelled], DateTime.UtcNow.Date.AddDays(-29), DateTime.UtcNow.Date));
+        var asst = sum.GetProperty("assistant");
+        check(sum.GetProperty("orders").GetInt32() == 3 && sum.GetProperty("revenueKurus").GetInt64() == 6480 + 3490 + 3490 && sum.GetProperty("cancelledOrFailed").GetInt32() == 1
+              && asst.GetProperty("revenueKurus").GetInt64() == 3490 && asst.GetProperty("orders").GetInt32() == 1 && asst.GetProperty("fromChat").GetInt64() == 3490
+              && sum.GetProperty("daily").GetArrayLength() == 30 && sum.GetProperty("topProducts")[0].GetProperty("name").GetString() == "Domates",
+            "sales summary: paid orders only (cancelled excluded), daily series for the period, top products, assistant contribution from the database");
+
+        // 5c) NestLM mağaza anahtarı: kayıt yoksa sunucu varsayılanı, kayıt varsa mağaza ayarı
+        string? envMode = Environment.GetEnvironmentVariable("HELPNEST_LLM_MODE");
+        try
+        {
+            Environment.SetEnvironmentVariable("HELPNEST_LLM_MODE", "cascade+rephrase");
+            check(!LlmSettings.HasStoreSetting(db, 1) && LlmSettings.ForStore(db, 1) == (LlmMode.Cascade | LlmMode.Rephrase), "without a store setting the server default (HELPNEST_LLM_MODE) applies");
+            LlmSettings.SaveForStore(db, 1, LlmMode.Off);
+            check(LlmSettings.HasStoreSetting(db, 1) && LlmSettings.ForStore(db, 1) == LlmMode.Off && LlmSettings.ForStore(db, 2) == (LlmMode.Cascade | LlmMode.Rephrase),
+                "the store NestLM switch turns the language model off for that store only");
+            LlmSettings.SaveForStore(db, 1, LlmMode.Cascade | LlmMode.Rephrase);
+            Environment.SetEnvironmentVariable("HELPNEST_LLM_MODE", "off");
+            check(LlmSettings.ForStore(db, 1) == LlmMode.Off, "a store setting cannot turn NestLM on when the server has it off (HELPNEST_LLM_MODE=off is a hard limit)");
+        }
+        finally { Environment.SetEnvironmentVariable("HELPNEST_LLM_MODE", envMode); }
+
         var (lo, hi) = Recommend.Wilson(30, 100);
         check(Math.Abs(lo - 0.219) < 0.002 && Math.Abs(hi - 0.396) < 0.002, $"experiment confidence interval (Wilson 30/100 = {lo:0.000}–{hi:0.000})");
 

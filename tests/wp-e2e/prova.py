@@ -121,15 +121,16 @@ with sync_playwright() as p:
         need("İncelemenizi öneririz" in row.inner_text(), "uyarı etiketi yok")
         row.locator("[data-r]").click(); page.wait_for_selector("#hn-alerts", timeout=30000)
         page.screenshot(path=str(out / "5b-uyari.png"), full_page=True)
-    with step("5c Sahip: onay → WooCommerce'te iade → 'iade edildi'"):
+    with step("5c Sahip: onay → WooCommerce'te iade kaydı (para hareketi yok) → 'iade edildi'"):
         page.goto(a.wp + "/wp-admin/admin.php?page=helpnest-returns"); page.wait_for_selector("#helpnest-returns [data-r]", timeout=60000)
         page.locator("#helpnest-returns tbody tr").filter(has_text="#" + order_a).first.locator("[data-r]").click(); page.wait_for_selector("#hn-decide")
-        page.click("#hn-decide [data-a=approve]"); page.wait_for_selector("a:has-text(\"WooCommerce'te iadeyi yap\")", timeout=30000)
-        wp("refund", order_a, "1.00")
-        page.reload(); page.wait_for_selector(".helpnest-detail h2", timeout=30000)
-        page.goto(a.wp + "/wp-admin/admin.php?page=helpnest-returns"); page.wait_for_selector("#helpnest-returns [data-r]", timeout=60000)
-        page.locator("#helpnest-returns tbody tr").filter(has_text="#" + order_a).first.locator("[data-r]").click(); page.wait_for_selector(".helpnest-detail h2")
-        need("İade edildi" in page.locator(".helpnest-detail").inner_text(), "durum 'İade edildi' olmadı")
+        need(page.locator("#hn-decide input[name=wcrefund]").is_checked(), "iade kaydı kutusu varsayılan olarak işaretli değil")
+        page.click("#hn-decide [data-a=approve]"); page.wait_for_selector(".helpnest-detail .helpnest-flash", timeout=60000)
+        need("iade kaydı oluşturuldu" in page.locator(".helpnest-detail .helpnest-flash").inner_text(), "iade kaydı oluşmadı: " + page.locator(".helpnest-detail .helpnest-flash").inner_text()[:200])
+        page.screenshot(path=str(out / "5c-onay-iade-kaydi.png"), full_page=True)
+        need("İade edildi" in page.locator(".helpnest-detail h2").inner_text(), "durum 'İade edildi' olmadı")
+        page.locator("#helpnest-returns [data-tab='iade_edildi']").click()  # liste sayfalı: biten talep "İade edildi" sekmesinde
+        need(page.locator("#helpnest-returns tbody tr").filter(has_text="#" + order_a).count() == 1, "talep 'İade edildi' sekmesinde yok")
     with step("6 İçgörüler: soru eğilimi, yorum, talep tahmini, satış katkısı"):
         page.goto(a.wp + "/wp-admin/admin.php?page=helpnest-insights"); page.wait_for_selector("#hn-summary", timeout=120000)
         t = page.locator("#helpnest-insights").inner_text()

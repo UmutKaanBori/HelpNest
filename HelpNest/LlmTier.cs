@@ -13,6 +13,25 @@ public static class LlmSettings
     {
         "cascade" => LlmMode.Cascade, "rephrase" => LlmMode.Rephrase, "cascade+rephrase" or "rephrase+cascade" => LlmMode.Cascade | LlmMode.Rephrase, _ => LlmMode.Off,
     };
+    /// <summary>
+    /// Mağaza ayarı (WordPress yönetiminden açılıp kapanır); ayar yoksa ortam değişkeni (HELPNEST_LLM_MODE).
+    /// Sunucuda kapalıysa (off) mağaza ayarı dil modelini açamaz: sunucu kararı üst sınırdır.
+    /// </summary>
+    public static LlmMode ForStore(StoreDb db, long store)
+    {
+        var server = FromEnv();
+        if (server == LlmMode.Off) return LlmMode.Off;
+        EnsureSchema(db);
+        string mode = db.Text("SELECT coalesce((SELECT mode FROM hn.store_llm_settings WHERE store_id=$p0),'')", store);
+        return mode == "" ? server : Parse(mode);
+    }
+    public static bool HasStoreSetting(StoreDb db, long store) { EnsureSchema(db); return db.Number("SELECT count(*) FROM hn.store_llm_settings WHERE store_id=$p0", store) > 0; }
+    public static void SaveForStore(StoreDb db, long store, LlmMode mode)
+    {
+        EnsureSchema(db);
+        db.Execute("INSERT INTO hn.store_llm_settings(store_id,mode) VALUES($p0,$p1) ON CONFLICT(store_id) DO UPDATE SET mode=excluded.mode, updated_at=datetime('now')", store, Name(mode));
+    }
+    static void EnsureSchema(StoreDb db) => db.Execute("CREATE TABLE IF NOT EXISTS hn.store_llm_settings(store_id INTEGER PRIMARY KEY, mode TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))");
     public static LlmMode FromEnv() => Parse(Environment.GetEnvironmentVariable("HELPNEST_LLM_MODE"));
     public static string Name(LlmMode m) => m == LlmMode.Off ? "off" : m == LlmMode.Cascade ? "cascade" : m == LlmMode.Rephrase ? "rephrase" : "cascade+rephrase";
     /// <summary>Kademeli modda B (lr) güveni bu değerin altındaysa NestLM'e sorulur. Dev bölümünde seçilir (llm_training/OLCUM.md); seçilmeden önce lr'nin kendi eşikleri.</summary>

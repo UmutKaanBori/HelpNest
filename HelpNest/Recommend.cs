@@ -109,29 +109,67 @@ public static class Recommend
     }
 
     /// <summary>Sipariş webhook'u: son 7 günde aynı müşteriye önerilmiş/sohbetten eklenmiş ürünler siparişle eşleşir (nedensellik değil).</summary>
+    static readonly System.Text.RegularExpressions.Regex TicketId = new(@"^[A-Za-z0-9_\-]{16,64}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+    /// <summary>Siparişteki "_helpnest_tickets" meta değeri: eklenti, sohbetten sepete eklenen ürünün görüşme kimliğini siparişe yazar (misafir siparişi dahil).</summary>
+    public static List<string> OrderTickets(JsonElement order) =>
+        order.TryGetProperty("meta_data", out var md) && md.ValueKind == JsonValueKind.Array
+            ? md.EnumerateArray().Where(m => m.TryGetProperty("key", out var k) && k.GetString() == "_helpnest_tickets" && m.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.String)
+                .SelectMany(m => m.GetProperty("value").GetString()!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Where(t => TicketId.IsMatch(t)).Distinct().Take(10).ToList()
+            : [];
+
+    /// <summary>
+    /// Sipariş kalemlerini sohbet olaylarıyla eşleştirir (aynı ürün, siparişten önceki 7 gün). Eşleşme: aynı giriş yapmış müşteri (özet) ya da siparişe yazılmış
+    /// görüşme kimliği. Pencere sipariş tarihine göredir (webhook gecikse ya da sipariş sonradan okunsa da sonuç aynı); kayıt sipariş tarihiyle yazılır. Tekrar çağrılabilir.
+    /// </summary>
     public static int Attribute(StoreDb db, long store, JsonElement order, DateTimeOffset now)
     {
         EnsureSchema(db);
         long orderId = order.TryGetProperty("id", out var i) && i.TryGetInt64(out var oi) ? oi : 0;
         long customer = order.TryGetProperty("customer_id", out var c) && c.TryGetInt64(out var ci) ? ci : 0;
         string hash = CustomerHash(store, customer);
-        if (orderId <= 0 || hash == "" || !order.TryGetProperty("line_items", out var lines) || lines.ValueKind != JsonValueKind.Array) return 0;
-        string since = now.UtcDateTime.AddDays(-7).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        var tickets = OrderTickets(order);
+        if (orderId <= 0 || hash == "" && tickets.Count == 0 || !order.TryGetProperty("line_items", out var lines) || lines.ValueKind != JsonValueKind.Array) return 0;
+        DateTime at = now.UtcDateTime;
+        if (order.TryGetProperty("date_created_gmt", out var dc) && dc.ValueKind == JsonValueKind.String
+            && DateTime.TryParse(dc.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var created)) at = created;
+        string F(DateTime d) => d.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        string ticketIn = tickets.Count == 0 ? "0" : "ticket_id IN (" + string.Join(",", tickets.Select((_, k) => "$p" + (5 + k))) + ")";
         int n = 0;
         foreach (var li in lines.EnumerateArray())
         {
             long pid = li.TryGetProperty("product_id", out var p) && p.TryGetInt64(out var pv) ? pv : 0;
             if (pid <= 0) continue;
-            string kind = db.Text("""
-                SELECT coalesce((SELECT kind FROM hn.rec_events WHERE store_id=$p0 AND customer_hash=$p1 AND product_id=$p2 AND kind IN ('oneri_kabul','sohbet_sepet') AND at >= $p3
+            var args = new List<object> { store, hash, pid, F(at.AddDays(-7)), F(at.AddHours(1)) };
+            args.AddRange(tickets);
+            string kind = db.Text($"""
+                SELECT coalesce((SELECT kind FROM hn.rec_events WHERE store_id=$p0 AND product_id=$p2 AND kind IN ('oneri_kabul','sohbet_sepet') AND at >= $p3 AND at <= $p4
+                AND (($p1 <> '' AND customer_hash=$p1) OR {ticketIn})
                 ORDER BY CASE kind WHEN 'oneri_kabul' THEN 0 ELSE 1 END LIMIT 1),'')
-                """, store, hash, pid, since);
+                """, args.ToArray());
             if (kind == "") continue;
             double qty = li.TryGetProperty("quantity", out var q) && q.TryGetDouble(out var qv) ? qv : 1;
             long total = li.TryGetProperty("total", out var t) && t.ValueKind == JsonValueKind.String && decimal.TryParse(t.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var tv) ? (long)Math.Round(tv * 100) : 0;
-            n += db.Execute("INSERT OR IGNORE INTO hn.rec_attributions(store_id,order_id,product_id,kind,quantity,total_kurus) VALUES($p0,$p1,$p2,$p3,$p4,$p5)", store, orderId, pid, kind, qty, total);
+            n += db.Execute("INSERT OR IGNORE INTO hn.rec_attributions(store_id,order_id,product_id,kind,quantity,total_kurus,at) VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6)", store, orderId, pid, kind, qty, total, F(at));
         }
         return n;
+    }
+
+    public sealed record AttributionRow(long OrderId, long ProductId, string Kind, double Quantity, long TotalKurus);
+
+    /// <summary>Verilen siparişlerin asistan katkı kayıtları (sohbetten sepete ekleme ya da öneri kabulü).</summary>
+    public static List<AttributionRow> AttributionsFor(StoreDb db, long store, IReadOnlyCollection<long> orderIds)
+    {
+        EnsureSchema(db);
+        var list = new List<AttributionRow>();
+        if (orderIds.Count == 0) return list;
+        var set = orderIds as ISet<long> ?? orderIds.ToHashSet();
+        foreach (var r in db.Rows("SELECT order_id, product_id, kind, quantity, total_kurus FROM hn.rec_attributions WHERE store_id=$p0", store))
+        {
+            long oid = Convert.ToInt64(r["order_id"]);
+            if (!set.Contains(oid)) continue;
+            list.Add(new AttributionRow(oid, Convert.ToInt64(r["product_id"]), Convert.ToString(r["kind"]) ?? "", Convert.ToDouble(r["quantity"]), Convert.ToInt64(r["total_kurus"])));
+        }
+        return list;
     }
 
     public const string CausalityNote = "Bu sayı öneriden sonra gerçekleşen satışı gösterir; önerinin bu satışa neden olduğunu kanıtlamaz.";

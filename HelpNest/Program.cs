@@ -1695,6 +1695,9 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                 clearPending.ExecuteNonQuery();
             }
             bool humanRequested = folded.Contains("temsilci") || folded.Contains("canli destek") || folded.Contains("insanla gorus");
+            // Dil modeli (NestLM) ayarı mağaza başına: WordPress → HelpNest → Modeller ekranındaki anahtar; ayar yoksa HELPNEST_LLM_MODE.
+            LlmMode storeLlm;
+            using (var llmDb = new StoreDb(ManavDbPath(), dbPath)) storeLlm = LlmSettings.ForStore(llmDb, st.Value.StoreId);
             // Selamlama, "neler yapabilirsin", teşekkür, sepet içeriği ve para/injection talepleri: sabit, kaynaksız cevap (hiçbir araç çalışmaz).
             string? quick = humanRequested || pendingReason != "" ? null : WidgetSmallTalk.Reply(cleanMsg);
             string? productMiss = null;
@@ -1788,7 +1791,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                         // NestLM (HELPNEST_LLM_MODE içinde rephrase): yalnızca kaynak cümleden oluşan cevap doğallaştırılır; Rephraser.Check
                         // yeni sayı/olgu ya da ters anlam bulursa özgün cümle kalır. Bu yolda NestLM işlem aracı (sipariş/iade/iptal) seçmez.
                         string okText = ok.Text;
-                        if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && ok.Sources.Count > 0 && !okText.Contains('\n') && !Rephraser.ScopeSensitive(okText)
+                        if (storeLlm.HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && ok.Sources.Count > 0 && !okText.Contains('\n') && !Rephraser.ScopeSensitive(okText)
                             && okText == string.Join(' ', ok.Sources.Select(s => s.Quote)))
                             okText = await Rephraser.ApplyAsync(llmProvider, okText, cleanMsg, ct);
                         // Şikâyet sorusu ("ürün ezik gelirse"): kural cevabına fotoğraflı iade için giriş bağlantısı ya da iade yolu eklenir (yalnızca metin).
@@ -1847,7 +1850,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
             }
             // Serbest NestLM cevabı yalnızca dil modeli kademesi açıkken (HELPNEST_LLM_MODE içinde cascade), mağaza belgesinden en az bir parça bulunduysa
             // ve cevap sadakat (kaynakta olmayan sayı/tutar/süre yok), talimat ve bağlantı denetiminden geçerse kullanılır; aksi hâlde temsilci teklifi kalır.
-            if (pred.Escalate && !acceptedHandoff && !humanRequested && orderReply == null && LlmSettings.FromEnv().HasFlag(LlmMode.Cascade))
+            if (pred.Escalate && !acceptedHandoff && !humanRequested && orderReply == null && storeLlm.HasFlag(LlmMode.Cascade))
             {
                 var chunkRows = PdfKnowledgeService.SearchChunks(db, st.Value.StoreId, cleanMsg, topK: 3).ToList();
                 var chunks = chunkRows
@@ -2191,6 +2194,18 @@ InsightsApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), projectRoot, req 
     try { return resolver.GetConnectionInfo(store).ConnectorType == "woocommerce" ? resolver.Resolve(store) : null; } catch (StoreError) { return null; }
 });
 RecommendApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), projectRoot, Path.GetDirectoryName(Path.GetFullPath(ManavDbPath()))!, req =>
+{
+    var auth = RequireAuth(req);
+    if (auth == null) return null;
+    using var db = OpenDb();
+    var st = GetStoreByOwner(db, auth.Value.UserId);
+    return st == null ? null : (auth.Value.UserId, st.Value.StoreId);
+}, store =>
+{
+    var resolver = new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath);
+    try { return resolver.GetConnectionInfo(store).ConnectorType == "woocommerce" ? resolver.Resolve(store) : null; } catch (StoreError) { return null; }
+});
+AdminApi.Map(app, () => new StoreDb(ManavDbPath(), dbPath), OpenDb, projectRoot, req =>
 {
     var auth = RequireAuth(req);
     if (auth == null) return null;

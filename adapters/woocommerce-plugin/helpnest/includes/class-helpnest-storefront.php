@@ -15,6 +15,57 @@ class HelpNest_Storefront {
 	public static function init() {
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
+		// Asistanın satış katkısı: sohbetten sepete eklenen ürünün görüşme kimliği siparişe yazılır (klasik ve blok ödeme sayfası).
+		add_action( 'woocommerce_checkout_create_order', array( __CLASS__, 'tag_order' ), 10, 1 );
+		add_action( 'woocommerce_store_api_checkout_update_order_from_request', array( __CLASS__, 'tag_order_store_api' ), 10, 1 );
+	}
+
+	const TICKET_COOKIE = 'helpnest_tickets';
+
+	/** Çerezdeki görüşme kimlikleri (biçimi doğrulanmış). */
+	public static function cookie_tickets() {
+		$raw = isset( $_COOKIE[ self::TICKET_COOKIE ] ) ? sanitize_text_field( wp_unslash( $_COOKIE[ self::TICKET_COOKIE ] ) ) : '';
+		return helpnest_merge_tickets( $raw, '' );
+	}
+
+	private static function set_ticket_cookie( $value, $expires ) {
+		if ( headers_sent() ) {
+			return;
+		}
+		setcookie(
+			self::TICKET_COOKIE,
+			$value,
+			array(
+				'expires'  => $expires,
+				'path'     => COOKIEPATH ? COOKIEPATH : '/',
+				'domain'   => COOKIE_DOMAIN,
+				'secure'   => is_ssl(),
+				'httponly' => true,
+				'samesite' => 'Lax',
+			)
+		);
+	}
+
+	/**
+	 * Siparişe "_helpnest_tickets" yazar ve çerezi temizler. Para, fiyat ya da kalem değişmez; yalnızca katkı ölçümü içindir.
+	 *
+	 * @param WC_Order $order Sipariş.
+	 */
+	public static function tag_order( $order ) {
+		$tickets = self::cookie_tickets();
+		if ( '' === $tickets || ! $order instanceof WC_Order ) {
+			return false;
+		}
+		$order->update_meta_data( '_helpnest_tickets', helpnest_merge_tickets( (string) $order->get_meta( '_helpnest_tickets' ) . ',' . $tickets, '' ) );
+		self::set_ticket_cookie( '', time() - HOUR_IN_SECONDS );
+		return true;
+	}
+
+	/** Blok ödeme sayfası (Store API): meta ayrıca kaydedilir. */
+	public static function tag_order_store_api( $order ) {
+		if ( self::tag_order( $order ) ) {
+			$order->save_meta_data();
+		}
 	}
 
 	/** Widget yalnızca bağlantı kuruluysa, widget anahtarı açıldıysa ve sahip "mağazada göster"i açtıysa yüklenir. */
@@ -99,6 +150,10 @@ class HelpNest_Storefront {
 		$product = wc_get_product( $r['p'] );
 		if ( ! $product || 'publish' !== $product->get_status() || ! $product->is_purchasable() || ! $product->is_in_stock() ) {
 			return new WP_REST_Response( array( 'detail' => 'Ürün şu an satın alınamıyor.' ), 409 );
+		}
+		if ( '' !== $r['t'] ) {
+			// Görüşme kimliği yalnızca imzalı belirteçten gelir; 7 gün saklanır (katkı penceresi), sipariş verilince silinir.
+			self::set_ticket_cookie( helpnest_merge_tickets( self::cookie_tickets(), $r['t'] ), time() + 7 * DAY_IN_SECONDS );
 		}
 		return new WP_REST_Response( array( 'id' => $product->get_id(), 'quantity' => $r['q'], 'name' => wp_strip_all_tags( $product->get_name() ) ), 200 );
 	}

@@ -655,7 +655,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
 
         if (!fastOrder && ambiguousProducts.Length == 0 && !deterministicHit && !simpleInfo
             && (llm is OllamaLlmProvider { IsConfigured: true } || llm is not OllamaLlmProvider)
-            && LlmSettings.FromEnv().HasFlag(LlmMode.Cascade))   // HELPNEST_LLM_MODE=off iken dil modeli hiçbir yolda çağrılmaz
+            && LlmSettings.ForStore(db, store).HasFlag(LlmMode.Cascade))   // mağaza ayarı (yoksa HELPNEST_LLM_MODE) kapalıyken dil modeli çağrılmaz
         {
             var system = "Türkçe mağaza asistanısın. Sadece route_message aracını çağır. " +
                          "Kısa konuşma özeti ve aktif taslağa göre niyeti seç; emin değilsen other seç.";

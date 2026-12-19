@@ -118,16 +118,14 @@ with sync_playwright() as p:
     page.wait_for_function("() => [...document.querySelectorAll('.helpnest-detail img')].length > 0 && [...document.querySelectorAll('.helpnest-detail img')].every(i => i.complete && i.naturalWidth > 0)", timeout=30000)
     check(True, "return photos load through the WordPress proxy with short-lived signed links")
     page.screenshot(path=str(out / "5-sahip-ayrinti.png"), full_page=True)
+    href = page.locator(".helpnest-detail a:has-text('siparişini WooCommerce')").get_attribute("href")
+    check(("wc-orders" in href or "post.php" in href) and href.endswith(a.order), f"return detail links to the WooCommerce order ({href.split('/')[-1]})")
+    # 6) Onay + "WooCommerce'te iade kaydı oluştur" (varsayılan açık): eklenti wc_create_refund ile para hareketsiz kayıt açar → iade edildi
     page.click("#hn-decide [data-a=approve]")
-    page.wait_for_selector("a:has-text(\"WooCommerce'te iadeyi yap\")", timeout=30000)
-    href = page.locator("a:has-text(\"WooCommerce'te iadeyi yap\")").get_attribute("href")
-    check(("wc-orders" in href or "post.php" in href) and href.endswith(a.order), f"approval shows the 'refund in WooCommerce' link to the order ({href.split('/')[-1]})")
+    page.wait_for_selector(".helpnest-detail .helpnest-flash", timeout=60000)
+    check("iade kaydı oluşturuldu" in page.locator(".helpnest-detail .helpnest-flash").inner_text(), "approval creates the WooCommerce refund record (no payment, no restock)")
     page.screenshot(path=str(out / "6-onay.png"), full_page=True)
-
-    # 6) WooCommerce'te iade (sahip) → iade edildi
-    print(wp("refund", a.order, "1.00"))  # küçük tutar: test siparişi yeniden çalıştırmalarda tamamen iade edilmiş olmasın
-    page.reload(); page.wait_for_selector(".helpnest-detail h2", timeout=30000)
-    check("İade edildi" in page.locator(".helpnest-detail").inner_text(), "after the WooCommerce refund the return becomes 'İade edildi' automatically")
+    check("İade edildi" in page.locator(".helpnest-detail").inner_text(), "after the WooCommerce refund record the return becomes 'İade edildi' automatically")
     page.goto(a.wp + "/wp-admin/admin.php?page=helpnest-models")
     page.wait_for_selector("#helpnest-models h2", timeout=30000)
     check("gerçek kararlar" in page.locator("#helpnest-models").inner_text(), "Models screen shows suggestion/decision agreement")
