@@ -84,8 +84,8 @@ static class ChatFixTests
         db.Execute("INSERT INTO hn.stores VALUES(2,20,'HN-DDDD-EEEE-FFFF','Boş')");
         ShopAssistant.ForgetCatalog(2);
         var noRule = await ShopAssistant.FreshnessAsync(db, hn, 2, "tk-4", "domatesler taze mi", woo, root, ans, CancellationToken.None);
-        check(noRule != null && noRule.OfferHandoff && noRule.Text.Contains("Domates") && noRule.Text.Contains("söyleyemem") && noRule.Text.Contains("temsilci") && !noRule.Text.Contains("taze olduğ"),
-            $"freshness question without a rule on the store's pages: no invented \"fresh\" claim, handoff is offered ({noRule?.Text.Replace("\n", " / ")})");
+        check(noRule != null && !noRule.OfferHandoff && noRule.Text.Contains("Domates") && noRule.Text.Contains("tazelik notu belirtilmemiş") && !noRule.Text.Contains("taze olduğ"),
+            $"freshness question without a rule on the store's pages: no invented \"fresh\" claim; says the pages have no freshness note, shows live price/stock, no handoff offer ({noRule?.Text.Replace("\n", " / ")})");
         check(await ShopAssistant.FreshnessAsync(db, hn, 1, "tk-5", "deterjanlar taze mi", woo, root, ans, CancellationToken.None) == null, "freshness question about a product that is not sold is not answered with an invented product");
         // Şikâyet sorusuna kural cevabından sonra iade yönlendirmesi: misafire giriş bağlantısı, giriş yapmışa iade yolu
         var hintGuest = CustomerOrderAssistant.ReturnHint(db, 1, "tk-guest", "ürün ezik gelirse ne yapmalıyım", DateTimeOffset.UtcNow);
