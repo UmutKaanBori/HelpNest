@@ -200,7 +200,24 @@
         fq.appendChild(b);
       });
       await sync();
-      setInterval(() => sync().catch(() => {}), 3500);
+      // Canlı görüşme (SSE): temsilci yazınca ya da görüşmeyi üstlenince widget hemen yenilenir.
+      // Bağlantı kurulamazsa (eski tarayıcı, vekil sunucu) eskisi gibi 3,5 sn'de bir yoklanır; bağlıyken yoklama 30 sn'lik yedektir.
+      let es = null, esTicket = "", live = false, lastSync = Date.now();
+      const connect = () => {
+        if (!window.EventSource || !ticketId || esTicket === ticketId) return;
+        es?.close(); live = false; esTicket = ticketId;
+        es = new EventSource("/api/widget/events?key=" + encodeURIComponent(key) + "&ticketId=" + encodeURIComponent(ticketId));
+        es.addEventListener("ready", () => { live = true; });
+        es.addEventListener("changed", () => { lastSync = Date.now(); sync().catch(() => {}); });
+        es.onerror = () => { live = false; };
+      };
+      connect();
+      setInterval(() => {
+        connect();
+        if (live && Date.now() - lastSync < 30000) return;
+        lastSync = Date.now();
+        sync().catch(() => {});
+      }, 3500);
     })();
     document.getElementById("f").onsubmit = async e => { e.preventDefault(); const v = q.value.trim(); if (!v) return; q.value = ""; await sync({ message: v }); };
     document.getElementById("res-btn").onclick = () => sync({ resolved: true });

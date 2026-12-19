@@ -1146,6 +1146,7 @@ app.MapPost("/api/tickets/{ticketId}/reply", (string ticketId, JsonElement body,
         up.ExecuteNonQuery();
     }
 
+    TicketEvents.Publish(st.Value.StoreId, ticketId);
     return Results.Ok(new { ok = true });
 });
 
@@ -1391,6 +1392,7 @@ app.MapPost("/api/tickets/{ticketId}/close", (string ticketId, HttpRequest req) 
         ins.ExecuteNonQuery();
     }
 
+    TicketEvents.Publish(st.Value.StoreId, ticketId);
     return Results.Ok(new { ok = true });
 });
 
@@ -1434,6 +1436,7 @@ app.MapDelete("/api/tickets/{ticketId}", (string ticketId, HttpRequest req) =>
         del.ExecuteNonQuery();
     }
     tx.Commit();
+    TicketEvents.Publish(st.Value.StoreId, ticketId);
     return Results.Ok(new { ok = true });
 });
 
@@ -1554,6 +1557,31 @@ app.MapPost("/api/widget/start", (JsonElement body) =>
 });
 
 var WidgetAnswerability = new Lazy<AnswerabilityModel?>(() => AnswerabilityModel.TryLoad(projectRoot, out _));
+// Canlı görüşme (SSE): görüşme değişince widget'a "changed" olayı gider, widget sohbeti /api/widget/chat ile yeniden çeker.
+// Olay mesaj içeriği taşımaz; erişim kuralları /api/widget/chat ile aynıdır (geçerli anahtar + bu mağazanın görüşmesi).
+app.MapGet("/api/widget/events", (string? key, string? ticketId, CancellationToken ct) =>
+{
+    key = (key ?? "").Trim(); ticketId = (ticketId ?? "").Trim();
+    if (key == "" || ticketId == "") return Results.BadRequest(new { detail = "Anahtar ve görüşme gerekli." });
+    using (var commerceDb = new StoreDb(ManavDbPath(), dbPath))
+    {
+        commerceDb.Initialize();
+        if (commerceDb.Number("SELECT count(*) FROM customer_tickets WHERE ticket=$p0", ticketId) > 0)
+            return Results.Json(new { detail = "Bu görüşme için müşteri oturumu gereklidir." }, statusCode: 403);
+    }
+    using var db = OpenDb();
+    var st = GetStoreByKey(db, key);
+    if (st == null) return Results.NotFound(new { detail = "Geçersiz Widget API Anahtarı." });
+    using (var chk = db.CreateCommand())
+    {
+        chk.CommandText = "SELECT count(*) FROM tickets WHERE id=$id AND store_id=$s";
+        chk.Parameters.AddWithValue("$id", ticketId);
+        chk.Parameters.AddWithValue("$s", st.Value.StoreId);
+        if (Convert.ToInt64(chk.ExecuteScalar()) == 0) return Results.NotFound(new { detail = "Destek oturumu bulunamadı." });
+    }
+    return TypedResults.ServerSentEvents(TicketEvents.Stream(st.Value.StoreId, ticketId, ct));
+});
+
 app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =>
 {
     string key = StrProp(body, "key").Trim();
@@ -1934,6 +1962,10 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
             up.ExecuteNonQuery();
         }
     }
+
+    // Müşteri bir şey yaptıysa (mesaj, SSS, çözüldü, puan) panel anında haberdar olur; boş yoklama olay üretmez.
+    if (!string.IsNullOrEmpty(message) || body.TryGetProperty("faqId", out _) || body.TryGetProperty("resolved", out _) || body.TryGetProperty("rating", out _))
+        TicketEvents.Publish(st.Value.StoreId, ticketId);
 
     var allMessages = new List<object>();
     using (var mcmd = db.CreateCommand())

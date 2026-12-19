@@ -100,8 +100,19 @@ static class SmokeTests
         Check(humanDashboard.GetProperty("tickets").EnumerateArray().Any(t=>t.GetProperty("id").GetString()==anonTicket),"representative dashboard receives handoff");
         using var representative=new HttpClient {BaseAddress=new Uri(shopUrl)};
         representative.DefaultRequestHeaders.Authorization=new("Bearer",demoToken);
+        // Canlı görüşme (SSE): müşteri widget'ı temsilci yanıtını yoklama beklemeden olay olarak alır.
+        using var sseClient=new HttpClient {BaseAddress=new Uri(adminUrl),Timeout=Timeout.InfiniteTimeSpan};
+        using(var badKey=await sseClient.GetAsync($"/api/widget/events?key=yanlis&ticketId={anonTicket}")) Check((int)badKey.StatusCode==404,"widget event stream rejects a wrong widget key");
+        using var sseRes=await sseClient.GetAsync($"/api/widget/events?key={Uri.EscapeDataString(widgetKey!)}&ticketId={Uri.EscapeDataString(anonTicket)}",HttpCompletionOption.ResponseHeadersRead);
+        Check(sseRes.IsSuccessStatusCode&&sseRes.Content.Headers.ContentType?.MediaType=="text/event-stream","widget opens a live event stream for its conversation");
+        using var sseReader=new StreamReader(await sseRes.Content.ReadAsStreamAsync());
+        async Task<string> NextEvent(){using var cts=new CancellationTokenSource(TimeSpan.FromSeconds(10));string ev="",data="";
+            while(true){var line=await sseReader.ReadLineAsync(cts.Token)??"";if(line.StartsWith("event:"))ev=line[6..].Trim();else if(line.StartsWith("data:"))data=line[5..].Trim();else if(line==""&&ev!="")return ev+"|"+data;}}
+        Check((await NextEvent()).StartsWith("ready"),"widget event stream is ready");
         using var agentReply=await representative.PostAsJsonAsync($"/api/tickets/{anonTicket}/reply",new{message="Merhaba, talebinizi inceliyorum."});
         Check(agentReply.IsSuccessStatusCode,"merchant panel can send a reply to an escalated conversation");
+        string replyEvent=await NextEvent();
+        Check(replyEvent=="changed|"+anonTicket,$"representative reply is pushed to the customer widget as a live event ({replyEvent})");
         using var customerPoll=await http.PostAsJsonAsync("/api/widget/chat",new{key=widgetKey,ticketId=anonTicket});
         var customerView=await customerPoll.Content.ReadFromJsonAsync<JsonElement>();
         Check(customerView.GetProperty("messages").EnumerateArray().Any(m=>m.GetProperty("sender").GetString()=="Müşteri Temsilcisi"
