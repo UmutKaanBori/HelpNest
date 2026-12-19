@@ -234,9 +234,32 @@ public static class KnowledgeService
         }
         else { answered = false; reason = p >= veto ? "olasılık katı eşiğin altında" : "olasılık ürün eşiğinin altında"; }
         if (!answered) return new(false, "", p, strict, top, mode.ToString(), reason, []);
+        text = WithAmount(question, text, top);
         if (!Faithfulness.Check(text, top.Select(c => c.Sentence.Text), null, out var unsupported))
             return new(false, "", p, strict, top, mode.ToString(), "sadakat kontrolü: kaynakta olmayan sayı", unsupported);
         return new(true, text, p, strict, top, mode.ToString(), reason, []);
+    }
+
+    static readonly Regex AmountQuestion = new(@"\b(ne kadar|kac (tl|lira|para)|ucret\w*|bedel\w*)\b", RegexOptions.Compiled);
+    static readonly Regex MoneyInText = new(@"\d+([.,]\d+)?\s?(tl|lira)\b", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Tutar sorusu ("kargo ücreti ne kadar"): seçilen cümlede tutar yoksa, aynı bölümden tutar içeren aday cümle eklenir.
+    /// Örnek: "250 TL ve üzeri siparişlerde kargo ücretsizdir." seçildiyse yanına "Standart kargo ücreti 49,90 TL'dir." gelir.
+    /// Cümleler kaynağın kendisidir; sadakat kontrolü değişmez.
+    /// </summary>
+    public static string WithAmount(string question, string text, IReadOnlyList<KbCandidate> top)
+    {
+        string q = IntentRouter.Fold(question);
+        if (!AmountQuestion.IsMatch(q) || Regex.IsMatch(q, @"\b(ucretsiz|bedava|uzeri|ustu)\b")) return text;
+        var chosen = top.FirstOrDefault(c => c.Sentence.Text == text)?.Sentence;
+        if (chosen == null) return text;
+        // Tutarı olan cümle seçildiyse dokunulmaz; "ücretsiz" gibi koşul cümlesi seçildiyse ücret cümlesi tamamlar.
+        bool hasFee = MoneyInText.IsMatch(IntentRouter.Fold(text)) && !Regex.IsMatch(IntentRouter.Fold(text), @"\b(ucretsiz|bedava|uzeri)\b");
+        if (hasFee) return text;
+        var fee = top.Select(c => c.Sentence).FirstOrDefault(s => s.Text != text && s.Section == chosen.Section && s.Url == chosen.Url
+            && MoneyInText.IsMatch(IntentRouter.Fold(s.Text)) && !Regex.IsMatch(IntentRouter.Fold(s.Text), @"\b(ucretsiz|bedava|uzeri)\b"));
+        return fee == null ? text : fee.Text + " " + text;
     }
 
     public static Mode ModeFromEnv() => (Environment.GetEnvironmentVariable("HELPNEST_KB_MODE") ?? "loose").ToLowerInvariant() switch
