@@ -265,9 +265,12 @@ public static class StoreApi
             return ticket;
         }
 
-        void Message(StoreDb db, string ticket, string sender, string message, object? meta = null) =>
+        void Message(StoreDb db, string ticket, string sender, string message, object? meta = null)
+        {
             db.Execute("INSERT INTO hn.ticket_messages(ticket_id,sender,message,created_at,meta) VALUES($p0,$p1,$p2,datetime('now'),$p3)",
                 ticket, sender, message, meta == null ? null : JsonSerializer.Serialize(meta, JsonSerializerOptions.Web));
+            TicketEvents.Publish(db.Number("SELECT store_id FROM hn.tickets WHERE id=$p0", ticket), ticket);
+        }
 
         void EscalateToRepresentative(StoreDb db, long uid, long store, string ticket, string reason, string triggerText, string aiNotice, bool confirmed = false)
         {

@@ -149,6 +149,15 @@ public static class PanelApi
             });
         });
 
+        // Canlı gelen kutusu (SSE): mağazanın herhangi bir görüşmesi değişince "changed" olayı (yalnızca görüşme kimliği).
+        // EventSource başlık gönderemediği için panel bunu fetch ile okur (Authorization başlığı korunur).
+        app.MapGet("/api/inbox/events", (HttpRequest req, CancellationToken ct) =>
+        {
+            var me = storeOf(req);
+            if (me == null) return Results.Unauthorized();
+            return TypedResults.ServerSentEvents(TicketEvents.Stream(me.StoreId, null, ct));
+        });
+
         // Temsilci görüşmeyi üstlenir: asistan bu görüşmede durur.
         app.MapPost("/api/inbox/{ticketId}/claim", (string ticketId, HttpRequest req) =>
         {
@@ -162,6 +171,7 @@ public static class PanelApi
             Exec(db, "UPDATE tickets SET state='TEMSILCI', updated_at=$u WHERE id=$t AND store_id=$s", ("$u", now), ("$t", ticketId), ("$s", me.StoreId));
             Exec(db, "INSERT INTO ticket_messages(ticket_id,sender,message,created_at) VALUES($t,'Sistem','Görüşmeyi müşteri temsilcisi üstlendi.',$u)",
                 ("$t", ticketId), ("$u", now));
+            TicketEvents.Publish(me.StoreId, ticketId);
             return Results.Ok(new { ok = true });
         });
 
