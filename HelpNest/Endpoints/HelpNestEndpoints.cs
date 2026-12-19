@@ -173,7 +173,6 @@ sealed partial class HelpNestEndpoints
     void SelectLocalDemoStoreIfUnset(long storeId)
     {
         using var commerceDb = new StoreDb(ManavDbPath(), dbPath);
-        commerceDb.Initialize();
         commerceDb.Execute("INSERT OR IGNORE INTO magaza_ayarlari(anahtar,deger) VALUES('demo_store_id',$p0)", storeId.ToString());
     }
 
@@ -186,7 +185,6 @@ sealed partial class HelpNestEndpoints
             return;
 
         using var commerceDb = new StoreDb(ManavDbPath(), dbPath);
-        commerceDb.Initialize();
         var current = CommerceTools.Policy(commerceDb, storeId);
         int returnDays = rules.ReturnDays ?? current.ReturnDays;
         double threshold = rules.ConfidenceThreshold ?? current.Threshold;

@@ -48,6 +48,7 @@ public static partial class StoreApi
                 Environment.GetEnvironmentVariable("HELPNEST_FILE_SIGNING_KEY") ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(32))));
 
             EnsureHelpNestSchema(helpnest);
+            // Mağaza şeması/geçişleri yalnızca burada, açılışta bir kez çalışır; istek yolları Initialize çağırmaz.
             using (var db = Open())
             {
                 db.Initialize();

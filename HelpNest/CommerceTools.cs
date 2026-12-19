@@ -8,12 +8,27 @@ public sealed class StoreDb : IDisposable
 {
     public SqliteConnection Connection { get; }
     public SqliteTransaction? Transaction { get; private set; }
+    // Bağlantı havuzu açık: her istekte dosya yeniden açılmaz. Havuzdan gelen bağlantıda busy_timeout ve
+    // "hn" eki zaten durur; yalnızca yeni (ya da başka bir helpnest dosyasına bağlı) bağlantıda kurulur.
+    // Şema ve geçişler (Initialize) burada değil, açılışta StoreApi.Map içinde bir kez çalışır.
     public StoreDb(string file, string helpnest)
     {
-        Connection = new(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString());
+        Connection = new(new SqliteConnectionStringBuilder { DataSource = file, Pooling = true }.ToString());
         Connection.Open();
-        Execute("PRAGMA busy_timeout=10000");
+        var attached = Scalar("SELECT file FROM pragma_database_list WHERE name='hn'") as string;
+        if (attached != null && SamePath(attached, helpnest)) return;
+        if (attached != null) Execute("DETACH DATABASE hn");
+        else Execute("PRAGMA busy_timeout=10000");
         Execute("ATTACH DATABASE $p0 AS hn", helpnest);
+    }
+    static bool SamePath(string attached, string helpnest)
+    {
+        try
+        {
+            return string.Equals(Path.GetFullPath(attached), Path.GetFullPath(helpnest),
+                OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        }
+        catch { return false; }
     }
     public void Begin() => Transaction = Connection.BeginTransaction(deferred: false);
     public void Commit() { Transaction!.Commit(); Transaction.Dispose(); Transaction = null; }
@@ -33,6 +48,9 @@ public sealed class StoreDb : IDisposable
         while(r.Read()) { var row=new Dictionary<string,object?>(); for(int i=0;i<r.FieldCount;i++) row[r.GetName(i)]=r.IsDBNull(i)?null:r.GetValue(i); list.Add(row); } return list;
     }
     public void Dispose() { Transaction?.Dispose(); Connection.Dispose(); }
+    /// <summary>
+    /// Mağaza şeması ve geçişleri. Uygulamada yalnızca açılışta (StoreApi.Map) bir kez çağrılır; istek yollarında çağırmayın.
+    /// </summary>
     public void Initialize()
     {
         Execute("""

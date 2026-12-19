@@ -146,7 +146,6 @@ sealed partial class HelpNestEndpoints
             if (key == "" || ticketId == "") return Results.BadRequest(new { detail = "Anahtar ve görüşme gerekli." });
             using (var commerceDb = new StoreDb(ManavDbPath(), dbPath))
             {
-                commerceDb.Initialize();
                 if (commerceDb.Number("SELECT count(*) FROM customer_tickets WHERE ticket=$p0", ticketId) > 0)
                     return Results.Json(new { detail = "Bu görüşme için müşteri oturumu gereklidir." }, statusCode: 403);
             }
@@ -172,7 +171,6 @@ sealed partial class HelpNestEndpoints
             if (!string.IsNullOrEmpty(ticketId))
             {
                 using var commerceDb = new StoreDb(ManavDbPath(), dbPath);
-                commerceDb.Initialize();
                 if (commerceDb.Number("SELECT count(*) FROM customer_tickets WHERE ticket=$p0", ticketId) > 0)
                     return Results.Json(new { detail = "Bu görüşme için müşteri oturumu gereklidir." }, statusCode: 403);
             }

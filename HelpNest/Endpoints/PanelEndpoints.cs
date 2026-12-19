@@ -334,7 +334,6 @@ sealed partial class HelpNestEndpoints
 
             using (var commerceDb = new StoreDb(ManavDbPath(), dbPath))
             {
-                commerceDb.Initialize();
                 if (commerceDb.Number("SELECT count(*) FROM iadeler WHERE ticket_id=$p0 AND karar='INCELEMEDE'", ticketId) > 0)
                     return Results.Conflict(new { detail = "Bu görüşmeye bağlı incelemedeki iade var; önce iadeyi sonuçlandırın." });
                 commerceDb.Execute("DELETE FROM agent_conversations WHERE ticket=$p0", ticketId);
