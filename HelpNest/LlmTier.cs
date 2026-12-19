@@ -55,15 +55,20 @@ public sealed class LlmIntentClassifier(ILLMProvider llm, IReadOnlyList<string> 
         type = "object", properties = new { intent = new { type = "string", @enum = classes } }, required = new[] { "intent" },
     } } }];
 
-    public IntentPrediction Predict(string message)
+    /// <summary>NestLM bir ağ çağrısıdır: eşzamanlı yol desteklenmez (iş parçacığını 8 sn'ye kadar bloklardı). <see cref="PredictAsync"/> kullanın.</summary>
+    public IntentPrediction Predict(string message) =>
+        throw new NotSupportedException("NestLM sınıflandırıcısı yalnızca PredictAsync ile çağrılır (sync-over-async engellendi).");
+
+    public async ValueTask<IntentPrediction> PredictAsync(string message, CancellationToken ct = default)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         LlmStats.Add("nestlm.calls");
         string? intent = null;
         try
         {
-            using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(8));
-            var reply = llm.CompleteAsync(Prompt(), message.Length > 1000 ? message[..1000] : message, Tools(), cts.Token).GetAwaiter().GetResult();
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(timeout ?? TimeSpan.FromSeconds(8));
+            var reply = await llm.CompleteAsync(Prompt(), message.Length > 1000 ? message[..1000] : message, Tools(), cts.Token).ConfigureAwait(false);
             if (reply == null) { LlmStats.Add("nestlm.unreachable"); }
             else
             {
@@ -75,7 +80,8 @@ public sealed class LlmIntentClassifier(ILLMProvider llm, IReadOnlyList<string> 
                 if (intent == null || !classes.Contains(intent)) { LlmStats.Add("nestlm.invalid"); intent = null; }
             }
         }
-        catch (Exception e) when (e is OperationCanceledException or HttpRequestException or TaskCanceledException) { LlmStats.Add("nestlm.unreachable"); }
+        // İstek iptal edildiyse (istemci ayrıldı) yukarı iletilir; yalnızca zaman aşımı ve bağlantı hataları "erişilemedi" sayılır.
+        catch (Exception e) when (e is OperationCanceledException or HttpRequestException && !ct.IsCancellationRequested) { LlmStats.Add("nestlm.unreachable"); }
         return intent == null
             ? new(Unknown, 0, [new(Unknown, 0)], sw.Elapsed.TotalMilliseconds) { Stage = Name }
             : new(intent, 0.9, [new(intent, 0.9)], sw.Elapsed.TotalMilliseconds) { Stage = Name };
@@ -95,13 +101,17 @@ public sealed class LlmCascadeIntentClassifier(IIntentClassifier first, LlmInten
     public int Calls { get; private set; }
     public int SecondStageCalls { get; private set; }
     bool FirstAccepts(IntentPrediction a) => tau is { } t ? a.Confidence >= t : first.Confident(a);
-    public IntentPrediction Predict(string message)
+    /// <summary>İkinci aşama NestLM (ağ çağrısı) olduğu için eşzamanlı yol desteklenmez; <see cref="PredictAsync"/> kullanın.</summary>
+    public IntentPrediction Predict(string message) =>
+        throw new NotSupportedException("NestLM kademesi yalnızca PredictAsync ile çağrılır (sync-over-async engellendi).");
+
+    public async ValueTask<IntentPrediction> PredictAsync(string message, CancellationToken ct = default)
     {
         Calls++;
-        var a = first.Predict(message);
+        var a = await first.PredictAsync(message, ct).ConfigureAwait(false);
         if (FirstAccepts(a)) return a with { Stage = first.Name };
         SecondStageCalls++;
-        var b = second.Predict(message);
+        var b = await second.PredictAsync(message, ct).ConfigureAwait(false);
         if (b.Intent == LlmIntentClassifier.Unknown) return a with { Stage = first.Name, LatencyMs = a.LatencyMs + b.LatencyMs };
         return b with { LatencyMs = a.LatencyMs + b.LatencyMs, Stage = second.Name };
     }
@@ -157,7 +167,24 @@ public static class Rephraser
         return true;
     }
     /// <summary>Sayaç anahtarı: nedenin sabit kısmı ("kaynaktaki ifade korunmadı: ertesi" → "kaynaktaki ifade korunmadı").</summary>
-    static string RejectKey(string why) => why.Split('(', ':')[0].Trim().Replace(' ', '_');
+    static string RejectKey(string why) => Regex.Replace(why.Split('(', ':')[0], @"\s*%?\d+.*$", "").Trim().Replace(' ', '_');
+    static readonly Regex ScopeWords = new(@"\b(iade\w*|odeme\w*|ode\w*|teslim\w*|kargo\w*|iptal\w*|fatura\w*|ucret\w*|bedel\w*|tutar\w*|taksit\w*|cayma\w*|degisim\w*|kart\w*|havale|eft|nakit|kapida|adres\w*|sure\w*|gun\w*|saat\w*|ucretsiz|indirim\w*)\b|\d", RegexOptions.Compiled);
+    /// <summary>
+    /// İade, ödeme, teslimat, kargo, iptal, ücret ve süre koşulları ya da sayı içeren cümle yeniden ifade edilmez; kaynak cümle aynen gösterilir.
+    /// Ölçümde model bu cümlelerde kapsamı değiştirebildi ("ambalajı açılmış gıda ürünleri" → "açılmış ürünler"); denetim her kaymayı yakalayamaz.
+    /// </summary>
+    public static bool ScopeSensitive(string text) => ScopeWords.IsMatch(Fold(text));
+    /// <summary>
+    /// Serbest NestLM cevabı belgeye dayalı mı: cevabın içerik kelimelerinin en az %75'i verilen mağaza parçalarında geçmeli ve cevap soru sormamalı.
+    /// (Sayı/tutar denetimi ayrıca Faithfulness'ta.) Aksi hâlde cevap kullanılmaz, temsilci teklifi kalır.
+    /// </summary>
+    public static bool Grounded(string output, IEnumerable<string> sources)
+    {
+        if (output.Contains('?')) return false;
+        var known = TurkishText.Stems(string.Join(" ", sources)).ToHashSet();
+        var words = TurkishText.Stems(output).Where(w => w.Length >= 4 && !Glue.Contains(w)).ToList();
+        return words.Count >= 2 && words.Count(known.Contains) / (double)words.Count >= 0.75;
+    }
     /// <summary>Zaman/kapsam ifadeleri: kaynakta varsa çıktıda aynen (eş anlamlısıyla) bulunmalı, kaynakta yoksa çıktıya eklenemez.</summary>
     static readonly (string Name, string[] Forms)[] Anchors =
     [
@@ -178,22 +205,24 @@ public static class Rephraser
     static HashSet<string> Numbers(string folded) => Regex.Matches(folded, @"\d+(?:[.,:]\d+)*").Select(m => m.Value.TrimEnd('.', ',', ':')).ToHashSet();
 
     /// <summary>Doğallaştırılmış cümle; reddedilirse, LLM kapalı/erişilemezse ya da hata verirse özgün cümle. Sayaçlar LlmStats'ta.</summary>
-    public static string Apply(ILLMProvider llm, string source, string question, TimeSpan? timeout = null) => ApplyDetailed(llm, source, question, timeout).Text;
+    public static async Task<string> ApplyAsync(ILLMProvider llm, string source, string question, CancellationToken ct = default, TimeSpan? timeout = null) =>
+        (await ApplyDetailedAsync(llm, source, question, ct, timeout).ConfigureAwait(false)).Text;
     /// <summary>Ölçüm için: kullanılan metin, modelin önerdiği metin (yoksa null) ve red nedeni (kabul edildiyse boş).</summary>
-    public static (string Text, string? Candidate, string Reason) ApplyDetailed(ILLMProvider llm, string source, string question, TimeSpan? timeout = null)
+    public static async Task<(string Text, string? Candidate, string Reason)> ApplyDetailedAsync(ILLMProvider llm, string source, string question, CancellationToken ct = default, TimeSpan? timeout = null)
     {
         LlmStats.Add("rephrase.attempts");
         try
         {
-            using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(6));
-            var reply = llm.CompleteAsync("Aşağıdaki kaynak cümleyi, anlamını, sayıları ve olumsuzluğu değiştirmeden, müşteriye hitap eden doğal ve kısa bir Türkçeyle söyle. Yeni bilgi, sayı ya da öneri ekleme. Yalnızca cümleyi yaz.",
-                $"Soru: {question}\nKaynak cümle: {source}", [], cts.Token).GetAwaiter().GetResult();
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(timeout ?? TimeSpan.FromSeconds(6));
+            var reply = await llm.CompleteAsync("Aşağıdaki kaynak cümleyi, anlamını, sayıları ve olumsuzluğu değiştirmeden, müşteriye hitap eden doğal ve kısa bir Türkçeyle söyle. Yeni bilgi, sayı ya da öneri ekleme. Yalnızca cümleyi yaz.",
+                $"Soru: {question}\nKaynak cümle: {source}", [], cts.Token).ConfigureAwait(false);
             if (reply == null || string.IsNullOrWhiteSpace(reply.Content)) { LlmStats.Add("rephrase.unreachable"); return (source, null, "erişilemedi"); }
             string text = reply.Content.Trim().Trim('"');
             if (!Check(source, question, text, out var why)) { LlmStats.Add("rephrase.rejected"); LlmStats.Add("rephrase.rejected." + RejectKey(why)); return (source, text, why); }
             LlmStats.Add("rephrase.accepted");
             return (text, text, "");
         }
-        catch (Exception e) when (e is OperationCanceledException or HttpRequestException or TaskCanceledException) { LlmStats.Add("rephrase.unreachable"); return (source, null, "erişilemedi"); }
+        catch (Exception e) when (e is OperationCanceledException or HttpRequestException && !ct.IsCancellationRequested) { LlmStats.Add("rephrase.unreachable"); return (source, null, "erişilemedi"); }
     }
 }

@@ -620,7 +620,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         bool purchaseCue = Has(folded, "istiyorum", "istiyom", "almak", "alacagim", "alcam", "ekle", "siparis", "sepet", "olsun")
             || HasWord(folded, "istiyorum", "alacagim", "siparis", "sepet")
             || Number(folded) > 0 && Has(folded, "kilo", "kg", "adet", "paket", "demet") && !message.Contains('?');
-        bool safePurchaseCue = purchaseCue && !message.Contains('?')
+        // Soru kipi ("domates var mı", "minimum sipariş tutarı var mı", "ne kadar") sipariş taslağı açmaz; ürün kartı ya da kural cevabı gelir.
+        bool askLike = message.Contains('?') || Regex.IsMatch(folded, @"\b(mi|mu|misiniz|musunuz|nedir|nasil|ne\s+kadar|kac|hangi|var\s+mi|yok\s+mu)\b");
+        bool safePurchaseCue = purchaseCue && !askLike
             && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres", "fiyat", "stok")
             && !Has(folded, "iade");
 
@@ -630,7 +632,8 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             && HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli")
             && !Has(folded, "politika", "kural", "sart", "kosul", "kac gun", "ne olur", "nasil");
         bool addressCue = !message.Contains('?')
-            && HasWord(folded, "adres") && !HasWord(folded, "kargo", "politika", "kural", "nasil");
+            && HasWord(folded, "adres") && !HasWord(folded, "kargo", "politika", "kural", "nasil")
+            && HasWord(folded, "degistir", "guncelle", "yeni", "duzelt");   // "201'in adresini göster" adres değişikliği değildir
         bool newOrderCue = !message.Contains('?') && !HasWord(folded, "iptal", "adres", "temsilci", "curuk", "bozuk") && !Has(folded, "iade")
             && HasWord(folded, "siparis") && HasWord(folded, "yeni", "vermek", "vereyim", "olustur", "olusturmak", "istiyorum", "almak", "baslat");
         bool cancelOrderCue = !message.Contains('?') && !Has(folded, "iade")
@@ -651,7 +654,8 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         bool simpleInfo = idle && (message.Contains('?') || Has(folded, "fiyat", "kac tl", "kac lira", "ne kadar", "neler var", "politika", "kosul", "sart", "kural", "suresi", "limiti", "ucreti"));
 
         if (!fastOrder && ambiguousProducts.Length == 0 && !deterministicHit && !simpleInfo
-            && (llm is OllamaLlmProvider { IsConfigured: true } || llm is not OllamaLlmProvider))
+            && (llm is OllamaLlmProvider { IsConfigured: true } || llm is not OllamaLlmProvider)
+            && LlmSettings.FromEnv().HasFlag(LlmMode.Cascade))   // HELPNEST_LLM_MODE=off iken dil modeli hiçbir yolda çağrılmaz
         {
             var system = "Türkçe mağaza asistanısın. Sadece route_message aracını çağır. " +
                          "Kısa konuşma özeti ve aktif taslağa göre niyeti seç; emin değilsen other seç.";
@@ -675,6 +679,8 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             }
         }
 
+        // NestLM'in "order" / "cart_change" kararı tek başına sipariş taslağı açmaz: mesajda satın alma ipucu (miktar ya da "istiyorum/ekle") olmalı.
+        if (action is "order" or "cart_change" && !safePurchaseCue && !(Number(folded) > 0 && !askLike)) action = "";
         if (ambiguousProducts.Length > 0 && safePurchaseCue)
         {
             state.Intent = "create_order"; state.Status = "DRAFT"; state.Missing = "product";
@@ -764,7 +770,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             return Finish(pop.Text, "Canlı Ürün Kataloğu", cards: pop.Products);
         }
 
-        if (product != null && (action is "order" or "cart_change" || purchaseCue || state.Intent == "create_order" && state.Missing == "product")
+        if (product != null && (action is "order" or "cart_change" || safePurchaseCue || state.Intent == "create_order" && state.Missing == "product")
             || state.Intent == "create_order" && state.Status == "DRAFT" && state.Missing == "quantity" && Number(folded) > 0)
         {
             if (state.Intent != "create_order" || state.Status is "COMPLETED" or "CANCELLED" or "FAILED")
@@ -784,7 +790,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             {
                 state.Items = [new CartItem(pid, 0)];
                 state.Missing = "quantity";
-                return Finish($"{pname} için kaç kilo veya adet istiyorsunuz?");
+                var card = await ShopAssistant.SearchAsync(db, store, ticket, pname, woo, root, ct);
+                return Finish($"{pname} için kaç kilo veya adet istiyorsunuz? İsterseniz karttaki \"Sepete ekle\" düğmesiyle 1 birim ekleyebilirsiniz.",
+                    "Canlı Ürün Kataloğu", cards: card?.Products.Where(p => Fold(p.Name).StartsWith(Fold(pname), StringComparison.Ordinal)).Take(1).ToList());
             }
             state.Items = [new CartItem(pid, checked((int)qty))];
             state.Missing = "";

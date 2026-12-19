@@ -80,7 +80,8 @@ require_once ABSPATH . 'wp-settings.php';
 
 # 4) Eklenti bağlantısı (kopya değil, junction) ve kurulum
 & "$PSScriptRoot\eklentiyi-bagla.ps1"
-$adminPass = New-Secret 15
+# Sunum demosu basit şifre isteyebilir (demo-kur.ps1); verilmezse rastgele.
+$adminPass = if ($env:HELPNEST_WP_ADMIN_SIFRE) { $env:HELPNEST_WP_ADMIN_SIFRE } else { New-Secret 15 }
 $env:HELPNEST_WP_URL = $WpUrl
 Invoke-WpPhp "$PSScriptRoot\wp-kur.php" @('install', 'HelpNest Manav (geliştirme)', 'admin', $adminPass, 'admin@helpnest.local')
 Invoke-WpPhp "$PSScriptRoot\wp-kur.php" @('setup')

@@ -30,7 +30,10 @@ async function loadInbox() {
 
 async function loadTicket(id, scroll = true) {
   pn.selected = id;
-  const keepDraft = $("#pn-reply-text")?.value || "";
+  const draftEl = $("#pn-reply-text");
+  const keepDraft = draftEl?.value || "";
+  // Canlı yenilemede temsilci yazmaya devam edebilsin: odak ve imleç konumu korunur.
+  const typing = draftEl && document.activeElement === draftEl ? [draftEl.selectionStart, draftEl.selectionEnd] : null;
   // Yenilemede sohbet kaydırma konumunu koru; en üste sıçramayı önle.
   const prevBox = $(".pn-messages");
   const prevId = prevBox?.dataset.ticketId || "";
@@ -58,6 +61,7 @@ async function loadTicket(id, scroll = true) {
       ${t.state === "AI" ? `<button id="pn-claim" class="btn btn-sm" type="button">Görüşmeyi üstlen</button>` : ""}
       <button id="pn-close" class="btn btn-sm" type="button">Görüşmeyi kapat</button></div></form>` : `<p class="muted mt-2">Görüşme kapalı.</p>`}`;
   if (keepDraft && $("#pn-reply-text")) $("#pn-reply-text").value = keepDraft;
+  if (typing && $("#pn-reply-text")) { const el = $("#pn-reply-text"); el.focus({ preventScroll: true }); el.setSelectionRange(typing[0], typing[1]); }
   $$("#pn-inbox-list [data-ticket]").forEach((b) => b.classList.toggle("active", b.dataset.ticket === id));
   const nextBox = $(".pn-messages");
   if (nextBox) {
@@ -188,7 +192,13 @@ function panelOnView(v) {
   if (v === "inbox") {
     loadInbox().catch((e) => toast(e.message, true));
     // Yeni mesajlar için yoklama; temsilci yazarken yeniden çizilmez.
-    pn.timer = setInterval(() => { if (!document.activeElement?.closest("#pn-reply-form")) loadInbox().catch(() => {}); }, 4000);
+    // Canlı bağlantı (app.js hnLive) varken yoklama 30 sn'de bir yedektir; yoksa 4 sn.
+    pn.lastPoll = Date.now();
+    pn.timer = setInterval(() => {
+      if (typeof hnLive !== "undefined" && hnLive.ok && Date.now() - pn.lastPoll < 30000) return;
+      pn.lastPoll = Date.now();
+      if (!document.activeElement?.closest("#pn-reply-form")) loadInbox().catch(() => {});
+    }, 4000);
   }
   if (v === "reports") loadReports().catch((e) => toast(e.message, true));
   if (v === "lab") loadModels().catch((e) => toast(e.message, true));
@@ -242,3 +252,10 @@ document.addEventListener("submit", async (ev) => {
   }
 });
 $("#pn-inbox-search")?.addEventListener("input", (ev) => { pn.q = ev.target.value; clearTimeout(pn.searchT); pn.searchT = setTimeout(() => loadInbox().catch(() => {}), 300); });
+
+// Görüşme değişti (SSE): gelen kutusu açıksa hemen yenilenir; temsilci yazarken metni, odağı ve imleci korunur (loadTicket).
+document.addEventListener("hn:ticket-changed", () => {
+  if (hnState.view !== "inbox") return;
+  pn.lastPoll = Date.now();
+  loadInbox().catch(() => {});
+});

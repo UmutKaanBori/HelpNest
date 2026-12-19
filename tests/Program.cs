@@ -195,6 +195,37 @@ try
         "generic order request asks for product without an action menu");
     await Send("/magaza/widget/chat",new{ticketId=chatTicket.GetProperty("ticketId").GetString()},stranger,expected:404);
     Check(true,"cross-customer conversation access denied");
+    {
+        // Canlı görüşme (SSE): panel aboneliği mesaj eklenince "changed" olayını görüşme kimliğiyle alır; yetkisiz istek reddedilir.
+        string liveTicket=chatTicket.GetProperty("ticketId").GetString()!;
+        using(var unauth=await client.GetAsync("/api/inbox/events")) Check(unauth.StatusCode==System.Net.HttpStatusCode.Unauthorized,"inbox event stream requires a panel session");
+        using var sseReq=new HttpRequestMessage(HttpMethod.Get,"/api/inbox/events");sseReq.Headers.Add("X-Panel-Store","1");
+        using var sseRes=await client.SendAsync(sseReq,HttpCompletionOption.ResponseHeadersRead);
+        Check(sseRes.Content.Headers.ContentType?.MediaType=="text/event-stream","inbox event stream is served as text/event-stream");
+        using var sseReader=new StreamReader(await sseRes.Content.ReadAsStreamAsync());
+        async Task<string> NextEvent(TimeSpan max){using var cts=new CancellationTokenSource(max);string ev="",data="";
+            while(true){var line=await sseReader.ReadLineAsync(cts.Token)??"";if(line.StartsWith("event:"))ev=line[6..].Trim();else if(line.StartsWith("data:"))data=line[5..].Trim();else if(line==""&&ev!="")return ev+"|"+data;}}
+        Check((await NextEvent(TimeSpan.FromSeconds(5))).StartsWith("ready"),"inbox event stream opens with a ready event");
+        var sw=System.Diagnostics.Stopwatch.StartNew();
+        _=Send("/magaza/widget/chat",new{ticketId=liveTicket,message="Merhaba"},token);
+        var got=await NextEvent(TimeSpan.FromSeconds(5));
+        Check(got=="changed|"+liveTicket,$"a customer message reaches the agent panel as a live event ({got}, {sw.ElapsedMilliseconds} ms)");
+        Check(TicketEvents.Subscribers>=1,"the open stream is registered as a subscriber");
+    }
+    {
+        // Olay merkezi: widget aboneliği yalnızca kendi görüşmesini, panel aboneliği mağazanın tümünü alır; başka mağaza hiçbir şey almaz.
+        using var cts=new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        async Task<List<string>> Take(IAsyncEnumerable<System.Net.ServerSentEvents.SseItem<string>> s,int n){var l=new List<string>();await foreach(var e in s.WithCancellation(cts.Token)){l.Add(e.EventType+":"+e.Data);if(l.Count==n)break;}return l;}
+        var widgetTask=Take(TicketEvents.Stream(77,"t-a",cts.Token),2);
+        var panelTask=Take(TicketEvents.Stream(77,null,cts.Token),3);
+        var otherTask=Take(TicketEvents.Stream(78,null,cts.Token,TimeSpan.FromMilliseconds(100)),2);
+        await Task.Delay(100);
+        TicketEvents.Publish(77,"t-b");await Task.Delay(50);TicketEvents.Publish(77,"t-a");
+        var w=await widgetTask;var pnl=await panelTask;var o=await otherTask;
+        Check(w.SequenceEqual(new[]{"ready:","changed:t-a"}),"widget stream receives only its own conversation ("+string.Join(",",w)+")");
+        Check(pnl.SequenceEqual(new[]{"ready:","changed:t-b","changed:t-a"}),"panel stream receives every conversation of its store ("+string.Join(",",pnl)+")");
+        Check(o.SequenceEqual(new[]{"ready:","ping:"}),"another store's stream gets no events, only a heartbeat ("+string.Join(",",o)+")");
+    }
     using(var db=new StoreDb(store,hn)) db.Execute("UPDATE kullanicilar SET adres='' WHERE id=$p0",uid);
     var addressOrderTicket=await Send("/magaza/widget/start",new{},token);
     string addressOrderId=addressOrderTicket.GetProperty("ticketId").GetString()!;

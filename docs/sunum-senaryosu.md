@@ -38,7 +38,7 @@ Her adımın sonunda **Olmazsa** satırı, adım çalışmazsa ne gösterileceğ
 2. Yaz: `salata için ne alayım`
    **Beklenen:** Ürün kartları (güncel fiyatlı, "TL"). İlk kartta **Sepete ekle**'ye tıkla: "Sepete eklendi".
 3. **Yanına ne gider:** sepete ekleme sonrası sohbet en fazla bir "birlikte alınanlar" önerisi gösterir ("… alanların çoğu … de alıyor, ekleyeyim mi?"). Gelmezse `yanına ne gider` yaz. "Evet" denmeden hiçbir şey sepete eklenmez.
-4. **Sipariş verilir:** ödeme yalnızca çevrimdışıdır (kapıda ödeme, havale/EFT). Sepete git → Siparişi tamamla → "Kapıda ödeme". (Provada sipariş betikle verilir; blok ödeme sayfası otomasyonda kırılgandır, elle denenmeli.)
+4. **Sipariş verilir:** ödeme yalnızca havale/EFT (çevrimdışı; örnek IBAN). Sepete git → Siparişi tamamla → "Havale / EFT". Teslimat dilimi sipariş notuna yazılır. (Provada sipariş betikle verilir; blok ödeme sayfası otomasyonda kırılgandır, elle denenmeli.)
 - **Olmazsa:** Cevap gelmezse `http://127.0.0.1:5095/health` açık mı bak. Ürün kartı çıkmazsa `3b-oneri.png` ya da videodaki bölüm.
 
 ## 4. İade
