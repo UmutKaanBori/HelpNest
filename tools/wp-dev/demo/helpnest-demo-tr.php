@@ -44,6 +44,7 @@ function helpnest_demo_tr_map() {
 		'Reviews'                                        => 'Yorumlar',
 		'Reviews (%d)'                                   => 'Yorumlar (%d)',
 		'Related products'                               => 'Benzer ürünler',
+		'There are no payment methods available. Please contact us for help placing your order.' => 'Kullanılabilir ödeme yöntemi yok. Demo bakiyeyle ödeme için giriş yapın; bakiyeniz sepet tutarına yetmiyorsa sepetinizi azaltın.',
 		'Category:'                                      => 'Kategori:',
 		'Categories:'                                    => 'Kategoriler:',
 		'Tag:'                                           => 'Etiket:',
