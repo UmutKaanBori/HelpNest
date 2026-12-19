@@ -47,14 +47,14 @@ public static class VisionMlOps
         return (detail.Label, detail.Confidence);
     }
 
-    public static void EnsureSchema(StoreDb db) => db.Execute("""
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "VisionMlOps", () => db.Execute("""
         CREATE TABLE IF NOT EXISTS vision_shadow_predictions(
             id INTEGER PRIMARY KEY, iade_id INTEGER NOT NULL, active_label TEXT NOT NULL, active_confidence REAL NOT NULL,
             shadow_version TEXT NOT NULL, shadow_label TEXT NOT NULL, shadow_confidence REAL NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS vision_label_queue(
             id INTEGER PRIMARY KEY, iade_id INTEGER NOT NULL UNIQUE, reason TEXT NOT NULL, model_label TEXT NOT NULL, model_confidence REAL NOT NULL,
             label TEXT, labeled_by INTEGER, labeled_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-        """);
+        """));
 
     /// <summary>İade kaydından sonra: gölge tahmini ve aktif öğrenme kuyruğu (eşiğe yakın veya kapsam dışı).</summary>
     public static void AfterReturn(StoreDb db, long returnId, VisionAnalysis? detail, (string Label, double Confidence) used, double threshold)

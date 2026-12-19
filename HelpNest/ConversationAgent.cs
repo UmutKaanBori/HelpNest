@@ -60,7 +60,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
     ];
 
-    public static void EnsureSchema(StoreDb db) => db.Execute("""
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "ConversationAgent", () => db.Execute("""
         CREATE TABLE IF NOT EXISTS agent_conversations (
             ticket TEXT PRIMARY KEY,
             uid INTEGER NOT NULL,
@@ -68,7 +68,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             state_json TEXT NOT NULL,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )
-        """);
+        """));
 
     public ConversationState Load(StoreDb db, string ticket, long uid, long store)
     {

@@ -20,7 +20,7 @@ public static class KnowledgeService
 
     static readonly ConcurrentDictionary<string, HybridRetriever> Indexes = new();
 
-    public static void EnsureSchema(SqliteConnection db)
+    public static void EnsureSchema(SqliteConnection db) => SchemaOnce.Run(db, "KnowledgeService", () =>
     {
         using var c = db.CreateCommand();
         c.CommandText = """
@@ -33,7 +33,7 @@ public static class KnowledgeService
             )
             """;
         c.ExecuteNonQuery();
-    }
+    });
 
     /// <summary>GroundedAnswerer ile aynı cümle bölme kuralı (≥ 25 karakter, tekrarsız).</summary>
     public static List<KbSentence> SplitSentences(IEnumerable<(string Title, int Page, string Text)> chunks) =>

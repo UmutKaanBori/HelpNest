@@ -47,7 +47,7 @@ public static class WooReturns
         ["inceleniyor"] = "İnceleniyor", ["onaylandi"] = "Onaylandı", ["reddedildi"] = "Reddedildi", ["iade_edildi"] = "İade edildi",
     };
 
-    public static void EnsureSchema(StoreDb db) => db.Execute("""
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "WooReturns", () => db.Execute("""
         CREATE TABLE IF NOT EXISTS hn.woo_returns(
             id INTEGER PRIMARY KEY, store_id INTEGER NOT NULL, customer_id INTEGER NOT NULL, order_id INTEGER NOT NULL, order_number TEXT NOT NULL,
             line_id INTEGER NOT NULL, product_id INTEGER NOT NULL, product_name TEXT NOT NULL, quantity INTEGER NOT NULL, line_total_kurus INTEGER NOT NULL,
@@ -61,7 +61,7 @@ public static class WooReturns
         CREATE TABLE IF NOT EXISTS hn.woo_product_classes(
             store_id INTEGER NOT NULL, product_id INTEGER NOT NULL, product_name TEXT NOT NULL, class_key TEXT NOT NULL,
             updated_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY(store_id, product_id));
-        """);
+        """));
 
     // ---------- Ürün → model sınıfı ----------
     static readonly Dictionary<string, string[]> Synonyms = new()

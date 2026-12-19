@@ -18,7 +18,7 @@ public static class WooReturnAlerts
     static readonly string[] VisibleRoles = ["owner", "agent"];
     public static bool VisibleTo(string? role) => VisibleRoles.Contains(role);
 
-    public static void EnsureSchema(StoreDb db)
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "WooReturnAlerts", () =>
     {
         WooReturns.EnsureSchema(db);
         db.Execute("""
@@ -34,7 +34,7 @@ public static class WooReturnAlerts
             """);
         if (!db.Rows("PRAGMA hn.table_info(woo_returns)").Any(c => Equals(c["name"], "completed_at")))
             db.Execute("ALTER TABLE hn.woo_returns ADD COLUMN completed_at TEXT NOT NULL DEFAULT ''");
-    }
+    });
 
     // ---------- Beta dağılımı alt sınırı (Numerical Recipes betacf + ikiye bölme) ----------
     public static double LogGammaPublic(double x) => LogGamma(x);

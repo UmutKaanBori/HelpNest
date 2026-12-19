@@ -14,7 +14,7 @@ public static class PanelApi
 
     static readonly string[] SetupSteps = ["connect", "knowledge", "test", "publish"];
 
-    public static void EnsureSchema(SqliteConnection db)
+    public static void EnsureSchema(SqliteConnection db) => SchemaOnce.Run(db, "PanelApi", () =>
     {
         using var c = db.CreateCommand();
         c.CommandText = """
@@ -23,7 +23,7 @@ public static class PanelApi
             CREATE TABLE IF NOT EXISTS setup_started (store_id INTEGER PRIMARY KEY, started_at TEXT NOT NULL);
             """;
         c.ExecuteNonQuery();
-    }
+    });
 
     static List<Dictionary<string, object?>> Rows(SqliteConnection db, string sql, params (string, object?)[] p)
     {

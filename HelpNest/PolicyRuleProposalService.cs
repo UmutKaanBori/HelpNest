@@ -75,7 +75,7 @@ public static class PolicyRuleProposalService
         }
     ];
 
-    public static void EnsureSchema(SqliteConnection db)
+    public static void EnsureSchema(SqliteConnection db) => SchemaOnce.Run(db, "PolicyRuleProposalService", () =>
     {
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
@@ -106,7 +106,7 @@ public static class PolicyRuleProposalService
             alter.CommandText = "ALTER TABLE store_rule_proposals ADD COLUMN source_file TEXT NOT NULL DEFAULT ''";
             alter.ExecuteNonQuery();
         }
-    }
+    });
 
     public static async Task<long> CreateAsync(SqliteConnection db, long storeId, PdfIndexResult indexed, ILLMProvider provider, CancellationToken cancellationToken)
     {

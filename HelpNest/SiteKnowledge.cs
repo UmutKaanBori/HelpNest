@@ -21,7 +21,7 @@ public static class SiteKnowledge
 {
     public const int MaxPagesPerBatch = 25, MaxHtmlChars = 400_000;
 
-    public static void EnsureSchema(StoreDb db)
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "SiteKnowledge", () =>
     {
         db.Execute("""
             CREATE TABLE IF NOT EXISTS hn.site_pages(
@@ -38,7 +38,7 @@ public static class SiteKnowledge
                 synced_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY(store_id, page_key));
             CREATE TABLE IF NOT EXISTS hn.site_origins(store_id INTEGER PRIMARY KEY, origin TEXT NOT NULL, source TEXT NOT NULL, last_full_sync TEXT);
             """);
-    }
+    });
 
     // ---------------- Kurallar ----------------
     static string Fold(string s) => IntentRouter.Fold(s);

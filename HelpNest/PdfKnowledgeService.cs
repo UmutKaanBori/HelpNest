@@ -80,7 +80,7 @@ public static class PdfKnowledgeService
         "vergi numarasi hatali", "alerjen", "sertifika raporu"
     };
 
-    public static void EnsureSchema(SqliteConnection db)
+    public static void EnsureSchema(SqliteConnection db) => SchemaOnce.Run(db, "PdfKnowledgeService", () =>
     {
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
@@ -110,7 +110,7 @@ public static class PdfKnowledgeService
             CREATE INDEX IF NOT EXISTS idx_policy_docs_store ON store_policy_documents(store_id);
             """;
         cmd.ExecuteNonQuery();
-    }
+    });
 
     public static List<PdfPageText> ExtractPages(byte[] pdfBytes)
     {

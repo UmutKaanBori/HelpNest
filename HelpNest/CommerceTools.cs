@@ -8,11 +8,14 @@ public sealed class StoreDb : IDisposable
 {
     public SqliteConnection Connection { get; }
     public SqliteTransaction? Transaction { get; private set; }
+    /// <summary>"hn" olarak eklenen helpnest veritabanı dosyası (SchemaOnce anahtarı için).</summary>
+    public string HelpnestFile { get; }
     // Bağlantı havuzu açık: her istekte dosya yeniden açılmaz. Havuzdan gelen bağlantıda busy_timeout ve
     // "hn" eki zaten durur; yalnızca yeni (ya da başka bir helpnest dosyasına bağlı) bağlantıda kurulur.
     // Şema ve geçişler (Initialize) burada değil, açılışta StoreApi.Map içinde bir kez çalışır.
     public StoreDb(string file, string helpnest)
     {
+        HelpnestFile = helpnest;
         Connection = new(new SqliteConnectionStringBuilder { DataSource = file, Pooling = true }.ToString());
         Connection.Open();
         var attached = Scalar("SELECT file FROM pragma_database_list WHERE name='hn'") as string;

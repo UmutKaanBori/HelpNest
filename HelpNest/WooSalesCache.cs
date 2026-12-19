@@ -20,13 +20,13 @@ public static class WooSalesCache
 
     static readonly ConcurrentDictionary<long, Task> Running = new();
 
-    public static void EnsureSchema(StoreDb db) => db.Execute("""
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "WooSalesCache", () => db.Execute("""
         CREATE TABLE IF NOT EXISTS hn.woo_sales_daily(
             store_id INTEGER NOT NULL, day TEXT NOT NULL, product_id INTEGER NOT NULL, sku TEXT NOT NULL, name TEXT NOT NULL, qty REAL NOT NULL,
             PRIMARY KEY(store_id, day, product_id));
         CREATE TABLE IF NOT EXISTS hn.woo_sales_sync(
             store_id INTEGER PRIMARY KEY, from_day TEXT NOT NULL, full_at TEXT NOT NULL, synced_at TEXT NOT NULL, synthetic INTEGER NOT NULL DEFAULT 0);
-        """);
+        """));
 
     /// <summary>Gerekirse arka planda yenilemeyi başlatır (mağaza başına tek iş) ve en çok <see cref="Wait"/> bekler.
     /// Yenileme hata verdiyse ve elde özet yoksa hatayı fırlatır.</summary>
