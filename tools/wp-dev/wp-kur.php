@@ -378,7 +378,8 @@ if ( 'demo-manav' === $step ) {
 	update_option( 'woocommerce_enable_checkout_login_reminder', 'yes' );
 	update_option( 'woocommerce_enable_signup_and_login_from_checkout', 'yes' );
 	update_option( 'woocommerce_enable_myaccount_registration', 'yes' );
-	update_option( 'woocommerce_registration_generate_username', 'yes' );
+	update_option( 'woocommerce_registration_generate_username', 'no' );
+	update_option( 'timezone_string', 'Europe/Istanbul' ); update_option( 'gmt_offset', '' );   // sipariş tarihleri Türkiye saatiyle   // e-postasız kayıt: müşteri kullanıcı adı seçer
 	update_option( 'woocommerce_registration_generate_password', 'no' );
 	// Kargo: Türkiye bölgesi, sabit 49,90 TL; 250 TL ve üzeri ücretsiz (Manavınız commerce_policy: shipping 4990, free_shipping 25000).
 	$zone = null;
