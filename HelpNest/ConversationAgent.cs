@@ -561,7 +561,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
     /// yazım hatası toleransı (HasWord + Distance) ve NestLM niyet yönlendirmesiyle çalıştırır.
     /// </summary>
     public const string RouteSystem = "Türkçe bir manav mağazasının destek asistanısın. Sadece route_message aracını çağır. Müşteri isteğini çoğu zaman dolaylı söyler; niyeti anlamına göre seç:\n" +
-        "- return: teslim edilen ürün bozuk, çürük, ezik, küflü, yenmeyecek/yiyilemeyecek durumda, yanlış ya da eksik geldi; geri vermek istiyor.\n" +
+        "- return: teslim edilen ürün bozuk, çürük, ezik, küflü, yenmeyecek/yiyilemeyecek durumda, yanlış ürün ya da eksik geldi; geri vermek istiyor.\n" +
         "- order_status: siparişinin ya da kargosunun nerede olduğunu, ne zaman geleceğini soruyor veya siparişi hâlâ gelmedi/gecikti.\n" +
         "- address: teslimat adresini, şehri, ilçeyi, sokağı yanlış yazdı ya da taşındı; adresi değiştirmek istiyor.\n" +
         "- cancel_order: verdiği siparişten vazgeçip iptal etmek istiyor.\n" +
@@ -578,7 +578,6 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         if (!LlmSettings.FromEnv().HasFlag(LlmMode.Cascade)) return;
         string prompt = JsonSerializer.Serialize(new
         {
-            products = new[] { "Domates", "Salatalık", "Patates", "Havuç", "Elma", "Portakal", "Muz" },
             state = new { Intent = "", Status = "", items = 0, Missing = "", summary = "" },
             message = "şehri yanlış girmişim"
         });
@@ -665,8 +664,10 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             && HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli")
             && !Has(folded, "politika", "kural", "sart", "kosul", "kac gun", "ne olur", "nasil");
         bool addressCue = !message.Contains('?')
-            && HasWord(folded, "adres") && !HasWord(folded, "kargo", "politika", "kural", "nasil")
-            && HasWord(folded, "degistir", "guncelle", "yeni", "duzelt");   // "201'in adresini göster" adres değişikliği değildir
+            && (HasWord(folded, "adres") && !HasWord(folded, "kargo", "politika", "kural", "nasil")
+                && HasWord(folded, "degistir", "guncelle", "yeni", "duzelt")
+                // "şehri yanlış girmişim", "ilçeyi yanlış yazdım": adres düzeltme (NestLM'e bırakılmaz; kesin ve anında).
+                || Regex.IsMatch(folded, @"\b(sehri|sehir|ilceyi|ilce|adresi|adresimi|adres|sokagi|mahalleyi|posta kodunu)\b.{0,20}\byanlis\b|\byanlis\b.{0,12}\b(sehir|ilce|adres|sokak|mahalle)\w*"));   // "201'in adresini göster" adres değişikliği değildir
         bool newOrderCue = !message.Contains('?') && !HasWord(folded, "iptal", "adres", "temsilci", "curuk", "bozuk") && !Has(folded, "iade")
             && HasWord(folded, "siparis") && HasWord(folded, "yeni", "vermek", "vereyim", "olustur", "olusturmak", "istiyorum", "almak", "baslat");
         bool cancelOrderCue = !message.Contains('?') && !Has(folded, "iade")
@@ -697,7 +698,6 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             string summary = state.Summary.Length > 240 ? state.Summary[^240..] : state.Summary;
             var prompt = JsonSerializer.Serialize(new
             {
-                products = products.Take(40).Select(p => Convert.ToString(p["ad"])).ToArray(),
                 state = new { state.Intent, state.Status, items = state.Items.Count, state.Missing, summary },
                 message = message.Length > 600 ? message[..600] : message
             });
