@@ -1,7 +1,5 @@
 using Microsoft.Data.Sqlite;
 using System.Text.Json;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace HelpNestApp;
 
@@ -50,15 +48,6 @@ public sealed class StoreDb : IDisposable
         while(r.Read()) { var row=new Dictionary<string,object?>(); for(int i=0;i<r.FieldCount;i++) row[r.GetName(i)]=r.IsDBNull(i)?null:r.GetValue(i); list.Add(row); } return list;
     }
     public void Dispose() { Transaction?.Dispose(); Connection.Dispose(); }
-    public static string Hash(string password, string? salt=null)
-    {
-        salt ??= Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
-        return salt+"$"+Convert.ToHexString(Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(password),Convert.FromHexString(salt),100000,HashAlgorithmName.SHA256,32)).ToLowerInvariant();
-    }
-    public static bool Verify(string password,string stored)
-    {
-        try { return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(Hash(password,stored.Split('$')[0])),Encoding.UTF8.GetBytes(stored)); } catch { return false; }
-    }
     /// <summary>
     /// Mağaza şeması ve geçişleri. Uygulamada yalnızca açılışta (StoreApi.Map) bir kez çağrılır; istek yollarında çağırmayın.
     /// </summary>
