@@ -46,7 +46,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
                     type = "object",
                     properties = new
                     {
-                        action = new { type = "string", @enum = new[] { "order", "cart_change", "cancel_draft", "confirm", "cancel_order", "return", "cancel_return", "address", "free_shipping", "account_delete", "human", "other" } },
+                        action = new { type = "string", @enum = new[] { "order", "cart_change", "cancel_draft", "confirm", "cancel_order", "return", "cancel_return", "address", "order_status", "free_shipping", "account_delete", "human", "other" } },
                         product = new { type = "string" },
                         quantity = new { type = "integer", minimum = 1, maximum = 1000 },
                         orderId = new { type = "integer" },
@@ -560,6 +560,41 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
     /// WordPress/WooCommerce widget sohbetini Manavınız ile aynı ConversationAgent durum makinesi,
     /// yazım hatası toleransı (HasWord + Distance) ve NestLM niyet yönlendirmesiyle çalıştırır.
     /// </summary>
+    public const string RouteSystem = "Türkçe bir manav mağazasının destek asistanısın. Sadece route_message aracını çağır. Müşteri isteğini çoğu zaman dolaylı söyler; niyeti anlamına göre seç:\n" +
+        "- return: teslim edilen ürün bozuk, çürük, ezik, küflü, yenmeyecek/yiyilemeyecek durumda, yanlış ürün ya da eksik geldi; geri vermek istiyor.\n" +
+        "- order_status: siparişinin ya da kargosunun nerede olduğunu, ne zaman geleceğini soruyor veya siparişi hâlâ gelmedi/gecikti.\n" +
+        "- address: teslimat adresini, şehri, ilçeyi, sokağı yanlış yazdı ya da taşındı; adresi değiştirmek istiyor.\n" +
+        "- cancel_order: verdiği siparişten vazgeçip iptal etmek istiyor.\n" +
+        "- order: yeni ürün satın almak istiyor (miktar ya da 'istiyorum/ekle' var). Fiyat, stok ya da kural sorusu order değildir.\n" +
+        "- human: açıkça bir insanla görüşmek istiyor.\n" +
+        "- other: bunların hiçbiri (fiyat sorusu, genel bilgi, selamlaşma).";
+
+    /// <summary>
+    /// Açılışta NestLM'i yönlendirme yönergesi ve araç şemasıyla ısıtır: ilk dolaylı mesajda yönerge ilk kez okunurken
+    /// zaman aşımı (yaklaşık 30 sn, temsilci önerisi) olmasın. Hata yutulur; yalnızca HELPNEST_LLM_MODE cascade içeriyorsa çalışır.
+    /// </summary>
+    public static async Task WarmAsync(ILLMProvider llm, CancellationToken ct = default)
+    {
+        if (LlmSettings.FromEnv() == LlmMode.Off) return;
+        string prompt = JsonSerializer.Serialize(new
+        {
+            state = new { Intent = "", Status = "", items = 0, Missing = "", summary = "" },
+            message = "şehri yanlış girmişim"
+        });
+        // Giriş cümlesi yönergesi de bir kez ısıtılır (ilk fiyat/kural sorusunda 5 sn sınırı aşılmasın).
+        if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase))
+            await Rephraser.IntroAsync(llm, "Standart kargo ücreti 49,90 TL'dir.", "kargo ücreti ne kadar", ct, TimeSpan.FromSeconds(120));
+        for (int i = 0; i < 2 && LlmSettings.FromEnv().HasFlag(LlmMode.Cascade); i++)
+        {
+            try
+            {
+                if (llm is LlamaCppLlmProvider lp) await lp.CompleteAsync(RouteSystem, prompt, RouteTools, ct, TimeSpan.FromSeconds(120));
+                else await llm.CompleteAsync(RouteSystem, prompt, RouteTools, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested) { }
+        }
+    }
+
     public async Task<WooAgentTurn> HandleWooCommerceAsync(
         StoreDb db, long store, string ticket, long uid, string message,
         WooCommerceConnector woo, string root, string storeName, CancellationToken ct)
@@ -629,11 +664,15 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         var product = MatchProduct(products, folded, allowTypo: true, out var ambiguousProducts);
         bool fastOrder = product != null && (safePurchaseCue || Number(folded) > 0 && !message.Contains('?') && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres"));
         bool defectReturnCue = !message.Contains('?')
-            && HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli")
-            && !Has(folded, "politika", "kural", "sart", "kosul", "kac gun", "ne olur", "nasil");
+            && (HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli") || Has(folded, "yanlis urun", "eksik urun", "eksik geldi", "eksik gelmis", "eksik cikti", "eksik gonder", "urun eksik"))
+            && !Has(folded, "politika", "kural", "sart", "kosul", "kac gun", "ne olur", "nasil",
+                // Koşul sorusu ("yanlış ürün gelirse ne yapmalıyım") ya da müşterinin kendi seçimi ("yanlış ürün sipariş ettim") iade formu açmaz.
+                "gelirse", "cikarsa", "olursa", "yapmaliyim", "yapmali", "siparis ettim", "secmisim", "sectim");
         bool addressCue = !message.Contains('?')
-            && HasWord(folded, "adres") && !HasWord(folded, "kargo", "politika", "kural", "nasil")
-            && HasWord(folded, "degistir", "guncelle", "yeni", "duzelt");   // "201'in adresini göster" adres değişikliği değildir
+            && (HasWord(folded, "adres") && !HasWord(folded, "kargo", "politika", "kural", "nasil")
+                && HasWord(folded, "degistir", "guncelle", "yeni", "duzelt")
+                // "şehri yanlış girmişim", "ilçeyi yanlış yazdım": adres düzeltme (NestLM'e bırakılmaz; kesin ve anında).
+                || Regex.IsMatch(folded, @"\b(sehri|ilceyi|adresi|adresimi|sokagi|mahalleyi|posta kodunu)\s+yanlis\s+(gir|yaz)\w*|\byanlis\s+(sehir|ilce|adres|sokak|mahalle)(i|imi)?\s+(gir|yaz)\w*"));   // "201'in adresini göster" adres değişikliği değildir
         bool newOrderCue = !message.Contains('?') && !HasWord(folded, "iptal", "adres", "temsilci", "curuk", "bozuk") && !Has(folded, "iade")
             && HasWord(folded, "siparis") && HasWord(folded, "yeni", "vermek", "vereyim", "olustur", "olusturmak", "istiyorum", "almak", "baslat");
         bool cancelOrderCue = !message.Contains('?') && !Has(folded, "iade")
@@ -645,7 +684,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         string modelAddress = "";
 
         bool deterministicHit = defectReturnCue || addressCue || newOrderCue || cancelOrderCue
-            || HasWord(folded, "temsilci") || Has(folded, "canli destek", "insanla gorus", "iade etmek", "iade istiyorum", "iade yapmak")
+            || HasWord(folded, "temsilci") || Has(folded, "canli destek", "insanla gorus", "iade etmek", "iade istiyorum", "iade yapmak", "yanlis adrese", "baska adrese", "yanlis kisiye")
             || state.Status == "AWAITING_CONFIRMATION" && Yes(folded)
             || state.Intent == "change_address" && state.Status == "DRAFT" && message.Trim().Length >= 10
             || state.Intent == "cancel_order" && state.Status == "DRAFT" && Number(folded) > 0
@@ -657,12 +696,13 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             && (llm is OllamaLlmProvider { IsConfigured: true } || llm is not OllamaLlmProvider)
             && LlmSettings.FromEnv().HasFlag(LlmMode.Cascade))   // HELPNEST_LLM_MODE=off iken dil modeli hiçbir yolda çağrılmaz
         {
-            var system = "Türkçe mağaza asistanısın. Sadece route_message aracını çağır. " +
-                         "Kısa konuşma özeti ve aktif taslağa göre niyeti seç; emin değilsen other seç.";
+            // Kurallar ve lr niyet modeli işlem bulamadığında NestLM'e açık bir yönergeyle sorulur; müşteri isteğini dolaylı söyleyebilir
+            // ("şehri yanlış girmişim" = adres, "siparişim hâlâ gelmedi" = sipariş durumu, "yenmeyecek halde" = iade). NestLM işlem yapmaz:
+            // yalnızca adımı (iade formu, sipariş durumu, adres taslağı) açar; para/sipariş değişikliği her zaman müşteri onayı ister.
+            var system = RouteSystem;
             string summary = state.Summary.Length > 240 ? state.Summary[^240..] : state.Summary;
             var prompt = JsonSerializer.Serialize(new
             {
-                products = products.Take(40).Select(p => Convert.ToString(p["ad"])).ToArray(),
                 state = new { state.Intent, state.Status, items = state.Items.Count, state.Missing, summary },
                 message = message.Length > 600 ? message[..600] : message
             });
@@ -687,10 +727,17 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             return Finish("Hangi ürünü kastettiniz: " + string.Join(" veya ", ambiguousProducts) + "?");
         }
 
-        if (action == "human" || HasWord(folded, "temsilci") || Has(folded, "canli destek", "insanla gorus"))
+        // "Siparişim yanlış adrese gitmiş": adres değişikliği değil teslimat sorunu; temsilci teklifi.
+        bool wrongDelivery = Has(folded, "yanlis adrese", "baska adrese", "yanlis kisiye");
+        if (action == "human" || wrongDelivery || HasWord(folded, "temsilci") || Has(folded, "canli destek", "insanla gorus"))
         {
             state.PausedIntent = state.Intent; state.PausedStatus = state.Status;
-            state.PendingHandoffReason = "Müşteri insan desteği istedi";
+            state.PendingHandoffReason = wrongDelivery ? "Sipariş yanlış adrese teslim edilmiş olabilir" : "Müşteri insan desteği istedi";
+            if (wrongDelivery)
+            {
+                state.Intent = "handoff"; state.Status = "AWAITING_CONFIRMATION";
+                return Finish("Siparişinizin yanlış adrese gitmesi teslimat sorunu; bunu bir müşteri temsilcisinin incelemesi gerekiyor. Temsilciye aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", "Temsilci");
+            }
             state.Intent = "handoff"; state.Status = "AWAITING_CONFIRMATION";
             return Finish("Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", "Temsilci");
         }
@@ -747,7 +794,11 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
 
         if (action == "return" || defectReturnCue)
-            return new(false); // CustomerOrderAssistant fotoğraflı iade formunu veya giriş bağlantısını açar.
+            // CustomerOrderAssistant fotoğraflı iade formunu veya giriş bağlantısını açar. Kural ya da NestLM kararı iade niyetini aktarır:
+            // lr niyeti boş kalsa ya da mesajda "adresime" geçse de iade yolu açılır.
+            return new(false, Tool: "intent:create_return");
+        if (action == "order_status")
+            return new(false, Tool: "intent:order_status");   // Sipariş listesi/durumu CustomerOrderAssistant'tan (salt okuma).
 
         if (action == "address" || addressCue || state.Intent == "change_address" && state.Status == "DRAFT")
         {

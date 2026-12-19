@@ -330,7 +330,8 @@ sealed partial class HelpNestEndpoints
                         IStoreConnector? wooConnector = null;
                         try { wooConnector = widgetResolver.Resolve(st.Value.StoreId); } catch (StoreError) { }
                         orderReply = wooConnector == null ? null : await CustomerOrderAssistant.TryHandleAsync(toolDb, st.Value.StoreId, ticketId, cleanMsg,
-                            widgetIntentModel, wooConnector, widgetResolver.GetActionLevel(st.Value.StoreId), DateTimeOffset.UtcNow, ct);
+                            widgetIntentModel, wooConnector, widgetResolver.GetActionLevel(st.Value.StoreId), DateTimeOffset.UtcNow, ct,
+                            wooAgentTurn?.Tool is { } nt && nt.StartsWith("intent:", StringComparison.Ordinal) ? nt["intent:".Length..] : null);
                     }
                     // Anonim widget yalnızca mağazanın canlı, salt okuma kataloğunu sorgular.
                     // Prompt 06: anlamsal ürün arama (BM25 + e5), canlı fiyat/stok ve "Sepete ekle" belirteçleri. Politika sözcüğü içeren soru ürün aramasına gitmez.
