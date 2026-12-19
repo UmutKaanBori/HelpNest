@@ -72,7 +72,7 @@ define( 'WP_DEBUG_LOG', true );
 define( 'WP_DEBUG_DISPLAY', false );
 define( 'DISABLE_WP_CRON', true );
 define( 'WP_HTTP_BLOCK_EXTERNAL', true ); // yerel test: dış çağrılar (güncelleme, pazar yeri) engellenir; 127.0.0.1 açık
-define( 'WP_ACCESSIBLE_HOSTS', 'api.wordpress.org' ); // PHP dahili sunucusu Windows'ta tek iş parçacıklı; cron kendine istek atınca kilitlenir. Cron: tools\wp-dev\cron.ps1
+define( 'WP_ACCESSIBLE_HOSTS', 'api.wordpress.org,downloads.wordpress.org' ); // PHP dahili sunucusu Windows'ta tek iş parçacıklı; cron kendine istek atınca kilitlenir. Cron: tools\wp-dev\cron.ps1
 if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
 require_once ABSPATH . 'wp-settings.php';
 "@
