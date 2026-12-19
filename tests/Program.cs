@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Builder; using Microsoft.AspNetCore.Hosting; using Microsoft.AspNetCore.Http; using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.Builder; using Microsoft.AspNetCore.Hosting; using Microsoft.AspNetCore.Http; using Microsoft.Extensions.Logging; using Microsoft.Extensions.DependencyInjection;
 using HelpNestApp;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -30,7 +30,7 @@ using(var db=new StoreDb(store,hn))
     CREATE TABLE hn.store_policies(store_id INTEGER,policy_key TEXT,title TEXT,policy_text TEXT,updated_at TEXT,UNIQUE(store_id,policy_key));
     """);
 }
-var builder=WebApplication.CreateBuilder();builder.WebHost.UseUrls("http://127.0.0.1:18891");builder.Logging.ClearProviders();
+var builder=WebApplication.CreateBuilder();builder.WebHost.UseUrls("http://127.0.0.1:18891");builder.Logging.ClearProviders();builder.Services.AddHttpClient();
 var app=builder.Build();
 app.Use(async (ctx,next)=> {try{await next(ctx);}catch(StoreError e){ctx.Response.StatusCode=e.Status;await ctx.Response.WriteAsJsonAsync(new {detail=e.Message});}});
 app.MapPost("/api/chat", (JsonElement body) => body.GetProperty("stream").GetBoolean()
