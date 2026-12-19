@@ -418,10 +418,10 @@ if ( 'demo-manav' === $step ) {
 	exit( 0 );
 }
 if ( 'demo-hesaplar' === $step ) {
-	// <sifre dosyasi>: 5 demo müşteri (rastgele şifre, dosya git dışında) ve her birine iade süresi içinde tamamlanmış örnek sipariş.
+	// <sifre dosyasi> [ortak şifre]: 5 demo müşteri (şifre verilmezse rastgele; dosya git dışında) ve her birine iade süresi içinde tamamlanmış örnek sipariş.
 	$lines = array();
 	for ( $i = 1; $i <= 5; $i++ ) {
-		$email = "musteri{$i}@helpnest.local"; $user = get_user_by( 'email', $email ); $pass = wp_generate_password( 14, false );
+		$email = "musteri{$i}@helpnest.local"; $user = get_user_by( 'email', $email ); $pass = isset( $argv[4] ) && '' !== $argv[4] ? $argv[4] : wp_generate_password( 14, false );
 		if ( ! $user ) { $uid = wc_create_new_customer( $email, "musteri{$i}", $pass, array( 'first_name' => 'Örnek', 'last_name' => "Müşteri {$i}" ) ); } else { $uid = $user->ID; wp_set_password( $pass, $uid ); }
 		$lines[] = "musteri{$i}={$email} sifre={$pass}";
 		add_filter( 'pre_wp_mail', '__return_false' ); add_filter( 'woocommerce_can_reduce_order_stock', '__return_false' ); add_filter( 'woocommerce_webhook_should_deliver', '__return_false' );
