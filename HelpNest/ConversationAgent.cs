@@ -46,7 +46,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
                     type = "object",
                     properties = new
                     {
-                        action = new { type = "string", @enum = new[] { "order", "cart_change", "cancel_draft", "confirm", "cancel_order", "return", "cancel_return", "address", "free_shipping", "account_delete", "human", "other" } },
+                        action = new { type = "string", @enum = new[] { "order", "cart_change", "cancel_draft", "confirm", "cancel_order", "return", "cancel_return", "address", "order_status", "free_shipping", "account_delete", "human", "other" } },
                         product = new { type = "string" },
                         quantity = new { type = "integer", minimum = 1, maximum = 1000 },
                         orderId = new { type = "integer" },
@@ -657,8 +657,17 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             && (llm is OllamaLlmProvider { IsConfigured: true } || llm is not OllamaLlmProvider)
             && LlmSettings.FromEnv().HasFlag(LlmMode.Cascade))   // HELPNEST_LLM_MODE=off iken dil modeli hiçbir yolda çağrılmaz
         {
-            var system = "Türkçe mağaza asistanısın. Sadece route_message aracını çağır. " +
-                         "Kısa konuşma özeti ve aktif taslağa göre niyeti seç; emin değilsen other seç.";
+            // Kurallar ve lr niyet modeli işlem bulamadığında NestLM'e açık bir yönergeyle sorulur; müşteri isteğini dolaylı söyleyebilir
+            // ("şehri yanlış girmişim" = adres, "siparişim hâlâ gelmedi" = sipariş durumu, "yenmeyecek halde" = iade). NestLM işlem yapmaz:
+            // yalnızca adımı (iade formu, sipariş durumu, adres taslağı) açar; para/sipariş değişikliği her zaman müşteri onayı ister.
+            var system = "Türkçe bir manav mağazasının destek asistanısın. Sadece route_message aracını çağır. Müşteri isteğini çoğu zaman dolaylı söyler; niyeti anlamına göre seç:\n" +
+                         "- return: teslim edilen ürün bozuk, çürük, ezik, küflü, yenmeyecek/yiyilemeyecek durumda, yanlış ya da eksik geldi; geri vermek istiyor.\n" +
+                         "- order_status: siparişinin ya da kargosunun nerede olduğunu, ne zaman geleceğini soruyor veya siparişi hâlâ gelmedi/gecikti.\n" +
+                         "- address: teslimat adresini, şehri, ilçeyi, sokağı yanlış yazdı ya da taşındı; adresi değiştirmek istiyor.\n" +
+                         "- cancel_order: verdiği siparişten vazgeçip iptal etmek istiyor.\n" +
+                         "- order: yeni ürün satın almak istiyor (miktar ya da 'istiyorum/ekle' var). Fiyat, stok ya da kural sorusu order değildir.\n" +
+                         "- human: açıkça bir insanla görüşmek istiyor.\n" +
+                         "- other: bunların hiçbiri (fiyat sorusu, genel bilgi, selamlaşma).";
             string summary = state.Summary.Length > 240 ? state.Summary[^240..] : state.Summary;
             var prompt = JsonSerializer.Serialize(new
             {
@@ -747,7 +756,10 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
 
         if (action == "return" || defectReturnCue)
-            return new(false); // CustomerOrderAssistant fotoğraflı iade formunu veya giriş bağlantısını açar.
+            // CustomerOrderAssistant fotoğraflı iade formunu veya giriş bağlantısını açar. NestLM kararıysa lr niyeti boş kalsa da iade yolu açılır.
+            return new(false, Tool: action == "return" && !defectReturnCue ? "intent:create_return" : "");
+        if (action == "order_status")
+            return new(false, Tool: "intent:order_status");   // Sipariş listesi/durumu CustomerOrderAssistant'tan (salt okuma).
 
         if (action == "address" || addressCue || state.Intent == "change_address" && state.Status == "DRAFT")
         {
