@@ -1,0 +1,17 @@
+{
+  "note": "Elle kontrol: 'used' = true olan örneklerin tamamı okunup uydurma var mı işaretlenmeli (gerçek uydurma oranı budur). 40 örnekte kör karşılaştırma kullanıcının zamanını gerektirir.",
+  "n": 93,
+  "attempts": 93,
+  "accepted": 77,
+  "rejected": 16,
+  "unreachable": 0,
+  "rejectionRate": 0.172,
+  "extraLatencyMs": {
+    "p50": 423,
+    "p95": 728
+  },
+  "rejectedBy": {
+    "olumsuzluk": 2,
+    "kaynakta": 14
+  }
+}

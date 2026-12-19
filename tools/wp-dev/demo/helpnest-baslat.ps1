@@ -1,6 +1,7 @@
 # Demo için HelpNest'i (Development) başlatır: panel 5095, örnek mağaza 8010. Veri klasörü git dışıdır.
-#   powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo\helpnest-baslat.ps1 [-Veri .test-runs\demo-veri] [-Durdur]
-param([string]$Veri = '', [switch]$Durdur)
+#   powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo\helpnest-baslat.ps1 [-Veri .test-runs\demo-veri] [-Llm cascade] [-Durdur]
+# -Llm: off (varsayılan) | cascade | rephrase | cascade+rephrase. Açıksa NestLM'in 8080'de çalışıyor olması gerekir (pencere-2-yerel-model.bat).
+param([string]$Veri = '', [string]$Llm = 'off', [double]$Tau = 0.9, [switch]$Durdur)
 $Repo = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 if (-not $Veri) { $Veri = Join-Path $Repo '.test-runs\demo-veri' }
 Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '8010;http://127.0.0.1:5095' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -12,7 +13,12 @@ $env:HELPNEST_DB = Join-Path $Veri 'helpnest.db'
 $env:MANAV_DB = Join-Path $Veri 'manav.db'
 $env:HELPNEST_MODELS_DIR = Join-Path $Veri 'models'
 $env:HELPNEST_RATE_AUTH = '120'
-$env:HELPNEST_LLM_MODE = 'off'
+$env:HELPNEST_LLM_MODE = $Llm
+if ($Llm -ne 'off') {
+    $env:HELPNEST_LLM_BACKEND = 'llamacpp'; $env:HELPNEST_LLM_URL = 'http://127.0.0.1:8080'; $env:HELPNEST_LLM_MODEL = 'helpnest'
+    $env:HELPNEST_LLM_TAU = $Tau.ToString([Globalization.CultureInfo]::InvariantCulture)
+    try { Invoke-RestMethod http://127.0.0.1:8080/health -TimeoutSec 3 | Out-Null } catch { Write-Warning 'NestLM 8080 portunda yanıt vermiyor; önce pencere-2-yerel-model.bat çalıştırın. Model yoksa HelpNest dil modelsiz yanıt verir.' }
+}
 # WordPress'in tek iş parçacıklı PHP sunucusu geri çağrıda kilitlenmesin: HelpNest REST çağrıları ikinci sunucudan (8092) yapılır (yalnızca yerel).
 $env:HELPNEST_WOO_TRANSPORT = 'http://127.0.0.1:8090=http://127.0.0.1:8092'
 Remove-Item Env:HELPNEST_WOO_SMOKE -ErrorAction SilentlyContinue

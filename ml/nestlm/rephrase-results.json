@@ -1,0 +1,36 @@
+{
+  "note": "Elle kontrol: 'used' = true olan örneklerin tamamı okunup uydurma var mı işaretlenmeli (gerçek uydurma oranı budur). 40 örnekte kör karşılaştırma kullanıcının zamanını gerektirir.",
+  "n": 93,
+  "attempts": 93,
+  "accepted": 9,
+  "rejected": 84,
+  "unreachable": 0,
+  "rejectionRate": 0.903,
+  "extraLatencyMs": {
+    "p50": 394,
+    "p95": 656
+  },
+  "rejectedBy": {
+    "kaynakta_olmayan_ifade_eklendi": 10,
+    "olumsuzluk_değişti": 4,
+    "kaynakta_olmayan_kelime_oranı_%20": 1,
+    "kaynakta_olmayan_kelime_oranı_%18": 1,
+    "kaynakta_olmayan_kelime_oranı_%67": 1,
+    "kaynakta_olmayan_kelime_oranı_%63": 1,
+    "kaynakta_olmayan_kelime_oranı_%29": 4,
+    "kaynakta_olmayan_kelime_oranı_%33": 6,
+    "kaynaktaki_sayı_çıktıda_yok": 2,
+    "kaynakta_olmayan_kelime_oranı_%50": 1,
+    "kaynakta_olmayan_kelime_oranı_%22": 2,
+    "kaynaktaki_içerik_kelimeleri_kayboldu": 21,
+    "kaynakta_olmayan_kelime_oranı_%30": 1,
+    "cümle_soruya_çevrildi": 1,
+    "kaynakta_olmayan_kelime_oranı_%25": 4,
+    "kaynaktaki_ifade_korunmadı": 15,
+    "kaynakta_olmayan_bağlaç_kalıbı": 2,
+    "kaynakta_olmayan_kelime_oranı_%44": 1,
+    "kaynakta_olmayan_değer": 2,
+    "kaynakta_olmayan_kelime_oranı_%23": 2,
+    "kaynakta_olmayan_kelime_oranı_%40": 2
+  }
+}

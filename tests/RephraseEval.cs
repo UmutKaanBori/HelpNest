@@ -30,10 +30,10 @@ static class RephraseEval
         {
             string src = sentences[q.GetProperty("doc").GetString()!][q.GetProperty("answers")[0].GetString()!], question = q.GetProperty("question").GetString()!;
             var sw = Stopwatch.StartNew();
-            string outText = Rephraser.Apply(llm, src, question);
+            var (outText, candidate, why) = Rephraser.ApplyDetailed(llm, src, question);
             lat.Add(sw.Elapsed.TotalMilliseconds);
             if (outText == src) same++; else changed++;
-            samples.Add(new { question, original = src, rewritten = outText, used = outText != src });
+            samples.Add(new { question, original = src, rewritten = outText, used = outText != src, candidate, rejected = why });
         }
         var st = LlmStats.Snapshot(); lat.Sort();
         long Get(string k) => st.GetValueOrDefault(k);

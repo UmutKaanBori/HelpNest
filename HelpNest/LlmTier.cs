@@ -115,8 +115,8 @@ public sealed class LlmCascadeIntentClassifier(IIntentClassifier first, LlmInten
 /// </summary>
 public static class Rephraser
 {
-    static readonly Regex NegWord = new(@"\b(degil|edilmez|yapilmaz|olmaz|yoktur|yok|verilmez|alinmaz|kabul edilmez|mumkun degil|gecersizdir|iade edilmez|olamaz|bulunmuyor|bulunmaz)\b|\b\w{3,}(maz|mez)\b", RegexOptions.Compiled);
-    static readonly HashSet<string> Glue = ["yani", "ayrica", "icin", "olarak", "sekilde", "ise", "gibi", "kadar", "sonra", "once", "bile", "sadece", "yalnizca", "tum", "her", "bir", "bu", "su", "o", "ve", "veya", "ile", "ama", "fakat", "ancak", "size", "siz", "sizin", "bizim", "biz", "olur", "olabilir", "yapabilirsiniz", "edebilirsiniz", "mumkun", "cevap", "bilgi", "kural", "kurallar", "mağazamız"];
+    static readonly Regex NegWord = new(@"\b(degil|edilmez|yapilmaz|olmaz|yoktur|yok|verilmez|alinmaz|kabul edilmez|mumkun degil|gecersizdir|iade edilmez|olamaz|bulunmuyor|bulunmaz|yapilmamaktadir)\b|\b\w{3,}m[ae]z(s\w+|ler|siniz)?\b|\b\w{3,}m[ae]yacak\w*\b|\b\w{3,}m[ae]m[ae]k\w*\b", RegexOptions.Compiled);
+    static readonly HashSet<string> Glue = ["yani", "ayrica", "icin", "olarak", "sekilde", "ise", "gibi", "kadar", "sonra", "once", "bile", "sadece", "yalnizca", "tum", "her", "bir", "bu", "su", "o", "ve", "veya", "ile", "ama", "fakat", "ancak", "size", "siz", "sizin", "bizim", "biz", "olur", "olabilir", "yapabilirsiniz", "edebilirsiniz", "mumkun", "cevap", "bilgi", "kural", "kurallar", "mağazamız", "evet", "sadec", "yalni"];
     static string Fold(string s) => IntentRouter.Fold(s);
     public static bool HasNegation(string text) => NegWord.IsMatch(Fold(text));
 
@@ -135,13 +135,52 @@ public static class Rephraser
         if (words.Count > 0)
         {
             double fresh = words.Count(w => !known.Contains(w)) / (double)words.Count;
-            if (fresh > 0.35) { reason = $"kaynakta olmayan kelime oranı %{fresh * 100:0}"; return false; }
+            if (fresh > 0.2 || words.Where(w => !known.Contains(w)).Distinct().Count() > 1) { reason = $"kaynakta olmayan kelime oranı %{fresh * 100:0}"; return false; }
         }
+        // Anlam kayması denetimleri (sohbet düzeltmeleri): zaman ve kapsam ifadeleri, sayılar, soru kipi, uzunluk, kaynakta olmayan bağlaç kalıpları.
+        string fs = Fold(source), fo = Fold(o);
+        foreach (var (name, forms) in Anchors)
+        {
+            bool inSource = forms.Any(f => Has(fs, f)), inOutput = forms.Any(f => Has(fo, f));
+            if (inSource && !inOutput) { reason = $"kaynaktaki ifade korunmadı: {name}"; return false; }
+            if (!inSource && inOutput) { reason = $"kaynakta olmayan ifade eklendi: {name}"; return false; }
+        }
+        var srcNums = Numbers(fs); var outNums = Numbers(fo);
+        if (srcNums.Any(n => !outNums.Contains(n))) { reason = "kaynaktaki sayı çıktıda yok"; return false; }
+        if (o.Contains('?') && !source.Contains('?')) { reason = "cümle soruya çevrildi"; return false; }
+        if (o.Length < source.Length * 0.5) { reason = "cümle yarıdan fazla kısaldı"; return false; }
+        foreach (var c in Awkward) if (Regex.IsMatch(fo, @"\b" + c) && !Regex.IsMatch(fs, @"\b" + c)) { reason = $"kaynakta olmayan bağlaç kalıbı: {c.Trim()}"; return false; }
+        var srcWords = TurkishText.Stems(source).Where(w => w.Length >= 4 && !Glue.Contains(w)).Distinct().ToList();
+        var outStems = TurkishText.Stems(o).ToHashSet();
+        int lost = srcWords.Count(w => !outStems.Contains(w));
+        if (srcWords.Count > 0 && (srcWords.Count < 8 ? lost > 0 : lost > 2 || lost / (double)srcWords.Count > 0.25)) { reason = $"kaynaktaki içerik kelimeleri kayboldu ({lost}/{srcWords.Count})"; return false; }
         return true;
     }
+    /// <summary>Sayaç anahtarı: nedenin sabit kısmı ("kaynaktaki ifade korunmadı: ertesi" → "kaynaktaki ifade korunmadı").</summary>
+    static string RejectKey(string why) => why.Split('(', ':')[0].Trim().Replace(' ', '_');
+    /// <summary>Zaman/kapsam ifadeleri: kaynakta varsa çıktıda aynen (eş anlamlısıyla) bulunmalı, kaynakta yoksa çıktıya eklenemez.</summary>
+    static readonly (string Name, string[] Forms)[] Anchors =
+    [
+        ("ertesi", ["ertesi"]), ("aynı gün", ["ayni gun"]), ("iş günü", ["is gunu"]), ("yalnızca/sadece", ["yalnizca", "sadece"]), ("en geç", ["en gec"]),
+        ("içinde", ["icinde"]), ("yola çıkar", ["yola cik"]), ("teslim edilir", ["teslim edil"]), ("en az", ["en az"]), ("en fazla", ["en fazla"]),
+        ("ve üzeri", ["ve uzeri", "ve ustu"]), ("altında", ["altinda"]), ("otomatik", ["otomatik"]), ("ücretsiz", ["ucretsiz", "bedava"]), ("mutlaka", ["mutlaka", "her zaman"]),
+        ("hemen", ["hemen"]), ("asla", ["asla", "hicbir"]), ("tamamen", ["tamamen"]), ("kargoya", ["kargoya"]), ("iptal", ["iptal"]),
+        // Kip ve yükümlülük: "edilir" ↔ "edilebilir", "edilemez" ↔ "edilmez", "gerekir" ↔ "yazılır" anlamı değiştirir.
+        ("-ebilir kipi", ["~abil", "~ebil"]), ("-emez kipi", ["~emez", "~amaz", "~emiyor", "~amiyor"]), ("gerekir", ["gerek", "zorunlu"]), ("yeterli", ["yeterli"]),
+        // Alan terimleri: yasal, ödeme ve teslimat terimleri başka bir terimle değiştirilemez ya da dışarıdan eklenemez.
+        ("cayma", ["cayma"]), ("taksit", ["taksit"]), ("havale/EFT", ["havale", "eft"]), ("kredi kartı", ["kredi"]), ("banka", ["banka"]), ("nakit", ["nakit", "para "]), ("bakiye", ["bakiye"]),
+        ("hijyen", ["hijyen"]), ("kanuni", ["kanuni"]), ("ayıplı", ["ayipli"]), ("fatura", ["fatura"]), ("kurye", ["kurye"]), ("uygulama", ["uygulama"]), ("sabit", ["sabit"]),
+        ("manuel", ["manuel"]), ("doğrudan", ["dogrudan"]), ("iade", ["iade"]),
+    ];
+    static readonly string[] Awkward = ["disinda", "olmasinin", "olmasi halinde", "cunku", "bu yuzden", "dolayisiyla", "boylece", "ancak", "fakat", "ama ", "yani", "ayrica", "bununla birlikte"];
+    /// <summary>"~abil" gibi öneki ~ olan biçim cümle içinde herhangi bir yerde, diğerleri sözcük başında aranır.</summary>
+    static bool Has(string folded, string form) => form[0] == '~' ? folded.Contains(form[1..], StringComparison.Ordinal) : Regex.IsMatch(folded, @"\b" + Regex.Escape(form));
+    static HashSet<string> Numbers(string folded) => Regex.Matches(folded, @"\d+(?:[.,:]\d+)*").Select(m => m.Value.TrimEnd('.', ',', ':')).ToHashSet();
 
     /// <summary>Doğallaştırılmış cümle; reddedilirse, LLM kapalı/erişilemezse ya da hata verirse özgün cümle. Sayaçlar LlmStats'ta.</summary>
-    public static string Apply(ILLMProvider llm, string source, string question, TimeSpan? timeout = null)
+    public static string Apply(ILLMProvider llm, string source, string question, TimeSpan? timeout = null) => ApplyDetailed(llm, source, question, timeout).Text;
+    /// <summary>Ölçüm için: kullanılan metin, modelin önerdiği metin (yoksa null) ve red nedeni (kabul edildiyse boş).</summary>
+    public static (string Text, string? Candidate, string Reason) ApplyDetailed(ILLMProvider llm, string source, string question, TimeSpan? timeout = null)
     {
         LlmStats.Add("rephrase.attempts");
         try
@@ -149,12 +188,12 @@ public static class Rephraser
             using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(6));
             var reply = llm.CompleteAsync("Aşağıdaki kaynak cümleyi, anlamını, sayıları ve olumsuzluğu değiştirmeden, müşteriye hitap eden doğal ve kısa bir Türkçeyle söyle. Yeni bilgi, sayı ya da öneri ekleme. Yalnızca cümleyi yaz.",
                 $"Soru: {question}\nKaynak cümle: {source}", [], cts.Token).GetAwaiter().GetResult();
-            if (reply == null || string.IsNullOrWhiteSpace(reply.Content)) { LlmStats.Add("rephrase.unreachable"); return source; }
+            if (reply == null || string.IsNullOrWhiteSpace(reply.Content)) { LlmStats.Add("rephrase.unreachable"); return (source, null, "erişilemedi"); }
             string text = reply.Content.Trim().Trim('"');
-            if (!Check(source, question, text, out var why)) { LlmStats.Add("rephrase.rejected"); LlmStats.Add("rephrase.rejected." + why.Split(':')[0].Split(' ')[0]); return source; }
+            if (!Check(source, question, text, out var why)) { LlmStats.Add("rephrase.rejected"); LlmStats.Add("rephrase.rejected." + RejectKey(why)); return (source, text, why); }
             LlmStats.Add("rephrase.accepted");
-            return text;
+            return (text, text, "");
         }
-        catch (Exception e) when (e is OperationCanceledException or HttpRequestException or TaskCanceledException) { LlmStats.Add("rephrase.unreachable"); return source; }
+        catch (Exception e) when (e is OperationCanceledException or HttpRequestException or TaskCanceledException) { LlmStats.Add("rephrase.unreachable"); return (source, null, "erişilemedi"); }
     }
 }
