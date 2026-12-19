@@ -344,7 +344,7 @@ public static class CustomerOrderAssistant
     // "iade talebim ne durumda", "iadem ne oldu": müşterinin kendi iade taleplerinin durumu (salt okuma).
     static readonly Regex ReturnStatusQ = new(@"\biade\w*\b.*\b(durum\w*|ne\s+oldu|nerede|sonuc\w*|ne\s+asama\w*|onaylandi\s+mi|bakildi\s+mi)\b", RegexOptions.Compiled);
     static readonly Regex OwnReturn = new(@"\b(iadem\w*|talebim\w*|taleplerim\w*|istegim\w*|iade\s+durumum)\b", RegexOptions.Compiled);
-    public static string? PersonalIntent(string message, IIntentClassifier? model)
+    public static string? PersonalIntent(string message, IntentModel? model)
     {
         string fm = IntentRouter.Fold(message);
         bool question = Interrogative.IsMatch(fm);
@@ -389,7 +389,7 @@ public static class CustomerOrderAssistant
 
     static string Describe(CustomerOrder o) => $"#{o.Number}: {o.StatusText} ({Date(o.CreatedAt)}, {CommerceTools.Tl(o.TotalKurus)} TL)";
 
-    public static async Task<AssistantReply?> TryHandleAsync(StoreDb db, long store, string ticketId, string message, IIntentClassifier? model,
+    public static async Task<AssistantReply?> TryHandleAsync(StoreDb db, long store, string ticketId, string message, IntentModel? model,
         IStoreConnector connector, string level, DateTimeOffset now, CancellationToken ct)
     {
         string? intent = PersonalIntent(message, model);
