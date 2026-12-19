@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 
 namespace HelpNestApp;
@@ -24,7 +25,12 @@ public static class PolicyAnswerer
         var grounded = GroundedAnswerer.AnswerPolicy(db, store, uid, message);
         var index = KnowledgeService.Index(hn, store, root, ans);
         if (index == null) return new(Guard(db, store, grounded, grounded?.Sources.Select(s => s.Quote) ?? []), null, []);
-        var ka = KnowledgeService.Answer(index, ans, message, mode, grounded?.Text);
+        var ka = KnowledgeService.Answer(index, ans, message, mode, grounded?.Text, Bias(message));
+        // Süre/saat/şikâyet sorusunda cevaplanabilirlik modeli ("kaç günde" ile cümledeki "aynı gün" kelime olarak örtüşmez) emin olamayabilir. Bilgi türünü
+        // taşıyan ve soruyla aynı konu kavramını (kargo, teslimat, iade…) paylaşan aday cümle varsa o cümle cevap olur; kaynakta olmayan hiçbir şey eklenmez.
+        var typed = KindOf(message);
+        if (!ka.Answered && typed != InfoKind.None && ka.Candidates.FirstOrDefault(c => HasMarker(typed, c.Sentence.Text, strong: true) && SharesConcept(message, c.Sentence)) is { } typedHit)
+            ka = ka with { Answered = true, Text = typedHit.Sentence.Text, Reason = "bilgi türü ve konu kavramı eşleşti" };
         if (!ka.Answered)
             return new(Escalation("Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem.", "Bilgi bankasında cevap yok (" + ka.Reason + ")"), ka, []);
         // Site içeriği kelime dağarcığını genişletir ve sözcük çakışmalarını artırır ("havuç suyu" → "limon suyu"). Bu yüzden site öğrenen
@@ -32,10 +38,18 @@ public static class PolicyAnswerer
         if (unknownTermGuard && SiteKnowledge.HasContent(db, store) && UnknownTerm(index, message) is { } unknown)
             return new(Escalation("Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem.", $"Bilgi bankasında geçmeyen kelime: {unknown}"), ka, []);
         // Kişiye özel hesaplanmış bilgi (iade son tarihi vb.) GroundedAnswerer'dan; aynı cümleyi seçtiyse onun cevabı kullanılır.
-        var top = ka.Candidates[0].Sentence;
-        var reply = grounded != null && grounded.Text.Contains(ka.Text, StringComparison.Ordinal)
+        // Bilgi türü (süre, saat) sorulduysa o türü taşıyan cümle seçilir; ücret cümlesi "kaç günde gelir" sorusuna cevap olmaz.
+        var top = ka.Candidates.FirstOrDefault(c => c.Sentence.Text == ka.Text)?.Sentence ?? ka.Candidates[0].Sentence;
+        string chosen = ka.Text;
+        var kind = KindOf(message);
+        if (kind != InfoKind.None && !HasMarker(kind, chosen) && ka.Candidates.FirstOrDefault(c => HasMarker(kind, c.Sentence.Text)) is { } pick)
+        { top = pick.Sentence; chosen = top.Text; }
+        // Gizlilik/KVKK sayfası gizlilik sorusu dışında kaynak olamaz (iade ve kargo cümleleri orada yalnızca veri işleme açıklamasıdır).
+        if (IsPrivacySentence(top) && !PrivacyQuestion.IsMatch(IntentRouter.Fold(message)))
+            return new(Escalation("Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem.", "Bilgi bankasında cevap yok (yalnızca gizlilik metni eşleşti)"), ka, []);
+        var reply = grounded != null && grounded.Text.Contains(chosen, StringComparison.Ordinal)
             ? grounded
-            : new GroundedReply(ka.Text, [new AnswerSource(top.Section, top.Page, ka.Text, top.Url)], ["Siparişlerim"], Kind: "policy_question");
+            : new GroundedReply(chosen, [new AnswerSource(top.Section, top.Page, chosen, top.Url)], ["Siparişlerim"], Kind: "policy_question");
         // Sadakat: cevaptaki her sayı kaynak cümlelerde veya veritabanı değerlerinde geçmeli.
         var sources = ka.Candidates.Select(c => c.Sentence.Text).Concat(reply.Sources.Select(s => s.Quote)).ToList();
         if (!Faithfulness.Check(reply.Text, sources, computedFacts, out var unsupported))
@@ -45,6 +59,54 @@ public static class PolicyAnswerer
         return new(Guard(db, store, reply, sources), ka, conflicts);
     }
 
+    // ---------- Bilgi türü ve kaynak sayfa tercihi (sohbet düzeltmeleri) ----------
+    public enum InfoKind { None, Duration, Hours }
+    static readonly Regex DurationQ = new(@"\bkac\s+(gun\w*|is\s*gun\w*|saat\w*)|\bne\s+kadar\s+surede|\bne\s+zaman\s+(gel|teslim|ulas|ele|yola)\w*|\bsure(si|n)?\b|\bsurer\b", RegexOptions.Compiled);
+    static readonly Regex HoursQ = new(@"\bhangi\s+saat\w*|\bsaatler\w*|\bsaat\s+aralik\w*|\bsaat\s+kac\b|\bkacta\b|\bkac\s+da\b", RegexOptions.Compiled);
+    static readonly Regex HoursMark = new(@"\d{1,2}[.:]\d{2}\s*[-–]\s*\d{1,2}[.:]\d{2}|saat aralik", RegexOptions.Compiled);
+    static readonly Regex DurationMark = new(@"\b(ayni gun|ertesi|is gunu|gun icinde|\d+\s*(gun|saat|hafta))", RegexOptions.Compiled);
+    static readonly Regex StrongDuration = new(@"\b(ayni gun|ertesi|is gunu)", RegexOptions.Compiled);   // teslim süresi cümlesi (yedek yolda yalnızca bunlar)
+    static readonly Regex FeeMark = new(@"\btl\b|\bucret|\bbedel", RegexOptions.Compiled);
+    static readonly Regex PrivacyQuestion = new(@"gizlilik|kvkk|kisisel veri|verilerim|verilerimi|aydinlatma|cerez|cookie|veri\w* (isl|sakl|paylas|topl)", RegexOptions.Compiled);
+    static readonly Regex PrivacyPage = new(@"gizlilik|kvkk|aydinlatma|kisisel veri|cerez", RegexOptions.Compiled);
+    /// <summary>Sorudaki bilgi türü: süre ("kaç günde gelir") ya da saat ("hangi saatlerde"). Başka sorularda None.</summary>
+    public static InfoKind KindOf(string question)
+    {
+        string f = IntentRouter.Fold(question);
+        return DurationQ.IsMatch(f) ? InfoKind.Duration : HoursQ.IsMatch(f) ? InfoKind.Hours : InfoKind.None;
+    }
+    public static bool HasMarker(InfoKind kind, string sentence, bool strong = false)
+    {
+        string f = IntentRouter.Fold(sentence);
+        return kind switch { InfoKind.Hours => HoursMark.IsMatch(f), InfoKind.Duration => strong ? StrongDuration.IsMatch(f) : DurationMark.IsMatch(f), _ => false };
+    }
+    /// <summary>Soru ile cümle (başlığıyla birlikte) en az bir ortak konu kavramı (GroundedAnswerer kavram grupları) taşıyor mu.</summary>
+    static bool SharesConcept(string question, KbSentence s)
+    {
+        var q = TopicConcepts(question);
+        return q.Count > 0 && GroundedAnswerer.ConceptsOf(s.Section + " " + s.Text).Overlaps(q);
+    }
+    static readonly Regex TypeWords = new(@"\b(saat\w*|kacta|gun\w*|kac|hangi|ne|zaman|sure\w*|kadar)\b", RegexOptions.Compiled);
+    /// <summary>Sorunun konu kavramları: bilgi türü sözcükleri (saat, gün, kaç…) çıkarılır; yoksa "müşteri hizmetleri saat kaçta açık" teslimat saatlerine bağlanırdı.</summary>
+    static HashSet<string> TopicConcepts(string question) => GroundedAnswerer.ConceptsOf(TypeWords.Replace(IntentRouter.Fold(question), " "));
+    public static bool IsPrivacySentence(KbSentence s) => PrivacyPage.IsMatch(IntentRouter.Fold(s.Section + " " + s.Url));
+    /// <summary>Sıralama ayarı: bilgi türünü taşıyan cümle öne (yalnızca en iyi adaya yakınsa), süre sorusunda yalnızca ücret içeren cümle geriye, gizlilik sayfası gizlilik dışı sorularda geriye.</summary>
+    static Func<KbSentence, double>? Bias(string question)
+    {
+        var kind = KindOf(question);
+        bool privacyQ = PrivacyQuestion.IsMatch(IntentRouter.Fold(question));
+        if (kind == InfoKind.None && privacyQ) return null;
+        var qc = kind == InfoKind.None ? [] : TopicConcepts(question);
+        return s =>
+        {
+            double d = 0;
+            if (!privacyQ && IsPrivacySentence(s)) d -= 1.0;
+            // Bilgi türü taşıyan cümle yalnızca soruyla aynı konu kavramını paylaşıyorsa öne alınır ("müşteri hizmetleri saat kaçta" teslimat saatlerine kaymaz).
+            if (kind != InfoKind.None && HasMarker(kind, s.Text) && qc.Count > 0 && GroundedAnswerer.ConceptsOf(s.Section + " " + s.Text).Overlaps(qc)) d += kind == InfoKind.Hours ? 0.35 : 0.30;
+            else if (kind == InfoKind.Duration && FeeMark.IsMatch(IntentRouter.Fold(s.Text))) d -= 0.15;
+            return d;
+        };
+    }
     /// <summary>Sorudaki en az 4 harfli içerik kelimelerinden (kavram grubu kelimeleri hariç) bilgi bankasında 4 harflik öneki hiç geçmeyen ilki.</summary>
     public static string? UnknownTerm(HybridRetriever index, string question)
     {
@@ -62,7 +124,8 @@ public static class PolicyAnswerer
     static readonly System.Text.RegularExpressions.Regex QuestionWord = new(@"^(ne(den|reden|rede|reye|yle|re|ye)|niye|niçin|nicin|kim\w*|kac\w*|hangi\w*|zaman)$", System.Text.RegularExpressions.RegexOptions.Compiled);
     static readonly HashSet<string> Generic = ["kural", "kurali", "kurallar", "kontrol", "gecerli", "adina", "durum", "bilgi", "konu", "konuda",
         "islem", "hakkinda", "sekilde", "turlu", "gerek", "gerekli", "lira", "minimum", "maksimum", "tutar", "sure", "suresi", "zaman"];
-    static bool NotTopical(string t) => VerbLike.IsMatch(t) || QuestionWord.IsMatch(t) || Generic.Contains(t);
+    static readonly System.Text.RegularExpressions.Regex TimeUnit = new(@"^(gun|saat|dakika|hafta)\w*$", System.Text.RegularExpressions.RegexOptions.Compiled);   // "günde", "saatlerde": zaman birimi eki, konu değil
+    static bool NotTopical(string t) => VerbLike.IsMatch(t) || QuestionWord.IsMatch(t) || Generic.Contains(t) || TimeUnit.IsMatch(t);
 
     /// <summary>Çelişki, talimat cümlesi ve kaynak bağlantısı denetimi. Site içeriği yoksa cevap aynen döner.</summary>
     public static GroundedReply? Guard(StoreDb db, long store, GroundedReply? reply, IEnumerable<string> consideredSentences)

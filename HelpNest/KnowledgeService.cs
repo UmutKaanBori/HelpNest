@@ -204,10 +204,10 @@ public static class KnowledgeService
     /// yalnızca bağımsız ikinci arayıcının (GroundedAnswerer kavram eşleşmesi) seçtiği cümle hibrit ilk 3'teyse cevap.
     /// Her durumda cevaptaki sayılar kaynakta geçmeli (sadakat).
     /// </summary>
-    public static KnowledgeAnswer Answer(HybridRetriever? index, AnswerabilityModel? ans, string question, Mode mode, string? secondOpinion = null)
+    public static KnowledgeAnswer Answer(HybridRetriever? index, AnswerabilityModel? ans, string question, Mode mode, string? secondOpinion = null, Func<KbSentence, double>? bias = null)
     {
         if (index == null) return new(false, "", 0, 0, [], "none", "mağaza belgesi yok", []);
-        var top = index.Search(question, 3);
+        var top = index.Search(question, 3, bias);
         if (top.Count == 0) return new(false, "", 0, 0, [], "none", "aday cümle yok", []);
         bool full = index.UsesEmbedding;
         double p = ans?.Probability(AnswerabilityModel.Features(question, top, index), full) ?? 1;

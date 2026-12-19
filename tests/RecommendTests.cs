@@ -7,7 +7,7 @@ using HelpNestApp;
 static class RecommendTests
 {
     /// <summary>Sahte WooCommerce: ürün listesi (açıklamada bilerek yanlış fiyat) ve canlı fiyat/stok. Bütün istekler kaydedilir.</summary>
-    sealed class FakeWoo(List<(CatalogProduct P, LiveProduct L)> cat) : HttpMessageHandler
+    internal sealed class FakeWoo(List<(CatalogProduct P, LiveProduct L)> cat) : HttpMessageHandler
     {
         public readonly List<string> Calls = [];
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)

@@ -301,8 +301,34 @@ public static class CustomerOrderAssistant
     static readonly Regex BareNumber = new(@"^\s*#?\s*(\d{1,10})\s*$");
     static readonly Regex OrderCue = new(@"\b(siparis\w*|kargo\w*|paket\w*|teslim\w*|kurye\w*|gonderi\w*|takip\w*|nerede|verdigim|aldigim)\b", RegexOptions.Compiled);
 
+    /// <summary>" Giriş: https://mağaza/my-account/" (mağazanın bağlı adresi yoksa boş).</summary>
+    static string LoginLink(StoreDb db, long store)
+    {
+        string login = db.Number("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='store_connections'") == 0 ? ""
+            : db.Text("SELECT coalesce((SELECT api_base_url FROM store_connections WHERE store_id=$p0),'')", store);
+        return login != "" ? $" Giriş: {login.TrimEnd('/')}/my-account/" : "";
+    }
+
+    /// <summary>
+    /// "Ürün ezik gelirse ne yapmalıyım" gibi şikâyet sorusu kural cevabını aldıktan sonra eklenen yönlendirme: misafire fotoğraflı iade için giriş bağlantısı,
+    /// giriş yapmış müşteriye iade akışını başlatma yolu. Şikâyet sözcüğü yoksa null. İşlem yapmaz; yalnızca metin.
+    /// </summary>
+    public static string? ReturnHint(StoreDb db, long store, string ticketId, string message, DateTimeOffset now)
+    {
+        if (!ShopAssistant.HasComplaint(message)) return null;
+        if (WooCustomerAuth.BoundCustomer(db, store, ticketId, now) != null)
+            return "Fotoğraflı iade talebini şimdi başlatmak için \"iade talebim var\" yazabilirsiniz.";
+        return "Fotoğraflı iade talebi için önce mağazada hesabınıza giriş yapın." + LoginLink(db, store);
+    }
+
+    // "iade talebim var", "iade etmek istiyorum": müşteri kendi iadesini başlatıyor. Soru kipi ("nasıl açılır", "kaç gün", "koşulları") kural sorusudur.
+    static readonly Regex ReturnStatement = new(@"\biade\s+(talebim|talebimi|istegim)\s*(var|acmak|olusturmak|yapmak)?\b|\biade\s+(etmek|yapmak|edecegim|edicem|etcem)\b|\biade\s+istiyorum\b|\biade\s+talep\s+etmek\b|\biade\s+talebi\s+(acmak|olusturmak|vermek|yapmak)\s+istiyorum\b", RegexOptions.Compiled);
+    static readonly Regex Interrogative = new(@"\b(nasil|nedir|neden|kac|hangi|ne\s+kadar|ne\s+zaman|kosul\w*|kural\w*|sure\w*|mi|mu)\b|\?", RegexOptions.Compiled);
     public static string? PersonalIntent(string message, IntentModel? model)
     {
+        string fm = IntentRouter.Fold(message);
+        bool question = Interrogative.IsMatch(fm);
+        if (!question && ReturnStatement.IsMatch(fm)) return "create_return";
         if (model != null)
         {
             var p = model.Predict(message);
@@ -311,6 +337,7 @@ public static class CustomerOrderAssistant
             if (p.Intent == "order_status" && ExtractOrderId(message) == null && !OrderCue.IsMatch(IntentRouter.Fold(message))
                 && ShopAssistant.LooksLikeProductQuestion(message))
                 return null;
+            if (p.Intent == "create_return" && question && ExtractOrderId(message) == null) return null;
             return p.Intent is "order_status" or "create_return" or "cancel_order" ? p.Intent : null;
         }
         string f = PolicyMlEngine.FoldTurkishAscii(PolicyMlEngine.NormalizeTurkish(message));
@@ -356,9 +383,7 @@ public static class CustomerOrderAssistant
         if (customer == null)
         {
             AuditLog.Write(db, store, "customer", actor, tool, "ticket:" + ticketId, "denied", "misafir");
-            string login = db.Number("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='store_connections'") == 0 ? ""
-                : db.Text("SELECT coalesce((SELECT api_base_url FROM store_connections WHERE store_id=$p0),'')", store);
-            string link = login != "" ? $" Giriş: {login.TrimEnd('/')}/my-account/" : "";
+            string link = LoginLink(db, store);
             return new((tool == "request_return" ? "İade için önce mağazada hesabınıza giriş yapın." : "Sipariş bilgileriniz için önce mağazada hesabınıza giriş yapın.")
                 + " Giriş yaptıktan sonra bu pencereden tekrar yazabilirsiniz." + link, false, "", "Müşteri Doğrulaması", null);
         }

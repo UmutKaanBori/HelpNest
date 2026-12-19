@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -1702,8 +1702,22 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                     if (widgetResolver.Resolve(st.Value.StoreId) is WooCommerceConnector shopWoo)
                     {
                         using var shopDb = new StoreDb(ManavDbPath(), dbPath);
-                        var smart = await ShopAssistant.SearchAsync(shopDb, st.Value.StoreId, ticketId, cleanMsg, shopWoo, projectRoot, ct);
-                        if (smart != null) { smartAnswer = smart.Text; widgetProducts = smart.Products; }
+                        var smart = ShopAssistant.LooksLikeFreshnessQuestion(cleanMsg)
+                            ? await ShopAssistant.FreshnessAsync(shopDb, db, st.Value.StoreId, ticketId, cleanMsg, shopWoo, projectRoot, WidgetAnswerability.Value, ct)
+                            : await ShopAssistant.SearchAsync(shopDb, st.Value.StoreId, ticketId, cleanMsg, shopWoo, projectRoot, ct);
+                        if (smart != null)
+                        {
+                            smartAnswer = smart.Text; widgetProducts = smart.Products;
+                            // Tazelik bilgisi mağaza sayfalarında yoksa aktarım teklifi (evet/hayır) bekler; "taze" iddiası kurulmaz.
+                            if (smart.OfferHandoff)
+                            {
+                                using var offer = db.CreateCommand();
+                                offer.CommandText = "INSERT INTO widget_handoff_pending(ticket_id,store_id,reason,confidence) VALUES($id,$s,$r,$c) ON CONFLICT(ticket_id) DO UPDATE SET reason=excluded.reason,confidence=excluded.confidence";
+                                offer.Parameters.AddWithValue("$id", ticketId); offer.Parameters.AddWithValue("$s", st.Value.StoreId);
+                                offer.Parameters.AddWithValue("$r", "Tazelik bilgisi mağaza sayfalarında yok"); offer.Parameters.AddWithValue("$c", 0.5);
+                                offer.ExecuteNonQuery();
+                            }
+                        }
                     }
                 }
                 catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
@@ -1721,7 +1735,17 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                 {
                     var res = PolicyAnswerer.Answer(kbDb, db, st.Value.StoreId, 0, cleanMsg, projectRoot, WidgetAnswerability.Value, KnowledgeService.ModeFromEnv(), []);
                     if (res.Reply is { Escalate: false } ok)
-                        sitePred = new PolicyPrediction(false, "", PolicyAnswerer.SourceLabel(ok), ok.Text, res.Kb?.Probability ?? 1.0);
+                    {
+                        // NestLM (HELPNEST_LLM_MODE içinde rephrase): yalnızca kaynak cümleden oluşan cevap doğallaştırılır; Rephraser.Check
+                        // yeni sayı/olgu ya da ters anlam bulursa özgün cümle kalır. Bu yolda NestLM işlem aracı (sipariş/iade/iptal) seçmez.
+                        string okText = ok.Text;
+                        if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && ok.Sources.Count > 0 && !okText.Contains('\n')
+                            && okText == string.Join(' ', ok.Sources.Select(s => s.Quote)))
+                            okText = Rephraser.Apply(llmProvider, okText, cleanMsg);
+                        // Şikâyet sorusu ("ürün ezik gelirse"): kural cevabına fotoğraflı iade için giriş bağlantısı ya da iade yolu eklenir (yalnızca metin).
+                        string? returnHint = CustomerOrderAssistant.ReturnHint(kbDb, st.Value.StoreId, ticketId, cleanMsg, DateTimeOffset.UtcNow);
+                        sitePred = new PolicyPrediction(false, "", PolicyAnswerer.SourceLabel(ok), returnHint == null ? okText : okText + " " + returnHint, res.Kb?.Probability ?? 1.0);
+                    }
                     else if (res.Reply is { Escalate: true } esc && (esc.EscalationReason.StartsWith("Çelişki", StringComparison.Ordinal) || esc.EscalationReason.StartsWith("Güvenlik", StringComparison.Ordinal)))
                         sitePred = new PolicyPrediction(true, esc.EscalationReason, "Temsilci", esc.Text, 1.0);
                 }

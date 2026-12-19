@@ -132,7 +132,11 @@ public sealed class HybridRetriever
         return bi == ci ? 1 : 0;
     }
 
-    public List<KbCandidate> Search(string query, int k = 3)
+    /// <summary>
+    /// <paramref name="bias"/>: yalnızca sıralama anahtarını değiştirir (bildirilen Bm25/Cosine/Fused değerleri aynı kalır; cevaplanabilirlik öznitelikleri bozulmaz).
+    /// Artı değer yalnızca en iyi adayın <paramref name="band"/> aralığındaki cümlelere uygulanır (alakasız cümle öne geçemez); eksi değer her cümleye uygulanır.
+    /// </summary>
+    public List<KbCandidate> Search(string query, int k = 3, Func<KbSentence, double>? bias = null, double band = 0.15)
     {
         int n = Sentences.Count;
         if (n == 0) return [];
@@ -155,7 +159,18 @@ public sealed class HybridRetriever
             double bmax = Math.Max(1e-9, b.Max());
             for (int i = 0; i < n; i++) fused[i] = (1 - LinearWeight) * (b[i] / bmax) + LinearWeight * c[i];
         }
-        return Enumerable.Range(0, n).OrderByDescending(i => fused[i]).ThenBy(i => i).Take(k)
+        var key = (double[])fused.Clone();
+        if (bias != null)
+        {
+            double top = fused.Max();
+            for (int i = 0; i < n; i++)
+            {
+                double d = bias(Sentences[i]);
+                if (d > 0 && fused[i] < top - band) d = 0;
+                key[i] += d;
+            }
+        }
+        return Enumerable.Range(0, n).OrderByDescending(i => key[i]).ThenBy(i => i).Take(k)
             .Select((i, r) => new KbCandidate(Sentences[i], b[i], c[i], fused[i], r + 1)).ToList();
     }
 
