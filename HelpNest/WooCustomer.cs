@@ -324,7 +324,7 @@ public static class CustomerOrderAssistant
     // "iade talebim var", "iade etmek istiyorum": müşteri kendi iadesini başlatıyor. Soru kipi ("nasıl açılır", "kaç gün", "koşulları") kural sorusudur.
     static readonly Regex ReturnStatement = new(@"\biade\s+(talebim|talebimi|istegim)\s*(var|acmak|olusturmak|yapmak)?\b|\biade\s+(etmek|yapmak|edecegim|edicem|etcem)\b|\biade\s+istiyorum\b|\biade\s+talep\s+etmek\b|\biade\s+talebi\s+(acmak|olusturmak|vermek|yapmak)\s+istiyorum\b", RegexOptions.Compiled);
     static readonly Regex Interrogative = new(@"\b(nasil|nedir|neden|kac|hangi|ne\s+kadar|ne\s+zaman|kosul\w*|kural\w*|sure\w*|mi|mu)\b|\?", RegexOptions.Compiled);
-    public static async Task<string?> PersonalIntentAsync(string message, IIntentClassifier? model, CancellationToken ct = default)
+    public static string? PersonalIntent(string message, IntentModel? model)
     {
         string fm = IntentRouter.Fold(message);
         bool question = Interrogative.IsMatch(fm);
@@ -340,7 +340,7 @@ public static class CustomerOrderAssistant
             return "address_info";
         if (model != null)
         {
-            var p = await model.PredictAsync(message, ct);
+            var p = model.Predict(message);
             // "Akşam misafir gelecek, salata için ne önerirsin?" gibi alışveriş soruları "gelecek" yüzünden sipariş durumu sanılabiliyor:
             // mesajda sipariş numarası ya da sipariş/kargo sözcüğü yoksa ve ürün sorusuna benziyorsa kişisel araç çalışmaz, ürün araması cevaplar.
             if (p.Intent == "order_status" && ExtractOrderId(message) == null && !OrderCue.IsMatch(IntentRouter.Fold(message))
@@ -368,10 +368,10 @@ public static class CustomerOrderAssistant
 
     static string Describe(CustomerOrder o) => $"#{o.Number}: {o.StatusText} ({Date(o.CreatedAt)}, {CommerceTools.Tl(o.TotalKurus)} TL)";
 
-    public static async Task<AssistantReply?> TryHandleAsync(StoreDb db, long store, string ticketId, string message, IIntentClassifier? model,
+    public static async Task<AssistantReply?> TryHandleAsync(StoreDb db, long store, string ticketId, string message, IntentModel? model,
         IStoreConnector connector, string level, DateTimeOffset now, CancellationToken ct)
     {
-        string? intent = await PersonalIntentAsync(message, model, ct);
+        string? intent = PersonalIntent(message, model);
         long? orderId = ExtractOrderId(message);
         // Asistan sipariş numarası sorduysa ve müşteri yalnızca numara yazdıysa iade akışı sürer (niyet modeli tek başına numarayı yorumlayamaz).
         AuditLog.EnsureSchema(db);

@@ -1439,11 +1439,8 @@ app.MapDelete("/api/tickets/{ticketId}", (string ticketId, HttpRequest req) =>
 
 // ================= PUBLIC STORE WIDGET API (KEY-AUTHENTICATED PER STORE, AUTOMATIC HANDOFF ONLY) =================
 // Prompt 10: WooCommerce mağazalarında doğrulanmış müşterinin sipariş soruları için niyet modeli (yalnızca araç seçimi; cevap bağlayıcı verisinden).
-IntentModel? baseWidgetIntentModel = IntentModel.TryLoad(projectRoot, out _);
-IIntentClassifier? widgetIntentModel = baseWidgetIntentModel != null && LlmSettings.FromEnv().HasFlag(LlmMode.Cascade)
-    ? new LlmCascadeIntentClassifier(baseWidgetIntentModel,
-        new LlmIntentClassifier(llmProvider, baseWidgetIntentModel.Classes), LlmSettings.Tau)
-    : baseWidgetIntentModel;
+// İşlem aracı (sipariş/iade/iptal) seçimi yalnızca yerel lr modeliyle yapılır; NestLM bu yolda kullanılmaz (hızlı, deterministik, testli).
+IntentModel? widgetIntentModel = IntentModel.TryLoad(projectRoot, out _);
 app.MapGet("/api/widget/config", (HttpRequest req) =>
 {
     string key = req.Query["key"].ToString().Trim();
