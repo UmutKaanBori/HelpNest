@@ -45,6 +45,7 @@ Step 'Sentetik sipariş geçmişi (12 ay)' {
     Wp $args2 | Out-Host
 }
 Step 'Sentetik ürün yorumları' { & $Py "$Repo\ml\insights\make_sample.py" | Out-Null; Wp @('demo-yorumlar', "$Repo\ml\insights\sample.json") | Out-Host }
+Step 'Sohbet anlam modeli (e5, ~118 MB; yoksa indirilir)' { if (-not (Test-Path "$Repo\model\embedding\multilingual-e5-small\model_int8.onnx")) { & $Py "$Repo\ml\retrieval\download_model.py"; if ($LASTEXITCODE) { Write-Warning 'e5 modeli indirilemedi: sohbet yalnızca kelime eşleşmesiyle cevaplar (internet gerekir).' } } }
 Step 'HelpNest başlat' { & "$PSScriptRoot\demo\helpnest-baslat.ps1" -Veri $Data }
 if (-not $Baglanmadan) { Step 'Tek tıkla bağlanma, politika PDF ve siteyi öğren (betikle)' { $env:PYTHONIOENCODING = 'utf-8'; $own = if ($Basit) { @('--owner-user', $SahipKullanici, '--owner-pass', $SahipSifre) } else { @() }; & $Py "$PSScriptRoot\demo\baglan.py" --accounts $Accounts @own; if ($LASTEXITCODE) { throw 'baglan.py başarısız' } } }
 if (-not $Baglanmadan) { Step 'Sentetik görüşme geçmişi' { & $Py "$PSScriptRoot\demo\gecmis_uret.py" (Join-Path $Data 'helpnest.db') | Out-Host } }
