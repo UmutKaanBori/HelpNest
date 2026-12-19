@@ -24,6 +24,8 @@ public sealed class ConversationState
 
 public sealed record AgentTurn(bool Handled, string Answer = "", string SuggestedTool = "", string? EscalationReason = null,
     string Intent = "", bool Clarify = false);
+public sealed record WooAgentTurn(bool Handled, string Answer = "", string Category = "NestAI", string Tool = "",
+    List<ShopAssistant.ProductCard>? Products = null, bool Escalate = false, string? EscalationReason = null);
 
 public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, string? knowledgeDbPath = null)
 {
@@ -79,13 +81,37 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
     {
         db.Execute("""
             INSERT INTO agent_conversations(ticket,uid,store_id,state_json) VALUES($p0,$p1,$p2,$p3)
-            ON CONFLICT(ticket) DO UPDATE SET state_json=excluded.state_json,updated_at=CURRENT_TIMESTAMP
-            WHERE uid=excluded.uid AND store_id=excluded.store_id
+            ON CONFLICT(ticket) DO UPDATE SET uid=excluded.uid,state_json=excluded.state_json,updated_at=CURRENT_TIMESTAMP
+            WHERE store_id=excluded.store_id AND (uid=excluded.uid OR uid=0 OR excluded.uid=0)
             """, ticket, uid, store, JsonSerializer.Serialize(state));
     }
 
     private static string Fold(string text) => PolicyMlEngine.FoldTurkishAscii(PolicyMlEngine.NormalizeTurkish(text));
     private static bool Has(string text, params string[] words) => words.Any(text.Contains);
+    // Türkçe ekler ve 1-2 harflik yazım hatalarına dayanıklı kelime eşleştirici.
+    public static bool HasWord(string folded, params string[] roots)
+    {
+        var tokens = Regex.Split(folded, @"[^a-z0-9]+");
+        foreach (var token in tokens)
+        {
+            if (token.Length < 3) continue;
+            foreach (var root in roots)
+            {
+                if (token == root) return true;
+                if (root.Length >= 4 && token.StartsWith(root, StringComparison.Ordinal)) return true;
+                if (root.Length < 5) continue;
+                int limit = root.Length >= 8 ? 2 : 1;
+                if (Distance(token, root, limit) <= limit) return true;
+                if (token.Length > root.Length)
+                {
+                    int prefLen = Math.Min(token.Length, root.Length);
+                    if (Distance(token[..prefLen], root, 1) <= 1) return true;
+                    if (prefLen > 1 && Distance(token[..(prefLen - 1)], root, 1) <= 1) return true;
+                }
+            }
+        }
+        return false;
+    }
     private static bool Yes(string text) => text is "evet" or "onayliyorum" or "onayla" or "tamam" or "olur" or "siparisi onayliyorum"
         or "evet onayliyorum" or "evet lutfen" or "tamam onayliyorum" or "evet aktar" or "evet olur";
     private static bool No(string text) => text is "hayir" or "istemiyorum" or "vazgectim" or "gerek yok" or "hayir gerek yok"
@@ -525,6 +551,247 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
                 state.Items[^1] = last with { adet = checked((int)Number(folded)) };
                 return QuoteAndConfirm(db, uid, ticket, store, state, Finish);
             }
+        }
+
+        return new(false);
+    }
+
+    /// <summary>
+    /// WordPress/WooCommerce widget sohbetini Manavınız ile aynı ConversationAgent durum makinesi,
+    /// yazım hatası toleransı (HasWord + Distance) ve NestLM niyet yönlendirmesiyle çalıştırır.
+    /// </summary>
+    public async Task<WooAgentTurn> HandleWooCommerceAsync(
+        StoreDb db, long store, string ticket, long uid, string message,
+        WooCommerceConnector woo, string root, string storeName, CancellationToken ct)
+    {
+        EnsureSchema(db);
+        var state = Load(db, ticket, uid, store);
+        string folded = Fold(message);
+
+        WooAgentTurn Finish(string answer, string category = "NestAI", string tool = "",
+            List<ShopAssistant.ProductCard>? cards = null, bool escalate = false, string? reason = null)
+        {
+            state.Summary = state.Summary + " | Müşteri: " + message + " | Yanıt: " + answer;
+            if (state.Summary.Length > 700) state.Summary = state.Summary[^700..];
+            Save(db, ticket, uid, store, state);
+            return new(true, answer, category, tool, cards, escalate, reason);
+        }
+
+        if (state.Intent == "handoff" && state.Status == "AWAITING_CONFIRMATION")
+        {
+            if (Yes(folded))
+            {
+                string reason = state.PendingHandoffReason;
+                state.PendingHandoffReason = ""; state.Status = "COMPLETED";
+                return Finish("Onayınızla görüşmenizi müşteri temsilcisine aktarıyorum.", "Temsilci", escalate: true, reason: reason);
+            }
+            bool declined = No(folded);
+            state.PendingHandoffReason = ""; state.Intent = state.PausedIntent;
+            state.Status = state.PausedStatus == "AWAITING_CONFIRMATION" ? "DRAFT" : state.PausedStatus;
+            state.ApprovalKey = ""; state.PausedIntent = ""; state.PausedStatus = "";
+            Save(db, ticket, uid, store, state);
+            if (declined) return Finish("Aktarımı iptal ettim. Buradan yardımcı olmaya devam edebilirim.", "Temsilci");
+        }
+
+        bool idle = state.Status != "AWAITING_CONFIRMATION" && (state.Status != "DRAFT" || string.IsNullOrEmpty(state.Intent));
+        // Koşullu politika soruları ("iptal edersem ne olur", "kaç gün", "nasıl") politika yanıtlayıcısına gider.
+        if (idle && Regex.IsMatch(folded, @"\b\w+(ersem|irsam|irsem|arsam|ursam|ursem|ersek|arsak)\b|\bne olur\b|\b\w+(ebilir|abilir)\s?(miyim|miyiz|mi|miyim)\b|\bmumkun mu\b|\bnasil\b|\bkac gun\b"))
+            return new(false);
+
+        var msgWords = folded.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (idle && msgWords.Length <= 4 && Regex.IsMatch(folded, @"^(merhaba|selam\w*|iyi gunler|gunaydin|iyi aksamlar|hey|slm)\b"))
+            return Finish($"Merhaba! {storeName} destek asistanıyım. Ürün arama, sepete ekleme, sipariş durumu, iade ve kargo konularında yardımcı olabilirim.", "Karşılama");
+        if (idle && msgWords.Length <= 5 && Regex.IsMatch(folded, @"\b(tesekkur\w*|sagol\w*|eyvallah)\b"))
+            return Finish("Rica ederim. Başka bir sorunuz olursa buradayım.", "Karşılama");
+
+        // Okuma/bilgi niyetleri ("siparişlerim", "iadelerim") ve açık şikayet/iade -> mevcut WooCustomer hattına devret.
+        if (idle && !HasWord(folded, "yeni", "vermek", "olustur", "baslat")
+            && (HasWord(folded, "siparislerim", "iadelerim") || Has(folded, "son siparisim", "siparis durumu", "kargom nerede")))
+            return new(false);
+
+        var catalog = await ShopAssistant.CatalogAsync(db, store, woo, ct);
+        var products = catalog.Select(p => new Dictionary<string, object?>
+        {
+            ["id"] = p.Id,
+            ["ad"] = p.Name.Split('(')[0].Trim(),
+            ["full"] = p.Name
+        }).ToList();
+
+        bool purchaseCue = Has(folded, "istiyorum", "istiyom", "almak", "alacagim", "alcam", "ekle", "siparis", "sepet", "olsun")
+            || HasWord(folded, "istiyorum", "alacagim", "siparis", "sepet")
+            || Number(folded) > 0 && Has(folded, "kilo", "kg", "adet", "paket", "demet") && !message.Contains('?');
+        bool safePurchaseCue = purchaseCue && !message.Contains('?')
+            && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres", "fiyat", "stok")
+            && !Has(folded, "iade");
+
+        var product = MatchProduct(products, folded, allowTypo: true, out var ambiguousProducts);
+        bool fastOrder = product != null && (safePurchaseCue || Number(folded) > 0 && !message.Contains('?') && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres"));
+        bool defectReturnCue = !message.Contains('?')
+            && HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli")
+            && !Has(folded, "politika", "kural", "sart", "kosul", "kac gun", "ne olur", "nasil");
+        bool addressCue = !message.Contains('?')
+            && HasWord(folded, "adres") && !HasWord(folded, "kargo", "politika", "kural", "nasil");
+        bool newOrderCue = !message.Contains('?') && !HasWord(folded, "iptal", "adres", "temsilci", "curuk", "bozuk") && !Has(folded, "iade")
+            && HasWord(folded, "siparis") && HasWord(folded, "yeni", "vermek", "vereyim", "olustur", "olusturmak", "istiyorum", "almak", "baslat");
+        bool cancelOrderCue = !message.Contains('?') && !Has(folded, "iade")
+            && (Has(folded, "siparisimi iptal", "siparisi iptal") || HasWord(folded, "siparis") && HasWord(folded, "iptal"));
+
+        string action = fastOrder ? "order" : "";
+        string modelProduct = "";
+        long modelQuantity = 0, modelOrderId = 0;
+        string modelAddress = "";
+
+        bool deterministicHit = defectReturnCue || addressCue || newOrderCue || cancelOrderCue
+            || HasWord(folded, "temsilci") || Has(folded, "canli destek", "insanla gorus", "iade etmek", "iade istiyorum", "iade yapmak")
+            || state.Status == "AWAITING_CONFIRMATION" && Yes(folded)
+            || state.Intent == "change_address" && state.Status == "DRAFT" && message.Trim().Length >= 10
+            || state.Intent == "cancel_order" && state.Status == "DRAFT" && Number(folded) > 0
+            || state.Intent == "create_order" && state.Status == "DRAFT" && (state.Missing == "quantity" && Number(folded) > 0 || product != null)
+            || state.Status is "DRAFT" or "AWAITING_CONFIRMATION" && Has(folded, "vazgectim", "istemiyorum") && !Has(folded, "iade", "siparis");
+        bool simpleInfo = idle && (message.Contains('?') || Has(folded, "fiyat", "kac tl", "kac lira", "ne kadar", "neler var", "politika", "kosul", "sart", "kural", "suresi", "limiti", "ucreti"));
+
+        if (!fastOrder && ambiguousProducts.Length == 0 && !deterministicHit && !simpleInfo
+            && (llm is OllamaLlmProvider { IsConfigured: true } || llm is not OllamaLlmProvider))
+        {
+            var system = "Türkçe mağaza asistanısın. Sadece route_message aracını çağır. " +
+                         "Kısa konuşma özeti ve aktif taslağa göre niyeti seç; emin değilsen other seç.";
+            string summary = state.Summary.Length > 240 ? state.Summary[^240..] : state.Summary;
+            var prompt = JsonSerializer.Serialize(new
+            {
+                products = products.Take(40).Select(p => Convert.ToString(p["ad"])).ToArray(),
+                state = new { state.Intent, state.Status, items = state.Items.Count, state.Missing, summary },
+                message = message.Length > 600 ? message[..600] : message
+            });
+            var reply = await llm.CompleteAsync(system, prompt, RouteTools, ct);
+            if (reply?.ToolCall is { Name: "route_message" } call)
+            {
+                action = GetString(call.Arguments, "action");
+                modelProduct = GetString(call.Arguments, "product");
+                modelQuantity = GetNumber(call.Arguments, "quantity");
+                modelOrderId = GetNumber(call.Arguments, "orderId");
+                modelAddress = GetString(call.Arguments, "address");
+                if (product == null && modelProduct.Length > 0)
+                    product = products.FirstOrDefault(p => Fold(Convert.ToString(p["ad"])!) == Fold(modelProduct));
+            }
+        }
+
+        if (ambiguousProducts.Length > 0 && safePurchaseCue)
+        {
+            state.Intent = "create_order"; state.Status = "DRAFT"; state.Missing = "product";
+            return Finish("Hangi ürünü kastettiniz: " + string.Join(" veya ", ambiguousProducts) + "?");
+        }
+
+        if (action == "human" || HasWord(folded, "temsilci") || Has(folded, "canli destek", "insanla gorus"))
+        {
+            state.PausedIntent = state.Intent; state.PausedStatus = state.Status;
+            state.PendingHandoffReason = "Müşteri insan desteği istedi";
+            state.Intent = "handoff"; state.Status = "AWAITING_CONFIRMATION";
+            return Finish("Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", "Temsilci");
+        }
+
+        if (state.Status == "AWAITING_CONFIRMATION" && Yes(folded) && action is not ("order" or "cart_change" or "cancel_draft"))
+        {
+            try
+            {
+                if (state.Intent == "cancel_order" && uid > 0)
+                {
+                    var res = JsonSerializer.SerializeToElement(await woo.CancelOrderAsync(store, uid,
+                        JsonSerializer.SerializeToElement(new { orderId = state.OrderId }), state.ApprovalKey, ct));
+                    state.Status = "COMPLETED"; state.ApprovalKey = "";
+                    return Finish(GetString(res, "message"), "Sipariş İptali");
+                }
+                if (state.Intent == "change_address" && uid > 0)
+                {
+                    var res = JsonSerializer.SerializeToElement(await woo.ChangeAddressAsync(store, uid,
+                        JsonSerializer.SerializeToElement(new { orderId = state.OrderId, address = state.PendingAddress }), state.ApprovalKey, ct));
+                    state.Status = "COMPLETED"; state.ApprovalKey = ""; state.PendingAddress = "";
+                    return Finish(GetString(res, "message"), "Adres Güncelleme");
+                }
+            }
+            catch (StoreError err)
+            {
+                state.Status = "FAILED"; state.ApprovalKey = "";
+                return Finish(err.Message, "İşlem");
+            }
+        }
+
+        if (action == "cancel_draft" || (Has(folded, "vazgectim", "istemiyorum") && !Has(folded, "iade", "siparis") && state.Status is "DRAFT" or "AWAITING_CONFIRMATION"))
+        {
+            state.Status = "CANCELLED"; state.Items.Clear(); state.Missing = ""; state.ApprovalKey = "";
+            return Finish("İşlem taslağını iptal ettim. Başka bir konuda yardımcı olabilirim.");
+        }
+
+        if ((action == "cancel_order" || cancelOrderCue || state.Intent == "cancel_order" && state.Status == "DRAFT") && !Has(folded, "iade"))
+        {
+            if (uid <= 0) return new(false); // Misafire giriş bağlantısı verilir.
+            long oid = modelOrderId > 0 ? modelOrderId : Number(folded);
+            if (oid == 0 && state.OrderId > 0) oid = state.OrderId;
+            if (oid == 0)
+            {
+                var ords = await woo.ListCustomerOrdersAsync(store, uid, ct);
+                var openOrders = ords.Where(o => o.Status is "processing" or "on-hold" or "pending").ToList();
+                if (openOrders.Count == 1) oid = openOrders[0].Id;
+                else if (openOrders.Count == 0)
+                    return Finish("Hesabınızda iptal edilebilir (hazırlanan/bekleyen) bir sipariş bulunamadı.", "Sipariş İptali");
+            }
+            state.Intent = "cancel_order"; state.Status = "DRAFT"; state.OrderId = oid;
+            if (oid == 0) { state.Missing = "orderId"; return Finish("Hangi siparişi iptal etmek istiyorsunuz? Sipariş numarasını yazın.", "Sipariş İptali"); }
+            state.Status = "AWAITING_CONFIRMATION"; state.ApprovalKey = Guid.NewGuid().ToString("N");
+            return Finish($"#{oid} numaralı siparişinizi iptal etmemi onaylıyor musunuz? Evet veya hayır yazabilirsiniz.", "Sipariş İptali");
+        }
+
+        if (action == "return" || defectReturnCue)
+            return new(false); // CustomerOrderAssistant fotoğraflı iade formunu veya giriş bağlantısını açar.
+
+        if (action == "address" || addressCue || state.Intent == "change_address" && state.Status == "DRAFT")
+        {
+            if (uid <= 0) return new(false); // Misafire giriş / Hesabım bağlantısı verilir.
+            bool awaitingAddr = state.Intent == "change_address" && state.Status == "DRAFT" && state.Missing == "address";
+            string addr = modelAddress.Length >= 10 ? modelAddress : (awaitingAddr && !addressCue ? message.Trim() : "");
+            state.Intent = "change_address"; state.Status = "DRAFT";
+            if (addr.Length < 10)
+            { state.Missing = "address"; return Finish("Yeni teslimat adresinizi yazın (en az 10 karakter). Belirli bir sipariş içinse sipariş numarasını da belirtebilirsiniz.", "Adres Güncelleme"); }
+            state.PendingAddress = addr;
+            state.OrderId = modelOrderId > 0 ? modelOrderId : Number(folded);
+            state.Status = "AWAITING_CONFIRMATION"; state.ApprovalKey = Guid.NewGuid().ToString("N");
+            return Finish($"Teslimat adresinizi \"{addr}\" olarak güncellememi onaylıyor musunuz? Evet veya hayır yazabilirsiniz.", "Adres Güncelleme");
+        }
+
+        if ((action == "order" || newOrderCue) && product == null && (state.Items.Count == 0 || state.Status == "COMPLETED"))
+        {
+            state.Items.Clear(); state.Intent = "create_order"; state.Status = "DRAFT"; state.Missing = "product";
+            var pop = await ShopAssistant.PopularAsync(db, store, ticket, catalog, woo, root, ct);
+            return Finish(pop.Text, "Canlı Ürün Kataloğu", cards: pop.Products);
+        }
+
+        if (product != null && (action is "order" or "cart_change" || purchaseCue || state.Intent == "create_order" && state.Missing == "product")
+            || state.Intent == "create_order" && state.Status == "DRAFT" && state.Missing == "quantity" && Number(folded) > 0)
+        {
+            if (state.Intent != "create_order" || state.Status is "COMPLETED" or "CANCELLED" or "FAILED")
+                state.Items.Clear();
+            state.Intent = "create_order"; state.Status = "DRAFT";
+            long qty = Number(folded) > 0 ? Number(folded) : modelQuantity;
+            if (product == null && state.Items.Count > 0)
+                product = products.FirstOrDefault(p => Convert.ToInt64(p["id"]) == state.Items[^1].urun_id);
+            if (product == null)
+            {
+                state.Missing = "product";
+                return Finish("Hangi ürünü almak istiyorsunuz?");
+            }
+            int pid = Convert.ToInt32(product["id"]);
+            string pname = Convert.ToString(product["ad"])!;
+            if (qty <= 0)
+            {
+                state.Items = [new CartItem(pid, 0)];
+                state.Missing = "quantity";
+                return Finish($"{pname} için kaç kilo veya adet istiyorsunuz?");
+            }
+            state.Items = [new CartItem(pid, checked((int)qty))];
+            state.Missing = "";
+            state.Status = "COMPLETED";
+            var search = await ShopAssistant.SearchAsync(db, store, ticket, $"{qty} kilo {pname}", woo, root, ct);
+            if (search != null && search.Products.Count > 0)
+                return Finish(search.Text, "Canlı Ürün Kataloğu", cards: search.Products);
         }
 
         return new(false);

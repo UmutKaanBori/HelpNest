@@ -356,9 +356,9 @@ void ApplyExtractedRulesToCommercePolicy(long storeId, ExtractedCommerceRules ru
 InitDatabase();
 
 ILLMProvider llmProvider = string.Equals(Environment.GetEnvironmentVariable("HELPNEST_LLM_BACKEND"),
-    "llamacpp", StringComparison.OrdinalIgnoreCase)
-    ? new LlamaCppLlmProvider()
-    : new OllamaLlmProvider();
+    "ollama", StringComparison.OrdinalIgnoreCase)
+    ? new OllamaLlmProvider()
+    : new LlamaCppLlmProvider();
 
 List<PolicyInput> LoadStorePolicies(SqliteConnection db, long storeId)
 {
@@ -1439,7 +1439,11 @@ app.MapDelete("/api/tickets/{ticketId}", (string ticketId, HttpRequest req) =>
 
 // ================= PUBLIC STORE WIDGET API (KEY-AUTHENTICATED PER STORE, AUTOMATIC HANDOFF ONLY) =================
 // Prompt 10: WooCommerce mağazalarında doğrulanmış müşterinin sipariş soruları için niyet modeli (yalnızca araç seçimi; cevap bağlayıcı verisinden).
-var widgetIntentModel = IntentModel.TryLoad(projectRoot, out _);
+IntentModel? baseWidgetIntentModel = IntentModel.TryLoad(projectRoot, out _);
+IIntentClassifier? widgetIntentModel = baseWidgetIntentModel != null && LlmSettings.FromEnv().HasFlag(LlmMode.Cascade)
+    ? new LlmCascadeIntentClassifier(baseWidgetIntentModel,
+        new LlmIntentClassifier(llmProvider, baseWidgetIntentModel.Classes), LlmSettings.Tau)
+    : baseWidgetIntentModel;
 app.MapGet("/api/widget/config", (HttpRequest req) =>
 {
     string key = req.Query["key"].ToString().Trim();
@@ -1682,9 +1686,37 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
             bool humanRequested = folded.Contains("temsilci") || folded.Contains("canli destek") || folded.Contains("insanla gorus");
             // Prompt 10: WooCommerce mağazasında sipariş/iade sorusu. Müşteri kimliği yalnızca bağlı imzalı anahtardan gelir;
             // misafir ve catalog_only mağazada kişisel araç çalışmaz. Bağlayıcı yanıt vermezse uydurulmaz, aktarım önerilir.
+            // Selamlama ve teşekkür mesajlarına doğrudan yanıt ver; bilgi tabanına/temsilciye düşürme.
+            var msgWords = folded.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            bool isGreeting = msgWords.Length <= 4 && System.Text.RegularExpressions.Regex.IsMatch(folded, @"^(merhaba|selam\w*|iyi gunler|gunaydin|iyi aksamlar|hey|slm)\b");
+            bool isThanks = msgWords.Length <= 5 && System.Text.RegularExpressions.Regex.IsMatch(folded, @"\b(tesekkur\w*|sagol\w*|eyvallah)\b");
+            // Sipariş oluşturma ("yeni sipariş", "2 kilo elma"): ürün arama/sepet kartına yönlendir.
+            bool wantsNewOrder = !humanRequested && pendingReason == ""
+                && (ShopAssistant.LooksLikeProductQuestion(cleanMsg)
+                    || ConversationAgent.HasWord(folded, "siparis") && ConversationAgent.HasWord(folded, "yeni", "olustur", "vermek", "baslat"));
+
             var widgetResolver = new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath);
+            // WooCommerce widget sohbetini Manavınız ile aynı ConversationAgent beyni üzerinden çalıştır.
+            WooAgentTurn? wooAgentTurn = null;
+            if (pendingReason == "" && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
+            {
+                try
+                {
+                    if (widgetResolver.Resolve(st.Value.StoreId) is WooCommerceConnector agentWoo)
+                    {
+                        using var agentDb = new StoreDb(ManavDbPath(), dbPath);
+                        long agentUid = WooCustomerAuth.BoundCustomer(agentDb, st.Value.StoreId, ticketId, DateTimeOffset.UtcNow) ?? 0;
+                        var widgetAgent = new ConversationAgent(() => new StoreDb(ManavDbPath(), dbPath), llmProvider);
+                        wooAgentTurn = await widgetAgent.HandleWooCommerceAsync(
+                            agentDb, st.Value.StoreId, ticketId, agentUid, cleanMsg, agentWoo, projectRoot, st.Value.StoreName, ct);
+                        if (wooAgentTurn.Handled && wooAgentTurn.Products != null)
+                            widgetProducts = wooAgentTurn.Products;
+                    }
+                }
+                catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
+            }
             AssistantReply? orderReply = null;
-            if (!humanRequested && pendingReason == "" && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
+            if (wooAgentTurn is not { Handled: true } && !humanRequested && !isGreeting && !isThanks && pendingReason == "" && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
             {
                 using var toolDb = new StoreDb(ManavDbPath(), dbPath);
                 IStoreConnector? wooConnector = null;
@@ -1694,7 +1726,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
             }
             // Anonim widget yalnızca mağazanın canlı, salt okuma kataloğunu sorgular.
             // Prompt 06: anlamsal ürün arama (BM25 + e5), canlı fiyat/stok ve "Sepete ekle" belirteçleri. Politika sözcüğü içeren soru ürün aramasına gitmez.
-            if (!humanRequested && pendingReason == "" && orderReply == null && ShopAssistant.LooksLikeProductQuestion(cleanMsg)
+            if (wooAgentTurn is not { Handled: true } && !humanRequested && !isGreeting && !isThanks && pendingReason == "" && orderReply == null && wantsNewOrder
                 && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
             {
                 try
@@ -1728,7 +1760,7 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
             // Prompt 05: mağaza site sayfalarını öğrendiyse politika sorusu ortak cevaplayıcıdan (PDF + site, hibrit arama,
             // cevaplanabilirlik, sadakat, çelişki ve talimat denetimi). Cevap yoksa eski akış aynen sürer.
             PolicyPrediction? sitePred = null;
-            if (!humanRequested && pendingReason == "" && orderReply == null && catalogAnswer == null)
+            if (wooAgentTurn is not { Handled: true } && !humanRequested && !isGreeting && !isThanks && pendingReason == "" && orderReply == null && catalogAnswer == null)
             {
                 using var kbDb = new StoreDb(ManavDbPath(), dbPath);
                 if (SiteKnowledge.HasContent(kbDb, st.Value.StoreId))
@@ -1750,7 +1782,9 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                         sitePred = new PolicyPrediction(true, esc.EscalationReason, "Temsilci", esc.Text, 1.0);
                 }
             }
-            var pred = sitePred != null ? sitePred : orderReply != null
+            var pred = wooAgentTurn is { Handled: true }
+                ? new PolicyPrediction(wooAgentTurn.Escalate, wooAgentTurn.EscalationReason ?? "", wooAgentTurn.Category, wooAgentTurn.Answer, 1.0)
+                : sitePred != null ? sitePred : orderReply != null
                 ? new PolicyPrediction(orderReply.Escalate, orderReply.Reason, orderReply.Category, orderReply.Answer, 1.0)
                 : acceptedHandoff
                 ? new PolicyPrediction(true, pendingReason, "Temsilci", "", pendingConfidence)
@@ -1758,12 +1792,47 @@ app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =
                     ? new PolicyPrediction(false, "", "Temsilci", "Aktarımı iptal ettim. Buradan yardımcı olmaya devam edebilirim.", 1.0)
                 : pendingReason != ""
                     ? new PolicyPrediction(false, "", "Temsilci", "Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", 1.0)
+                : isGreeting
+                    ? new PolicyPrediction(false, "", "Karşılama", $"Merhaba! {st.Value.StoreName} destek asistanıyım. Ürün arama, sepete ekleme, sipariş durumu, iade ve kargo konularında yardımcı olabilirim.", 1.0)
+                : isThanks
+                    ? new PolicyPrediction(false, "", "Karşılama", "Rica ederim. Başka bir sorunuz olursa buradayım.", 1.0)
                 : humanRequested
                 ? new PolicyPrediction(true, "Müşteri açıkça insan desteği istedi", "Temsilci", "", 1.0)
                 : catalogAnswer != null
                     ? new PolicyPrediction(false, "", "Canlı Ürün Kataloğu", catalogAnswer, 1.0)
                 : PdfKnowledgeService.AnswerFromStoreKnowledge(db, st.Value.StoreId, st.Value.StoreName,
                     GetOrLoadStoreModel(db, st.Value.StoreId, st.Value.StoreName), cleanMsg);
+
+            // Katı korumalar nedeniyle temsilciye düşecek mesajları önce NestLM + ConversationAgent akışıyla yanıtlamayı dene.
+            if (pred.Escalate && !acceptedHandoff && !humanRequested && orderReply == null)
+            {
+                if (widgetResolver.Resolve(st.Value.StoreId) is WooCommerceConnector fallbackWoo)
+                {
+                    try
+                    {
+                        using var shopDb = new StoreDb(ManavDbPath(), dbPath);
+                        var smart = await ShopAssistant.SearchAsync(shopDb, st.Value.StoreId, ticketId, cleanMsg, fallbackWoo, projectRoot, ct);
+                        if (smart != null && smart.Products.Count > 0)
+                        {
+                            widgetProducts = smart.Products;
+                            pred = new PolicyPrediction(false, "", "Canlı Ürün Kataloğu", smart.Text, 0.9);
+                        }
+                    }
+                    catch { }
+                }
+            }
+            if (pred.Escalate && !acceptedHandoff && !humanRequested && orderReply == null)
+            {
+                var chunks = PdfKnowledgeService.SearchChunks(db, st.Value.StoreId, cleanMsg, topK: 3)
+                    .Select(c => $"[{c.SectionTitle}] {c.ChunkText}")
+                    .ToArray();
+                string context = chunks.Length > 0 ? string.Join("\n", chunks) : "Mağaza adı: " + st.Value.StoreName;
+                string sys = $"Sen {st.Value.StoreName} mağazasının Türkçe müşteri destek asistanı NestAI'sın. " +
+                             "Müşteriye nazik, kısa ve net Türkçe yanıt ver. Verilen mağaza bilgilerini kullan; sipariş/iade işlemi gerekiyorsa hesabına giriş yapmasını veya ilgili ifadeyi yazmasını söyle.";
+                var llmReply = await llmProvider.CompleteAsync(sys, $"Mağaza bilgisi:\n{context}\n\nMüşteri mesajı: {cleanMsg}", [], ct);
+                if (llmReply != null && !string.IsNullOrWhiteSpace(llmReply.Content))
+                    pred = new PolicyPrediction(false, "", "NestLM", llmReply.Content.Trim(), 0.85);
+            }
 
             if (pred.Escalate && !acceptedHandoff)
             {
@@ -2191,4 +2260,22 @@ if (app.Environment.IsDevelopment())
         .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
         .SelectMany(e => (e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.IHttpMethodMetadata>()?.HttpMethods ?? ["*"]).Select(m => new { method = m, pattern = "/" + e.RoutePattern.RawText!.TrimStart('/') }))
         .Distinct().OrderBy(e => e.pattern).ThenBy(e => e.method)));
+// Sunucu açılışında bağlı WooCommerce mağazalarının ürün kataloğunu arka planda önbelleğe al (ilk sohbet yanıtını hızlandırır).
+app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(async () =>
+{
+    try
+    {
+        var resolver = new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath);
+        using var db = new StoreDb(ManavDbPath(), dbPath);
+        if (db.Number("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='store_connections'") == 0) return;
+        foreach (var row in db.Rows("SELECT store_id FROM store_connections WHERE connector_type='woocommerce'"))
+        {
+            long sid = Convert.ToInt64(row["store_id"]);
+            if (resolver.Resolve(sid) is WooCommerceConnector woo)
+                await ShopAssistant.CatalogAsync(db, sid, woo, app.Lifetime.ApplicationStopping);
+        }
+    }
+    catch { /* Ön ısıtma isteğe bağlıdır; mağaza kapalıysa ilk soruda denenir. */ }
+}));
+
 app.Run();

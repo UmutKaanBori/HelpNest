@@ -1,10 +1,10 @@
-# Demo için HelpNest'i (Development) başlatır: panel 5095, örnek mağaza 8010. Veri klasörü git dışıdır.
+﻿# Demo için HelpNest'i (Development) başlatır: panel 5095, örnek mağaza 8010. Veri klasörü git dışıdır.
 #   powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo\helpnest-baslat.ps1 [-Veri .test-runs\demo-veri] [-Llm cascade] [-Durdur]
-# -Llm: off (varsayılan) | cascade | rephrase | cascade+rephrase. Açıksa NestLM'in 8080'de çalışıyor olması gerekir (pencere-2-yerel-model.bat).
-param([string]$Veri = '', [string]$Llm = 'off', [double]$Tau = 0.9, [switch]$Durdur)
+# -Llm: cascade+rephrase (varsayılan) | off | cascade | rephrase. Açıksa NestLM 8080'de çalışıyor olmalı (pencere-2-yerel-model.bat).
+param([string]$Veri = '', [string]$Llm = 'cascade+rephrase', [double]$Tau = 0.9, [switch]$Durdur)
 $Repo = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 if (-not $Veri) { $Veri = Join-Path $Repo '.test-runs\demo-veri' }
-Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '8010;http://127.0.0.1:5095' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '8010;http://127.0.0.1:5095' -or $_.Name -eq 'HelpNest.exe' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 if ($Durdur) { return }
 New-Item -ItemType Directory -Force $Veri | Out-Null
 $env:ASPNETCORE_ENVIRONMENT = 'Development'

@@ -13,8 +13,8 @@ public static class ShopAssistant
     static readonly ConcurrentDictionary<long, (DateTime At, List<CatalogProduct> Items)> Catalogs = new();
     public static TimeSpan CatalogTtl = TimeSpan.FromMinutes(10);
 
-    static readonly Regex ProductCue = new(@"\b(fiyat\w*|stok\w*|urun\w*|var mi|ne kadar|kac tl|kac para|satin|almak|alayim|alsam|sati\w*|oner\w*|ne gider|yanina|malzeme\w*|meyve\w*|sebze\w*|yesillik\w*|tatli|eksi|aci\w*|vitamin\w*|alti|ucuz\w*|icin ne|lazim|istiyorum|taze\w*)\b", RegexOptions.Compiled);
-    static readonly Regex PolicyCue = new(@"\b(kargo\w*|iade\w*|teslimat\w*|siparis\w*|odeme\w*|iptal\w*|adres\w*|fatura\w*|hesap\w*|kurye\w*|temsilci\w*)\b", RegexOptions.Compiled);
+    static readonly Regex ProductCue = new(@"\b(fiyat\w*|stok\w*|urun\w*|var mi|ne kadar|kac tl|kac para|satin|almak|alayim|alacagim|alcam|alsam|sati\w*|oner\w*|ne gider|yanina|malzeme\w*|meyve\w*|sebze\w*|yesillik\w*|tatli|eksi|aci\w*|vitamin\w*|alti|ucuz\w*|icin ne|lazim|istiyorum|istiyom|taze\w*|kilo\w*|kg|adet|tane|demet|paket|kutu|sepet\w*|ekle\w*|olsun)\b", RegexOptions.Compiled);
+    static readonly Regex PolicyCue = new(@"\b(kargo\w*|iade\w*|teslimat\w*|odeme\w*|iptal\w*|fatura\w*|hesap\w*|kurye\w*|temsilci\w*)\b", RegexOptions.Compiled);
     // Şikâyet ve kalite sözcükleri ("ürün ezik gelirse"): "ürün" sözcüğü ürün sinyali olsa da bunlar kural/iade sorusudur.
     static readonly Regex ComplaintCue = new(@"\b(ezik\w*|ezil\w*|bozuk\w*|bozul\w*|curuk\w*|kuflu\w*|hasar\w*|kirik\w*|bayat\w*|sikayet\w*|(kotu|eksik)\s+(gel\w*|cik\w*)|yanlis\s+(gel\w*|cik\w*|urun\w*))\b", RegexOptions.Compiled);
     static readonly Regex FreshCue = new(@"\b(taze\w*)\b", RegexOptions.Compiled);
@@ -55,8 +55,10 @@ public static class ShopAssistant
         var q = ProductSearch.Parse(message);
         var index = ProductSearch.For(store, catalog, root);
         var (hits, near) = index.Search(q, 20);
-        // Belirsiz öneri isteği ("akşama misafir gelcek ne alsam"): boş cevap yerine netleştirme sorusu ve stoktaki birkaç gerçek ürün.
-        if (hits.Count == 0 && OpenEndedCue.IsMatch(IntentRouter.Fold(message))) return await PopularAsync(db, store, ticket, catalog, woo, root, ct);
+        // Belirsiz öneri isteği ("akşama misafir gelcek ne alsam") veya genel "yeni sipariş" isteği: stoktaki gerçek ürünleri kartla sun.
+        if (hits.Count == 0 && (OpenEndedCue.IsMatch(IntentRouter.Fold(message))
+            || ConversationAgent.HasWord(IntentRouter.Fold(message), "siparis") && ConversationAgent.HasWord(IntentRouter.Fold(message), "yeni", "vermek", "olustur", "baslat", "istiyorum")))
+            return await PopularAsync(db, store, ticket, catalog, woo, root, ct);
         var ids = hits.Select(h => h.Product.Id).Concat(near == null ? [] : [near.Product.Id]).Take(20).ToList();
         var live = await woo.LiveProductsAsync(ids, ct);
         var (text, shown) = ProductSearch.Render(q, hits, near, live);
@@ -68,7 +70,7 @@ public static class ShopAssistant
     }
 
     /// <summary>Netleştirme sorusu + en fazla 3 stoktaki ürün (birlikte alınanlar modelinin popüler listesi; model yoksa katalog sırası). Fiyat ve stok canlı okunur.</summary>
-    static async Task<Reply> PopularAsync(StoreDb db, long store, string ticket, List<CatalogProduct> catalog, WooCommerceConnector woo, string root, CancellationToken ct)
+    public static async Task<Reply> PopularAsync(StoreDb db, long store, string ticket, List<CatalogProduct> catalog, WooCommerceConnector woo, string root, CancellationToken ct)
     {
         const string ask = "Biraz daha açar mısınız: salata mı, meyve tabağı mı, yoksa ana yemek mi hazırlayacaksınız?";
         var byKey = new Dictionary<string, CatalogProduct>();
@@ -113,7 +115,7 @@ public static class ShopAssistant
         var cards = shown.Where(l => l.InStock).Select(l => new ProductCard(l.Id, l.Name, l.PriceKurus, true, 1, secret == null ? "" : Recommend.CartToken(secret, l.Id, 1, ticket, DateTimeOffset.UtcNow.AddMinutes(30)))).ToList();
         string rule = FreshnessRule(db, hn, store, root, ans, out string source);
         if (rule == "")
-            return new(lines + "\nÜrünlerin tazeliği hakkında mağaza sayfalarında bir bilgi bulamadım; bu yüzden \"taze\" diye bir şey söyleyemem. Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", cards, OfferHandoff: true);
+            return new(lines + "\nMağaza sayfalarında ayrıca tedarik/tazelik notu belirtilmemiş; güncel fiyat ve stok bilgisi yukarıdadır.", cards);
         return new(lines + $"\nTazelik konusunda mağazanın sayfasında şöyle yazıyor: {rule}" + (source != "" ? $" (Kaynak: {source})" : "") + "\nFiyat ve stok mağazanın güncel kaydından.", cards);
     }
     /// <summary>Bilgi bankasındaki tazelik cümlesi (tedarik, sabah, hasat…); iade ve saklama cümleleri sayılmaz. Bulunamazsa "".</summary>

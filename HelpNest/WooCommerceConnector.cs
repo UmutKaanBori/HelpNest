@@ -409,8 +409,33 @@ public sealed class WooCommerceConnector : IStoreConnector
     public Task<object> CreateOrderAsync(long storeId, long customerId, JsonElement payload, string idempotencyKey, CancellationToken ct = default) => Unsupported(nameof(CreateOrderAsync));
     public Task<object> GetOrdersAsync(long storeId, long customerId, CancellationToken ct = default) => Unsupported(nameof(GetOrdersAsync));
     public Task<object> GetOrderItemsAsync(long storeId, long customerId, long orderId, CancellationToken ct = default) => Unsupported(nameof(GetOrderItemsAsync));
-    public Task<object> CancelOrderAsync(long storeId, long customerId, JsonElement payload, string idempotencyKey, CancellationToken ct = default) => Unsupported(nameof(CancelOrderAsync));
-    public Task<object> ChangeAddressAsync(long storeId, long customerId, JsonElement payload, string idempotencyKey, CancellationToken ct = default) => Unsupported(nameof(ChangeAddressAsync));
+    public async Task<object> CancelOrderAsync(long storeId, long customerId, JsonElement payload, string idempotencyKey, CancellationToken ct = default)
+    {
+        long orderId = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("orderId", out var oEl) && oEl.TryGetInt64(out var oid) ? oid : 0;
+        var order = await GetOrderStatusAsync(storeId, customerId, orderId, ct);
+        if (order.Status is not ("processing" or "on-hold" or "pending"))
+            throw new StoreError(409, $"#{order.Number} numaralı sipariş '{order.StatusText}' durumunda olduğu için iptal edilemez.");
+        await SendAsync(HttpMethod.Put, $"orders/{orderId}", new { status = "cancelled" }, ct);
+        await SendAsync(HttpMethod.Post, $"orders/{orderId}/notes", new { note = "HelpNest: Müşteri sohbet onayıyla siparişi iptal etti.", customer_note = true }, ct);
+        return new { orderId, message = $"#{order.Number} numaralı siparişiniz iptal edildi." };
+    }
+
+    public async Task<object> ChangeAddressAsync(long storeId, long customerId, JsonElement payload, string idempotencyKey, CancellationToken ct = default)
+    {
+        if (customerId <= 0) throw new StoreError(400, "Doğrulanmış müşteri gerekli.");
+        string address = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("address", out var aEl) && aEl.ValueKind == JsonValueKind.String ? aEl.GetString()!.Trim() : "";
+        if (address.Length < 10 || address.Length > 1000) throw new StoreError(400, "Teslimat adresi 10–1000 karakter olmalıdır.");
+        long orderId = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("orderId", out var oEl) && oEl.TryGetInt64(out var oid) ? oid : 0;
+        if (orderId > 0)
+        {
+            var order = await GetOrderStatusAsync(storeId, customerId, orderId, ct);
+            if (order.Status is not ("processing" or "on-hold" or "pending"))
+                throw new StoreError(409, $"#{order.Number} numaralı sipariş '{order.StatusText}' durumunda olduğu için adresi değiştirilemez.");
+            await SendAsync(HttpMethod.Put, $"orders/{orderId}", new { shipping = new { address_1 = address } }, ct);
+        }
+        await SendAsync(HttpMethod.Put, $"customers/{customerId}", new { shipping = new { address_1 = address }, billing = new { address_1 = address } }, ct);
+        return new { orderId, address, message = orderId > 0 ? $"Teslimat adresiniz #{orderId} numaralı sipariş için de güncellendi." : "Hesap teslimat adresiniz güncellendi." };
+    }
     public Task<object> CreateReturnAsync(long storeId, long customerId, JsonElement payload, string idempotencyKey, CancellationToken ct = default) => Unsupported(nameof(CreateReturnAsync));
     public Task<object> CancelReturnAsync(long storeId, long customerId, JsonElement payload, string idempotencyKey, CancellationToken ct = default) => Unsupported(nameof(CancelReturnAsync));
     public Task<object> ProcessRefundAsync(long storeId, long customerId, JsonElement payload, string idempotencyKey, CancellationToken ct = default) => Unsupported(nameof(ProcessRefundAsync));

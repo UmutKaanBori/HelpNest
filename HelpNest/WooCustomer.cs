@@ -324,11 +324,20 @@ public static class CustomerOrderAssistant
     // "iade talebim var", "iade etmek istiyorum": müşteri kendi iadesini başlatıyor. Soru kipi ("nasıl açılır", "kaç gün", "koşulları") kural sorusudur.
     static readonly Regex ReturnStatement = new(@"\biade\s+(talebim|talebimi|istegim)\s*(var|acmak|olusturmak|yapmak)?\b|\biade\s+(etmek|yapmak|edecegim|edicem|etcem)\b|\biade\s+istiyorum\b|\biade\s+talep\s+etmek\b|\biade\s+talebi\s+(acmak|olusturmak|vermek|yapmak)\s+istiyorum\b", RegexOptions.Compiled);
     static readonly Regex Interrogative = new(@"\b(nasil|nedir|neden|kac|hangi|ne\s+kadar|ne\s+zaman|kosul\w*|kural\w*|sure\w*|mi|mu)\b|\?", RegexOptions.Compiled);
-    public static string? PersonalIntent(string message, IntentModel? model)
+    public static string? PersonalIntent(string message, IIntentClassifier? model)
     {
         string fm = IntentRouter.Fold(message);
         bool question = Interrogative.IsMatch(fm);
         if (!question && ReturnStatement.IsMatch(fm)) return "create_return";
+        // "yeni sipariş", "sipariş oluşturmak istiyorum" -> yeni alışveriş / ürün seçimi (order_status değil).
+        if (ConversationAgent.HasWord(fm, "siparis")
+            && ConversationAgent.HasWord(fm, "yeni", "olustur", "vermek", "baslat")
+            && !ConversationAgent.HasWord(fm, "iptal", "durum", "nerede"))
+            return "create_order";
+        // "adresim", "kayıtlı adres var mı", "adresimi değiştir" -> hesap adresi bilgisi.
+        if (ConversationAgent.HasWord(fm, "adres") && !ConversationAgent.HasWord(fm, "kargo", "politika", "kural", "nasil")
+            && (ConversationAgent.HasWord(fm, "adresim", "kayitli", "degistir", "guncelle", "ekle", "baska", "farkli") || fm.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 3))
+            return "address_info";
         if (model != null)
         {
             var p = model.Predict(message);
@@ -338,7 +347,7 @@ public static class CustomerOrderAssistant
                 && ShopAssistant.LooksLikeProductQuestion(message))
                 return null;
             if (p.Intent == "create_return" && question && ExtractOrderId(message) == null) return null;
-            return p.Intent is "order_status" or "create_return" or "cancel_order" ? p.Intent : null;
+            return p.Intent is "order_status" or "create_return" or "cancel_order" or "create_order" ? p.Intent : null;
         }
         string f = PolicyMlEngine.FoldTurkishAscii(PolicyMlEngine.NormalizeTurkish(message));
         if (f.Contains("iade") && (f.Contains("istiyorum") || f.Contains("talep") || f.Contains("etmek"))) return "create_return";
@@ -359,7 +368,7 @@ public static class CustomerOrderAssistant
 
     static string Describe(CustomerOrder o) => $"#{o.Number}: {o.StatusText} ({Date(o.CreatedAt)}, {CommerceTools.Tl(o.TotalKurus)} TL)";
 
-    public static async Task<AssistantReply?> TryHandleAsync(StoreDb db, long store, string ticketId, string message, IntentModel? model,
+    public static async Task<AssistantReply?> TryHandleAsync(StoreDb db, long store, string ticketId, string message, IIntentClassifier? model,
         IStoreConnector connector, string level, DateTimeOffset now, CancellationToken ct)
     {
         string? intent = PersonalIntent(message, model);
@@ -369,6 +378,17 @@ public static class CustomerOrderAssistant
         if (orderId != null && BareNumber.IsMatch(message) && db.Number("SELECT count(*) FROM hn.audit_log WHERE store_id=$p0 AND resource=$p1 AND tool='request_return' AND result='need_order' AND id=(SELECT max(id) FROM hn.audit_log WHERE store_id=$p0 AND resource=$p1)", store, "ticket:" + ticketId) > 0)
             intent = "create_return";
         if (intent == null) return null;
+        if (intent == "create_order") return null; // ShopAssistant ürün arama ve sepete ekleme kartlarını gösterir.
+        if (intent == "address_info")
+        {
+            string baseUrl = db.Number("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='store_connections'") == 0 ? ""
+                : db.Text("SELECT coalesce((SELECT api_base_url FROM store_connections WHERE store_id=$p0),'')", store).TrimEnd('/');
+            long? cid = WooCustomerAuth.BoundCustomer(db, store, ticketId, now);
+            string addrUrl = baseUrl != "" ? $" {baseUrl}/my-account/edit-address/" : "";
+            return cid != null
+                ? new($"Kayıtlı teslimat adresinizi mağazadaki Hesabım → Adresler bölümünden görüntüleyip güncelleyebilirsiniz.{addrUrl}", false, "", "Adres Bilgisi", null)
+                : new($"Kayıtlı adresinizi görmek veya değiştirmek için mağazada hesabınıza giriş yapın.{LoginLink(db, store)}", false, "", "Adres Bilgisi", null);
+        }
         if (intent == "cancel_order")
         {
             // WooCommerce bağlantısında sipariş iptali hiçbir seviyede açık değil (para hareketi doğurabilir): temsilciye aktarım önerilir.
