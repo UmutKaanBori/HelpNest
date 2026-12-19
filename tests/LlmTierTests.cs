@@ -91,6 +91,8 @@ static class LlmTierTests
               && Intro("\"Kargo konusunda yardımcı olayım\"") == "Kargo konusunda yardımcı olayım."
               && Intro("Kargo 30 TL'dir.") == null && Intro("Kargo ücretsiz olabilir.") == null && Intro("Kargo ücreti alınmaz.") == null
               && Intro("Kargo mu soruyorsunuz?") == null && Intro("") == null
+              && Intro("Evet, kupon var.") == null && Intro("Kupon mevcut.") == null
+              && Intro("Iade süresi hakkında bilgi vereyim.") == "İade süresi hakkında bilgi vereyim." 
               && Rephraser.IntroAsync(new ThrowingLlm(), "a", "b").GetAwaiter().GetResult() == null,
             "NestLM intro: a short info-free opening is used; numbers, promises, negation or questions are rejected");
 

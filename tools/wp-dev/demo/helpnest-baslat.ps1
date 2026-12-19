@@ -24,9 +24,18 @@ $env:HELPNEST_WOO_TRANSPORT = 'http://127.0.0.1:8090=http://127.0.0.1:8092'
 Remove-Item Env:HELPNEST_WOO_SMOKE -ErrorAction SilentlyContinue
 Start-Process dotnet -ArgumentList @('run', '--project', 'HelpNest/HelpNest.csproj', '--disable-build-servers', '--', '--urls', 'http://127.0.0.1:8010;http://127.0.0.1:5095') `
     -WorkingDirectory $Repo -RedirectStandardOutput (Join-Path $Veri 'out.log') -RedirectStandardError (Join-Path $Veri 'err.log') -WindowStyle Hidden
+# NestLM ısınması: ilk sohbet sorusunda model soğukken giriş cümlesi zaman aşımına düşmesin diye kısa bir istek gönderilir.
+function Warm-NestLM {
+    if ($Llm -eq 'off') { return }
+    try {
+        $body = @{ model = 'helpnest'; max_tokens = 8; messages = @(@{ role = 'system'; content = 'Bir mağaza destek asistanısın.' }, @{ role = 'user'; content = 'Merhaba' }) } | ConvertTo-Json -Depth 5
+        Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8080/v1/chat/completions -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 60 | Out-Null
+        Write-Host 'NestLM ısındı.'
+    } catch { Write-Warning 'NestLM ısınma isteği yanıtsız kaldı; ilk soru yavaş olabilir.' }
+}
 $ProgressPreference = 'SilentlyContinue'
 for ($i = 0; $i -lt 150; $i++) {
     Start-Sleep 2
-    try { if ((Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5095/health -TimeoutSec 3).StatusCode -eq 200) { Write-Host 'HelpNest hazır: http://127.0.0.1:5095'; return } } catch { }
+    try { if ((Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5095/health -TimeoutSec 3).StatusCode -eq 200) { Write-Host 'HelpNest hazır: http://127.0.0.1:5095'; Warm-NestLM; return } } catch { }
 }
 throw 'HelpNest başlamadı; ' + (Join-Path $Veri 'err.log') + ' dosyasına bakın.'

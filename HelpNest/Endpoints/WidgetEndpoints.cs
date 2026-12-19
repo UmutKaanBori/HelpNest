@@ -387,7 +387,7 @@ sealed partial class HelpNestEndpoints
                                 // Koşul/tutar içeren cevap NestLM'e yeniden yazdırılmaz; bunun yerine NestLM yalnızca kısa bir giriş cümlesi yazar,
                                 // kaynak cümleler aynen kalır (Rephraser.IntroAsync denetimi: sayı, olumsuzluk, vaat, soru yok).
                                 string label = PolicyAnswerer.SourceLabel(ok);
-                                if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && okText == ok.Text)
+                                if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && okText == ok.Text && !System.Text.RegularExpressions.Regex.IsMatch(cleanMsg, @"\w*\d\w*"))
                                 {
                                     string? intro = await Rephraser.IntroAsync(llmProvider, okText, cleanMsg, ct);
                                     if (intro != null) { okText = intro + " " + okText; label += " · NestLM"; }
