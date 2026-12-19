@@ -58,7 +58,7 @@ public static partial class StoreApi
                     RouteDecision? decision = null;
                     if (intentModel != null)
                     {
-                        var pred = intentModel.Predict(message);
+                        var pred = await intentModel.PredictAsync(message, req.HttpContext.RequestAborted);
                         trace.Source = pred.Stage.Length > 0 ? pred.Stage : intentModel.Name; trace.Intent = pred.Intent; trace.Confidence = Math.Round(pred.Confidence, 4);
                     HelpNestMetrics.Intent(trace.Source, pred.Intent, pred.Confidence, pred.LatencyMs);
                         trace.Candidates = pred.Top.Select(c => new { intent = c.Intent, p = Math.Round(c.Probability, 4) }).ToArray();
@@ -93,7 +93,7 @@ public static partial class StoreApi
                             Message(db, ticket, "NestAI", turn.Answer);
                         return Results.Ok(Chat(db, ticket, suggestedTool, trace));
                     }
-                    if (decision != null && RouteByIntent(db, uid, store, ticket, message, decision, trace, helpnest, root) is { } routedTool)
+                    if (decision != null && await RouteByIntentAsync(db, uid, store, ticket, message, decision, trace, helpnest, root, req.HttpContext.RequestAborted) is { } routedTool)
                         return Results.Ok(Chat(db, ticket, routedTool, trace));
 
                     string lower = message.ToLower(TrCulture);

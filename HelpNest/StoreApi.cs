@@ -127,7 +127,7 @@ public static partial class StoreApi
             "account" => await connector.VerifyCustomerAsync(storeId, customerId, null, ct),
             "orders" => await connector.GetOrdersAsync(storeId, customerId, ct),
             "get_order_items" => await connector.GetOrderItemsAsync(storeId, customerId, ReadLong("orderId"), ct),
-            "returns" => Task.FromResult<object>(CommerceTools.Execute(db, customerId, "returns", body, idem)).GetAwaiter().GetResult(),
+            "returns" => CommerceTools.Execute(db, customerId, "returns", body, idem),
             "search_products" => await connector.SearchProductsAsync(storeId, CommerceTools.S(body, "query"), ReadInt("limit", 20), ct),
             "get_product_stock" => await connector.GetProductStockAsync(storeId, ReadLong("productId"), ct),
             "get_eligible_campaigns" => await connector.GetEligibleCampaignsAsync(storeId, customerId, string.IsNullOrWhiteSpace(CommerceTools.S(body, "context")) ? "general" : CommerceTools.S(body, "context"), ct),

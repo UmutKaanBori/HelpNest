@@ -20,6 +20,14 @@ static class LlmTierTests
         public string Name => "lr"; public double ClarifyAction => 0.6; public double ClarifyInfo => 0.4; public double Escalate => 0.2;
         public IntentPrediction Predict(string m) => new(intent, conf, [new(intent, conf)], 1);
     }
+    /// <summary>Test koşucusu eşzamanlıdır (senkronizasyon bağlamı yok); üretim kodu her yerde await eder.</summary>
+    static IntentPrediction P(IIntentClassifier c, string m) => c.PredictAsync(m).AsTask().GetAwaiter().GetResult();
+    static string Apply(ILLMProvider llm, string src, string q) => Rephraser.ApplyAsync(llm, src, q).GetAwaiter().GetResult();
+    sealed class SlowLlm : ILLMProvider
+    {
+        public async Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken ct) { await Task.Delay(Timeout.Infinite, ct); return null; }
+        public async IAsyncEnumerable<string> StreamAsync(string system, string user, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct) { await Task.CompletedTask; yield break; }
+    }
     static LlmReply Tool(string intent) => new("", new LlmToolCall("classify", JsonSerializer.Deserialize<JsonElement>($"{{\"intent\":\"{intent}\"}}")));
 
     public static void Run(Action<bool, string> check)
@@ -38,24 +46,44 @@ static class LlmTierTests
         var garbage = new LlmIntentClassifier(new FakeLlm((_, _) => new LlmReply("Elbette! Siparişiniz yolda.", null)), classes);
         var down = new LlmIntentClassifier(new FakeLlm((_, _) => null), classes);
         var thrown = new LlmIntentClassifier(new ThrowingLlm(), classes);
-        check(ok.Predict("siparişim").Intent == "order_status" && viaContent.Predict("x").Intent == "policy_question", "NestLM classifier reads the intent from a schema tool call or a JSON reply");
-        check(bad.Predict("x").Intent == "unknown" && garbage.Predict("x").Intent == "unknown" && down.Predict("x").Intent == "unknown" && thrown.Predict("x").Intent == "unknown", "invalid, free-text, missing or failing LLM output becomes 'unknown' (never an invented intent)");
+        check(P(ok, "siparişim").Intent == "order_status" && P(viaContent, "x").Intent == "policy_question", "NestLM classifier reads the intent from a schema tool call or a JSON reply");
+        check(P(bad, "x").Intent == "unknown" && P(garbage, "x").Intent == "unknown" && P(down, "x").Intent == "unknown" && P(thrown, "x").Intent == "unknown", "invalid, free-text, missing or failing LLM output becomes 'unknown' (never an invented intent)");
         var st = LlmStats.Snapshot();
         check(st["nestlm.invalid"] == 2 && st["nestlm.unreachable"] == 2, $"invalid-output rate is counted ({st["nestlm.invalid"]} invalid, {st["nestlm.unreachable"]} unreachable of {st["nestlm.calls"]} calls)");
 
         // 3) Kademeli: emin lr'ye LLM sorulmaz; emin değilse LLM; LLM bozuksa lr korunur
         var llm = new FakeLlm((_, _) => Tool("order_status"));
         var cascade = new LlmCascadeIntentClassifier(new Fixed("create_order", 0.95), new LlmIntentClassifier(llm, classes), 0.8);
-        var confident = cascade.Predict("iki kilo muz");
+        var confident = P(cascade, "iki kilo muz");
         check(confident.Intent == "create_order" && llm.Calls == 0 && cascade.SecondStageCalls == 0, "cascade: a confident lr decision never calls the LLM");
-        var unsure = new LlmCascadeIntentClassifier(new Fixed("create_order", 0.5), new LlmIntentClassifier(llm, classes), 0.8).Predict("siparişim ne durumda");
+        var unsure = P(new LlmCascadeIntentClassifier(new Fixed("create_order", 0.5), new LlmIntentClassifier(llm, classes), 0.8), "siparişim ne durumda");
         check(unsure.Intent == "order_status" && llm.Calls == 1 && unsure.Stage == "nestlm", "cascade: below τ the LLM is asked and its valid answer is used");
         foreach (var (name, provider) in new (string, ILLMProvider)[] { ("null", new FakeLlm((_, _) => null)), ("invalid", new FakeLlm((_, _) => Tool("saçma"))), ("throws", new ThrowingLlm()) })
         {
             var lr = new Fixed("create_order", 0.5);
-            var p = new LlmCascadeIntentClassifier(lr, new LlmIntentClassifier(provider, classes), 0.8).Predict("belirsiz mesaj");
+            var p = P(new LlmCascadeIntentClassifier(lr, new LlmIntentClassifier(provider, classes), 0.8), "belirsiz mesaj");
             check(p.Intent == lr.Predict("x").Intent && p.Confidence == 0.5 && p.Stage == "lr", $"cascade with an LLM that is {name}: the lr decision is kept (same as without LLM)");
         }
+
+        // 3b) Async: eşzamanlı yol kapalı, zaman aşımı "erişilemedi", istemci iptali yukarı iletilir
+        bool syncThrows;
+        try { new LlmIntentClassifier(llm, classes).Predict("x"); syncThrows = false; } catch (NotSupportedException) { syncThrows = true; }
+        bool cascadeSyncThrows;
+        try { new LlmCascadeIntentClassifier(new Fixed("create_order", 0.5), new LlmIntentClassifier(llm, classes), 0.8).Predict("x"); cascadeSyncThrows = false; } catch (NotSupportedException) { cascadeSyncThrows = true; }
+        check(syncThrows && cascadeSyncThrows, "NestLM classifiers have no blocking sync path (Predict throws; callers must await PredictAsync)");
+        var timedOut = new LlmIntentClassifier(new SlowLlm(), classes, TimeSpan.FromMilliseconds(50));
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var tp = P(timedOut, "x");
+        check(tp.Intent == "unknown" && sw.ElapsedMilliseconds < 2000, $"a slow LLM times out to 'unknown' without blocking ({sw.ElapsedMilliseconds} ms)");
+        bool cancelled;
+        try { using var abort = new CancellationTokenSource(50); new LlmIntentClassifier(new SlowLlm(), classes).PredictAsync("x", abort.Token).AsTask().GetAwaiter().GetResult(); cancelled = false; }
+        catch (OperationCanceledException) { cancelled = true; }
+        check(cancelled, "a cancelled request (client left) stops the LLM call and is not counted as 'unreachable'");
+        bool rephraseCancelled;
+        try { using var abort = new CancellationTokenSource(50); Rephraser.ApplyAsync(new SlowLlm(), "Kargo ücreti 49,90 TL'dir.", "kargo", abort.Token).GetAwaiter().GetResult(); rephraseCancelled = false; }
+        catch (OperationCanceledException) { rephraseCancelled = true; }
+        check(rephraseCancelled && Rephraser.ApplyAsync(new SlowLlm(), "Kargo ücreti 49,90 TL'dir.", "kargo", default, TimeSpan.FromMilliseconds(50)).GetAwaiter().GetResult() == "Kargo ücreti 49,90 TL'dir.",
+            "rephrase follows request cancellation; its own timeout falls back to the original sentence");
 
         // 4) Doğallaştırma korumaları
         const string src = "Teslimden itibaren 48 saat (2 gün) içinde fotoğraflı kalite iade talebi oluşturulabilir.";
@@ -73,10 +101,10 @@ static class LlmTierTests
 
         // 5) Apply: iyi çıktı kabul, kötü çıktı özgün cümle, LLM yok/çökmüş özgün cümle
         LlmStats.Reset();
-        string good = Rephraser.Apply(new FakeLlm((_, _) => new LlmReply("Teslimden sonraki 48 saat (2 gün) içinde fotoğraflı iade talebi oluşturabilirsiniz.", null)), src, q);
-        string rejected = Rephraser.Apply(new FakeLlm((_, _) => new LlmReply("Teslimden itibaren 72 saat içinde iade talebi oluşturabilirsiniz.", null)), src, q);
-        string none = Rephraser.Apply(new FakeLlm((_, _) => null), src, q);
-        string crashed = Rephraser.Apply(new ThrowingLlm(), src, q);
+        string good = Apply(new FakeLlm((_, _) => new LlmReply("Teslimden sonraki 48 saat (2 gün) içinde fotoğraflı iade talebi oluşturabilirsiniz.", null)), src, q);
+        string rejected = Apply(new FakeLlm((_, _) => new LlmReply("Teslimden itibaren 72 saat içinde iade talebi oluşturabilirsiniz.", null)), src, q);
+        string none = Apply(new FakeLlm((_, _) => null), src, q);
+        string crashed = Apply(new ThrowingLlm(), src, q);
         var s2 = LlmStats.Snapshot();
         check(good != src && rejected == src && none == src && crashed == src, "rephrase: a good rewording is used; a rejected one, a missing LLM and a crashing LLM all fall back to the original sentence");
         check(s2["rephrase.attempts"] == 4 && s2["rephrase.accepted"] == 1 && s2["rephrase.rejected"] == 1 && s2["rephrase.unreachable"] == 2, $"rephrase counters: {s2["rephrase.accepted"]} accepted, {s2["rephrase.rejected"]} rejected, {s2["rephrase.unreachable"]} unreachable of {s2["rephrase.attempts"]}");

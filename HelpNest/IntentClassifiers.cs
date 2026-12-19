@@ -10,6 +10,9 @@ public interface IIntentClassifier
     double ClarifyInfo { get; }
     double Escalate { get; }
     IntentPrediction Predict(string message);
+    /// <summary>İstek yollarında kullanılan giriş. Yerel modeller (lr, e5) CPU'da eşzamanlı çalışır; varsayılan uygulama onları sarar.
+    /// Ağ çağrısı yapan sınıflandırıcılar (NestLM) bunu gerçek async olarak uygular, böylece istek iş parçacığı bloklanmaz.</summary>
+    ValueTask<IntentPrediction> PredictAsync(string message, CancellationToken ct = default) => ValueTask.FromResult(Predict(message));
     bool Confident(IntentPrediction p) => p.Confidence >= (p.IsAction ? ClarifyAction : ClarifyInfo);
 }
 
@@ -97,6 +100,16 @@ public sealed class CascadeIntentClassifier(IIntentClassifier first, IIntentClas
         if (FirstAccepts(a)) return a with { Stage = first.Name };
         SecondStageCalls++;
         var b = second.Predict(message);
+        return b with { LatencyMs = a.LatencyMs + b.LatencyMs, Stage = second.Name };
+    }
+
+    public async ValueTask<IntentPrediction> PredictAsync(string message, CancellationToken ct = default)
+    {
+        Calls++;
+        var a = await first.PredictAsync(message, ct);
+        if (FirstAccepts(a)) return a with { Stage = first.Name };
+        SecondStageCalls++;
+        var b = await second.PredictAsync(message, ct);
         return b with { LatencyMs = a.LatencyMs + b.LatencyMs, Stage = second.Name };
     }
 

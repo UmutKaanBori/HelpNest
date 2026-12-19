@@ -9,11 +9,8 @@ sealed partial class HelpNestEndpoints
     void MapWidget()
     {
         // Prompt 10: WooCommerce mağazalarında doğrulanmış müşterinin sipariş soruları için niyet modeli (yalnızca araç seçimi; cevap bağlayıcı verisinden).
-        IntentModel? baseWidgetIntentModel = IntentModel.TryLoad(projectRoot, out _);
-        IIntentClassifier? widgetIntentModel = baseWidgetIntentModel != null && LlmSettings.FromEnv().HasFlag(LlmMode.Cascade)
-            ? new LlmCascadeIntentClassifier(baseWidgetIntentModel,
-                new LlmIntentClassifier(llmProvider, baseWidgetIntentModel.Classes), LlmSettings.Tau)
-            : baseWidgetIntentModel;
+        // İşlem aracı (sipariş/iade/iptal) seçimi yalnızca yerel lr modeliyle yapılır; NestLM bu yolda kullanılmaz (hızlı, deterministik, testli).
+        IntentModel? widgetIntentModel = IntentModel.TryLoad(projectRoot, out _);
         app.MapGet("/api/widget/config", (HttpRequest req) =>
         {
             string key = req.Query["key"].ToString().Trim();
@@ -83,6 +80,9 @@ sealed partial class HelpNestEndpoints
             string topicLine = topics.Count > 0
                 ? $"Mağazamızın yüklenen politika bilgi tabanına ({string.Join(", ", topics)}) göre sorularınızı yanıtlayabilirim."
                 : "Mağaza politikaları ve işleyiş kuralları hakkında sorunuzu yazabilirsiniz.";
+            // WooCommerce mağazasında karşılama yetenekleri sayar (ürün, kargo, iade, sipariş); PDF bölüm adları müşteriye gösterilmez.
+            if (new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath).GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
+                topicLine = WidgetSmallTalk.Capabilities;
 
             string ticketId = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24))
                 .Replace("+", "-").Replace("/", "_").TrimEnd('=');
@@ -116,17 +116,53 @@ sealed partial class HelpNestEndpoints
                 welcome.ExecuteNonQuery();
             }
 
+            bool carried = false;
             if (customerCheck is { Ok: true })
             {
                 using var linkDb = new StoreDb(ManavDbPath(), dbPath);
                 WooCustomerAuth.Bind(linkDb, st.Value.StoreId, ticketId, customerCheck.CustomerId, customerCheck.EmailHash, DateTimeOffset.UtcNow);
                 AuditLog.Write(linkDb, st.Value.StoreId, "customer", "woo:" + customerCheck.CustomerId, "bind_customer", "ticket:" + ticketId, "ok");
             }
-            return Results.Ok(new { ticketId, state = "AI", customer = customerCheck is { Ok: true },
+            else if (customerCheck == null && StrProp(body, "continueFrom").Trim() is { Length: >= 16 } previous)
+            {
+                // "Yeni" düğmesi: imzalı anahtar tek kullanımlık; giriş yapmış müşterinin yeni görüşmesi önceki görüşmenin bağını (süresi uzamadan) devralır.
+                using var linkDb = new StoreDb(ManavDbPath(), dbPath);
+                if (WooCustomerAuth.CarryOver(linkDb, st.Value.StoreId, previous, ticketId, DateTimeOffset.UtcNow) is { } carriedId)
+                {
+                    carried = true;
+                    AuditLog.Write(linkDb, st.Value.StoreId, "customer", "woo:" + carriedId, "bind_customer", "ticket:" + ticketId, "ok", "yeni görüşme, önceki bağ devralındı");
+                }
+            }
+            return Results.Ok(new { ticketId, state = "AI", customer = customerCheck is { Ok: true } || carried,
                 customerError = customerCheck is { Ok: false } ? "Müşteri doğrulaması geçersiz veya süresi dolmuş; görüşme misafir olarak başladı." : null });
         });
 
         var WidgetAnswerability = new Lazy<AnswerabilityModel?>(() => AnswerabilityModel.TryLoad(projectRoot, out _));
+        // Canlı görüşme (SSE): görüşme değişince widget'a "changed" olayı gider, widget sohbeti /api/widget/chat ile yeniden çeker.
+        // Olay mesaj içeriği taşımaz; erişim kuralları /api/widget/chat ile aynıdır (geçerli anahtar + bu mağazanın görüşmesi).
+        app.MapGet("/api/widget/events", (string? key, string? ticketId, CancellationToken ct) =>
+        {
+            key = (key ?? "").Trim(); ticketId = (ticketId ?? "").Trim();
+            if (key == "" || ticketId == "") return Results.BadRequest(new { detail = "Anahtar ve görüşme gerekli." });
+            using (var commerceDb = new StoreDb(ManavDbPath(), dbPath))
+            {
+                commerceDb.Initialize();
+                if (commerceDb.Number("SELECT count(*) FROM customer_tickets WHERE ticket=$p0", ticketId) > 0)
+                    return Results.Json(new { detail = "Bu görüşme için müşteri oturumu gereklidir." }, statusCode: 403);
+            }
+            using var db = OpenDb();
+            var st = GetStoreByKey(db, key);
+            if (st == null) return Results.NotFound(new { detail = "Geçersiz Widget API Anahtarı." });
+            using (var chk = db.CreateCommand())
+            {
+                chk.CommandText = "SELECT count(*) FROM tickets WHERE id=$id AND store_id=$s";
+                chk.Parameters.AddWithValue("$id", ticketId);
+                chk.Parameters.AddWithValue("$s", st.Value.StoreId);
+                if (Convert.ToInt64(chk.ExecuteScalar()) == 0) return Results.NotFound(new { detail = "Destek oturumu bulunamadı." });
+            }
+            return TypedResults.ServerSentEvents(TicketEvents.Stream(st.Value.StoreId, ticketId, ct));
+        });
+
         app.MapPost("/api/widget/chat", async (JsonElement body, CancellationToken ct) =>
         {
             string key = StrProp(body, "key").Trim();
@@ -254,6 +290,9 @@ sealed partial class HelpNestEndpoints
                         clearPending.ExecuteNonQuery();
                     }
                     bool humanRequested = folded.Contains("temsilci") || folded.Contains("canli destek") || folded.Contains("insanla gorus");
+                    // Selamlama, "neler yapabilirsin", teşekkür, sepet içeriği ve para/injection talepleri: sabit, kaynaksız cevap (hiçbir araç çalışmaz).
+                    string? quick = humanRequested || pendingReason != "" ? null : WidgetSmallTalk.Reply(cleanMsg);
+                    string? productMiss = null;
                     // Prompt 10: WooCommerce mağazasında sipariş/iade sorusu. Müşteri kimliği yalnızca bağlı imzalı anahtardan gelir;
                     // misafir ve catalog_only mağazada kişisel araç çalışmaz. Bağlayıcı yanıt vermezse uydurulmaz, aktarım önerilir.
                     // Selamlama ve teşekkür mesajlarına doğrudan yanıt ver; bilgi tabanına/temsilciye düşürme.
@@ -268,7 +307,8 @@ sealed partial class HelpNestEndpoints
                     var widgetResolver = new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath);
                     // WooCommerce widget sohbetini Manavınız ile aynı ConversationAgent beyni üzerinden çalıştır.
                     WooAgentTurn? wooAgentTurn = null;
-                    if (pendingReason == "" && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
+                    // Sabit cevaplı mesajlar (selamlama, para/talimat isteği…) ConversationAgent'a ve dil modeline hiç gitmez.
+                    if (pendingReason == "" && quick == null && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
                     {
                         try
                         {
@@ -286,7 +326,7 @@ sealed partial class HelpNestEndpoints
                         catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
                     }
                     AssistantReply? orderReply = null;
-                    if (wooAgentTurn is not { Handled: true } && !humanRequested && !isGreeting && !isThanks && pendingReason == "" && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
+                    if (wooAgentTurn is not { Handled: true } && !humanRequested && !isGreeting && !isThanks && pendingReason == "" && quick == null && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
                     {
                         using var toolDb = new StoreDb(ManavDbPath(), dbPath);
                         IStoreConnector? wooConnector = null;
@@ -296,7 +336,8 @@ sealed partial class HelpNestEndpoints
                     }
                     // Anonim widget yalnızca mağazanın canlı, salt okuma kataloğunu sorgular.
                     // Prompt 06: anlamsal ürün arama (BM25 + e5), canlı fiyat/stok ve "Sepete ekle" belirteçleri. Politika sözcüğü içeren soru ürün aramasına gitmez.
-                    if (wooAgentTurn is not { Handled: true } && !humanRequested && !isGreeting && !isThanks && pendingReason == "" && orderReply == null && wantsNewOrder
+                    // Kısa, kural sözcüğü içermeyen mesaj ("domates", "2 kilo domates") de ürün aramasına gider; sonuç boşsa kural cevabına düşülür.
+                    if (wooAgentTurn is not { Handled: true } && !humanRequested && !isGreeting && !isThanks && pendingReason == "" && orderReply == null && quick == null && (wantsNewOrder || ShopAssistant.MaybeProductName(cleanMsg))
                         && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
                     {
                         try
@@ -307,7 +348,8 @@ sealed partial class HelpNestEndpoints
                                 var smart = ShopAssistant.LooksLikeFreshnessQuestion(cleanMsg)
                                     ? await ShopAssistant.FreshnessAsync(shopDb, db, st.Value.StoreId, ticketId, cleanMsg, shopWoo, projectRoot, WidgetAnswerability.Value, ct)
                                     : await ShopAssistant.SearchAsync(shopDb, st.Value.StoreId, ticketId, cleanMsg, shopWoo, projectRoot, ct);
-                                if (smart != null)
+                                if (smart is { Miss: true }) productMiss = ShopAssistant.LooksLikeProductQuestion(cleanMsg) ? smart.Text : null;   // yalnız ürün adına benzeyen kısa mesajda "bulamadım" denmez; kural yolu sürer
+                                else if (smart != null)
                                 {
                                     smartAnswer = smart.Text; widgetProducts = smart.Products;
                                     // Tazelik bilgisi mağaza sayfalarında yoksa aktarım teklifi (evet/hayır) bekler; "taze" iddiası kurulmaz.
@@ -324,13 +366,13 @@ sealed partial class HelpNestEndpoints
                         }
                         catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
                     }
-                    string? catalogAnswer = smartAnswer ?? (humanRequested || pendingReason != "" || orderReply != null || ShopAssistant.LooksLikePolicyQuestion(cleanMsg) ? null : await AnonymousCatalogService.TryAnswerAsync(
+                    string? catalogAnswer = smartAnswer ?? (humanRequested || pendingReason != "" || orderReply != null || quick != null || productMiss != null || ShopAssistant.LooksLikePolicyQuestion(cleanMsg) ? null : await AnonymousCatalogService.TryAnswerAsync(
                         st.Value.StoreId, cleanMsg, widgetResolver, ct));
                     if (orderReply?.Tool == "return_form") widgetAction = "return_form";
                     // Prompt 05: mağaza site sayfalarını öğrendiyse politika sorusu ortak cevaplayıcıdan (PDF + site, hibrit arama,
                     // cevaplanabilirlik, sadakat, çelişki ve talimat denetimi). Cevap yoksa eski akış aynen sürer.
                     PolicyPrediction? sitePred = null;
-                    if (wooAgentTurn is not { Handled: true } && !humanRequested && !isGreeting && !isThanks && pendingReason == "" && orderReply == null && catalogAnswer == null)
+                    if (wooAgentTurn is not { Handled: true } && !humanRequested && !isGreeting && !isThanks && pendingReason == "" && orderReply == null && catalogAnswer == null && quick == null)
                     {
                         using var kbDb = new StoreDb(ManavDbPath(), dbPath);
                         if (SiteKnowledge.HasContent(kbDb, st.Value.StoreId))
@@ -341,9 +383,9 @@ sealed partial class HelpNestEndpoints
                                 // NestLM (HELPNEST_LLM_MODE içinde rephrase): yalnızca kaynak cümleden oluşan cevap doğallaştırılır; Rephraser.Check
                                 // yeni sayı/olgu ya da ters anlam bulursa özgün cümle kalır. Bu yolda NestLM işlem aracı (sipariş/iade/iptal) seçmez.
                                 string okText = ok.Text;
-                                if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && ok.Sources.Count > 0 && !okText.Contains('\n')
+                                if (LlmSettings.FromEnv().HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && ok.Sources.Count > 0 && !okText.Contains('\n') && !Rephraser.ScopeSensitive(okText)
                                     && okText == string.Join(' ', ok.Sources.Select(s => s.Quote)))
-                                    okText = Rephraser.Apply(llmProvider, okText, cleanMsg);
+                                    okText = await Rephraser.ApplyAsync(llmProvider, okText, cleanMsg, ct);
                                 // Şikâyet sorusu ("ürün ezik gelirse"): kural cevabına fotoğraflı iade için giriş bağlantısı ya da iade yolu eklenir (yalnızca metin).
                                 string? returnHint = CustomerOrderAssistant.ReturnHint(kbDb, st.Value.StoreId, ticketId, cleanMsg, DateTimeOffset.UtcNow);
                                 sitePred = new PolicyPrediction(false, "", PolicyAnswerer.SourceLabel(ok), returnHint == null ? okText : okText + " " + returnHint, res.Kb?.Probability ?? 1.0);
@@ -352,7 +394,14 @@ sealed partial class HelpNestEndpoints
                                 sitePred = new PolicyPrediction(true, esc.EscalationReason, "Temsilci", esc.Text, 1.0);
                         }
                     }
-                    var pred = wooAgentTurn is { Handled: true }
+                    PolicyPrediction PdfOrMiss()
+                    {
+                        var pdf = PdfKnowledgeService.AnswerFromStoreKnowledge(db, st.Value.StoreId, st.Value.StoreName, GetOrLoadStoreModel(db, st.Value.StoreId, st.Value.StoreName), cleanMsg);
+                        // Ürün araması boş döndüyse ve belgelerde de cevap yoksa "bulamadım" cevabı verilir (temsilci teklifi yerine).
+                        return pdf.Escalate && productMiss != null ? new PolicyPrediction(false, "", "Canlı Ürün Kataloğu", productMiss, 1.0) : pdf;
+                    }
+                    var pred = quick != null ? new PolicyPrediction(false, "", "NestAI", quick, 1.0)
+                        : wooAgentTurn is { Handled: true }
                         ? new PolicyPrediction(wooAgentTurn.Escalate, wooAgentTurn.EscalationReason ?? "", wooAgentTurn.Category, wooAgentTurn.Answer, 1.0)
                         : sitePred != null ? sitePred : orderReply != null
                         ? new PolicyPrediction(orderReply.Escalate, orderReply.Reason, orderReply.Category, orderReply.Answer, 1.0)
@@ -370,11 +419,11 @@ sealed partial class HelpNestEndpoints
                         ? new PolicyPrediction(true, "Müşteri açıkça insan desteği istedi", "Temsilci", "", 1.0)
                         : catalogAnswer != null
                             ? new PolicyPrediction(false, "", "Canlı Ürün Kataloğu", catalogAnswer, 1.0)
-                        : PdfKnowledgeService.AnswerFromStoreKnowledge(db, st.Value.StoreId, st.Value.StoreName,
-                            GetOrLoadStoreModel(db, st.Value.StoreId, st.Value.StoreName), cleanMsg);
+                        : PdfOrMiss();
 
                     // Katı korumalar nedeniyle temsilciye düşecek mesajları önce NestLM + ConversationAgent akışıyla yanıtlamayı dene.
-                    if (pred.Escalate && !acceptedHandoff && !humanRequested && orderReply == null)
+                    // Kural/destek sorusunda (gizlilik, fatura, iletişim…) ürün listesi gösterilmez; yalnızca kural sinyali olmayan mesajda ürün araması denenir.
+                    if (pred.Escalate && !acceptedHandoff && !humanRequested && orderReply == null && quick == null && !ShopAssistant.LooksLikePolicyQuestion(cleanMsg))
                     {
                         if (widgetResolver.Resolve(st.Value.StoreId) is WooCommerceConnector fallbackWoo)
                         {
@@ -391,17 +440,22 @@ sealed partial class HelpNestEndpoints
                             catch { }
                         }
                     }
-                    if (pred.Escalate && !acceptedHandoff && !humanRequested && orderReply == null)
+                    // Serbest NestLM cevabı yalnızca dil modeli kademesi açıkken (HELPNEST_LLM_MODE içinde cascade), mağaza belgesinden en az bir parça bulunduysa
+                    // ve cevap sadakat (kaynakta olmayan sayı/tutar/süre yok), talimat ve bağlantı denetiminden geçerse kullanılır; aksi hâlde temsilci teklifi kalır.
+                    if (pred.Escalate && !acceptedHandoff && !humanRequested && orderReply == null && LlmSettings.FromEnv().HasFlag(LlmMode.Cascade))
                     {
-                        var chunks = PdfKnowledgeService.SearchChunks(db, st.Value.StoreId, cleanMsg, topK: 3)
+                        var chunkRows = PdfKnowledgeService.SearchChunks(db, st.Value.StoreId, cleanMsg, topK: 3).ToList();
+                        var chunks = chunkRows
                             .Select(c => $"[{c.SectionTitle}] {c.ChunkText}")
                             .ToArray();
                         string context = chunks.Length > 0 ? string.Join("\n", chunks) : "Mağaza adı: " + st.Value.StoreName;
                         string sys = $"Sen {st.Value.StoreName} mağazasının Türkçe müşteri destek asistanı NestAI'sın. " +
                                      "Müşteriye nazik, kısa ve net Türkçe yanıt ver. Verilen mağaza bilgilerini kullan; sipariş/iade işlemi gerekiyorsa hesabına giriş yapmasını veya ilgili ifadeyi yazmasını söyle.";
                         var llmReply = await llmProvider.CompleteAsync(sys, $"Mağaza bilgisi:\n{context}\n\nMüşteri mesajı: {cleanMsg}", [], ct);
-                        if (llmReply != null && !string.IsNullOrWhiteSpace(llmReply.Content))
-                            pred = new PolicyPrediction(false, "", "NestLM", llmReply.Content.Trim(), 0.85);
+                        string free = llmReply?.Content?.Trim() ?? "";
+                        if (chunks.Length > 0 && free.Length is > 0 and <= 600 && !free.Contains("http", StringComparison.OrdinalIgnoreCase) && !SiteKnowledge.LooksLikeInstruction(free)
+                            && Faithfulness.Check(free, chunkRows.Select(c => c.ChunkText), null, out _) && Rephraser.Grounded(free, chunkRows.Select(c => c.ChunkText)))
+                            pred = new PolicyPrediction(false, "", "NestLM (mağaza belgelerinden)", free, 0.85);
                     }
 
                     if (pred.Escalate && !acceptedHandoff)
@@ -413,7 +467,7 @@ sealed partial class HelpNestEndpoints
                         queue.Parameters.AddWithValue("$r", pred.Reason);
                         queue.Parameters.AddWithValue("$c", pred.Confidence);
                         queue.ExecuteNonQuery();
-                        pred = new PolicyPrediction(false, "", "Temsilci", (orderReply is { Escalate: true } ? orderReply.Answer + " " : "Bu soruyu güvenle yanıtlayamadım. ")
+                        pred = new PolicyPrediction(false, "", "Temsilci", (orderReply is { Escalate: true } ? orderReply.Answer + " " : humanRequested ? "Sizi bir müşteri temsilcisine bağlayabilirim. " : "Bu soruyu güvenle yanıtlayamadım. ")
                             + "Müşteri temsilcisine aktarılmak ister misiniz? Evet veya hayır yazabilirsiniz.", 1.0);
                     }
 
@@ -508,6 +562,10 @@ sealed partial class HelpNestEndpoints
                 }
             }
 
+            // Müşteri bir şey yaptıysa (mesaj, SSS, çözüldü, puan) panel anında haberdar olur; boş yoklama olay üretmez.
+            if (!string.IsNullOrEmpty(message) || body.TryGetProperty("faqId", out _) || body.TryGetProperty("resolved", out _) || body.TryGetProperty("rating", out _))
+                TicketEvents.Publish(st.Value.StoreId, ticketId);
+
             var allMessages = new List<object>();
             using (var mcmd = db.CreateCommand())
             {
@@ -576,7 +634,15 @@ sealed partial class HelpNestEndpoints
               // Sohbet çerçevesi ilk tıklamada yüklenir: sayfa açılışını yavaşlatmaz.
               // Prompt 06: sayfanın kökeni, sepete ekleme mesajının hedef kökeni olarak çerçeveye verilir (postMessage).
               const SRC = `${HOST}/embed.html?key=${encodeURIComponent(KEY)}&po=${encodeURIComponent(location.origin)}` + (CT ? `#ct=${encodeURIComponent(CT)}` : "");
-              Object.assign(box.style, {position:"fixed",{{side}}:"20px",bottom:"76px",width:"min(380px,94vw)",height:"540px",border:"1px solid #cbd5e1",borderRadius:"18px",zIndex:9999,display:"none",background:"#fff",boxShadow:"0 20px 45px rgba(0,0,0,.2)"});
+              Object.assign(box.style, {position:"fixed",bottom:"76px",border:"1px solid #cbd5e1",borderRadius:"18px",zIndex:9999,display:"none",background:"#fff",boxShadow:"0 20px 45px rgba(0,0,0,.2)",boxSizing:"border-box"});
+              // Dar ekranda (≤ 480 px) pencere iki kenardan 8 px boşlukla tam genişlik ve ekran yüksekliğine sığar; geniş ekranda 380 × 540 px.
+              const SIDE = {{JsonSerializer.Serialize(side)}};
+              const place = () => {
+                const h = `min(540px, ${Math.max(320, window.innerHeight - 92)}px)`;
+                if (window.innerWidth <= 480) Object.assign(box.style, {left:"8px",right:"auto",width:`${window.innerWidth - 16}px`,height:h});   // iframe "auto" genişlikte 300 px kalır, bu yüzden açık genişlik
+                else Object.assign(box.style, {left:SIDE === "left" ? "20px" : "auto",right:SIDE === "right" ? "20px" : "auto",width:"380px",height:h});
+              };
+              place(); window.addEventListener("resize", place);
               btn.onclick = () => { if (!box.src) box.src = SRC; box.style.display = box.style.display === "none" ? "block" : "none"; };
               document.body.append(btn, box);
             })();

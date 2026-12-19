@@ -245,6 +245,7 @@ sealed partial class HelpNestEndpoints
                 up.ExecuteNonQuery();
             }
 
+            TicketEvents.Publish(st.Value.StoreId, ticketId);
             return Results.Ok(new { ok = true });
         });
 
@@ -306,6 +307,7 @@ sealed partial class HelpNestEndpoints
                 ins.ExecuteNonQuery();
             }
 
+            TicketEvents.Publish(st.Value.StoreId, ticketId);
             return Results.Ok(new { ok = true });
         });
 
@@ -349,6 +351,7 @@ sealed partial class HelpNestEndpoints
                 del.ExecuteNonQuery();
             }
             tx.Commit();
+            TicketEvents.Publish(st.Value.StoreId, ticketId);
             return Results.Ok(new { ok = true });
         });
     }
