@@ -26,34 +26,55 @@ public sealed class SiteCrawler
     public long MaxBytes { get; init; } = 2 * 1024 * 1024;
     public IReadOnlySet<string> SkipKeys { get; init; } = new HashSet<string>();
 
+    /// <summary>IHttpClientFactory'deki adlandırılmış istemci (bkz. Program.cs).</summary>
+    public const string HttpClientName = "site-crawler";
+
     /// <param name="devAllow">Geliştirme ortamında izin verilen yerel host:port listesi (ör. 127.0.0.1:8010). Üretimde boş olmalı.</param>
+    /// <param name="http">IHttpClientFactory'den gelen istemci (<see cref="HttpClientName"/>; işleyicisi <see cref="CreateHandler"/>).
+    /// Verilmezse tarayıcı kendi istemcisini kurar (testler ve <paramref name="handler"/> ile sahte site).</param>
     public SiteCrawler(string startUrl, IReadOnlySet<string>? devAllow = null, HttpMessageHandler? handler = null,
-        Func<string, CancellationToken, Task<IPAddress[]>>? resolve = null)
+        Func<string, CancellationToken, Task<IPAddress[]>>? resolve = null, HttpClient? http = null)
     {
         if (!Uri.TryCreate(startUrl, UriKind.Absolute, out var u) || (u.Scheme != Uri.UriSchemeHttp && u.Scheme != Uri.UriSchemeHttps) || u.UserInfo != "")
             throw new StoreError(400, "Site adresi http(s) ile başlamalı ve kullanıcı bilgisi içermemeli.");
         start = new Uri(u.GetLeftPart(UriPartial.Authority) + "/");
         this.devAllow = devAllow ?? new HashSet<string>();
         this.resolve = resolve ?? ((h, ct) => Dns.GetHostAddressesAsync(h, ct));
-        var allow = this.devAllow;
-        http = new HttpClient(handler ?? new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(10),
-            // DNS yeniden bağlama (rebinding) koruması: bağlanılan adres de bağlantı anında denetlenir.
-            ConnectCallback = async (ctx, ct) =>
-            {
-                var ep = ctx.DnsEndPoint;
-                var addrs = IPAddress.TryParse(ep.Host.Trim('[', ']'), out var lit) ? [lit] : await Dns.GetHostAddressesAsync(ep.Host, ct);
-                bool allowed = allow.Contains($"{ep.Host}:{ep.Port}".ToLowerInvariant());
-                var target = addrs.FirstOrDefault(a => allowed || !IsBlockedAddress(a)) ?? throw new HttpRequestException("SSRF koruması: engelli adres");
-                var socket = new Socket(target.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-                try { await socket.ConnectAsync(target, ep.Port, ct); return new NetworkStream(socket, ownsSocket: true); }
-                catch { socket.Dispose(); throw; }
-            },
-        })
-        { Timeout = TimeSpan.FromSeconds(20) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
+        if (http != null) { this.http = http; return; }
+        this.http = new HttpClient(handler ?? CreateHandler(this.devAllow));
+        ConfigureClient(this.http);
     }
+
+    /// <summary>Tarayıcı istemcisinin ortak ayarları: 20 sn zaman aşımı ve bot kimliği.</summary>
+    public static void ConfigureClient(HttpClient client)
+    {
+        client.Timeout = TimeSpan.FromSeconds(20);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
+    }
+
+    /// <summary>Geliştirme ortamında HELPNEST_CRAWL_ALLOW ile verilen yerel host:port izin listesi; üretimde her zaman boş.</summary>
+    public static IReadOnlySet<string> DevAllowFromEnv(bool development) => development
+        ? (Environment.GetEnvironmentVariable("HELPNEST_CRAWL_ALLOW") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(s => s.ToLowerInvariant()).ToHashSet()
+        : new HashSet<string>();
+
+    /// <summary>
+    /// SSRF korumalı bağlantı işleyicisi: yönlendirme ve çerez yok; DNS yeniden bağlama (rebinding) koruması için
+    /// bağlanılan adres de bağlantı anında denetlenir. IHttpClientFactory bu işleyiciyi havuzda tutup belirli aralıklarla yeniler.
+    /// </summary>
+    public static SocketsHttpHandler CreateHandler(IReadOnlySet<string> allow) => new()
+    {
+        AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(10),
+        ConnectCallback = async (ctx, ct) =>
+        {
+            var ep = ctx.DnsEndPoint;
+            var addrs = IPAddress.TryParse(ep.Host.Trim('[', ']'), out var lit) ? [lit] : await Dns.GetHostAddressesAsync(ep.Host, ct);
+            bool allowed = allow.Contains($"{ep.Host}:{ep.Port}".ToLowerInvariant());
+            var target = addrs.FirstOrDefault(a => allowed || !IsBlockedAddress(a)) ?? throw new HttpRequestException("SSRF koruması: engelli adres");
+            var socket = new Socket(target.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try { await socket.ConnectAsync(target, ep.Port, ct); return new NetworkStream(socket, ownsSocket: true); }
+            catch { socket.Dispose(); throw; }
+        },
+    };
 
     /// <summary>Engellenen adres: döngü, özel ağlar, bağlantı-yerel (bulut meta veri 169.254.169.254 dahil), CGNAT, çok noktaya yayın, belirsiz.</summary>
     public static bool IsBlockedAddress(IPAddress ip)
