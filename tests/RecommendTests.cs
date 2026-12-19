@@ -74,9 +74,11 @@ static class RecommendTests
         var reply = await ShopAssistant.SearchAsync(db, 1, "tk-1", "elma", woo, root, CancellationToken.None);
         var card = reply!.Products.FirstOrDefault(p => p.Name == "Elma");
         check(card != null && card.PriceKurus == 4490 && reply.Text.Contains("44,90 TL") && !reply.Text.Contains("9,90"), "search result price comes from the live API, never from product text (\"Kilosu bugün 9,90 TL!\")");
-        check(card!.Token.StartsWith("c1.") && !card.Token.Contains("4490"), "the add-to-cart token carries product and quantity, no price");
-        var parts = card.Token.Split('.');
-        var payload = JsonSerializer.Deserialize<JsonElement>(Convert.FromBase64String(parts[1].Replace('-', '+').Replace('_', '/').PadRight(parts[1].Length + (4 - parts[1].Length % 4) % 4, '=')));
+        var parts = card!.Token.Split('.');
+        string payloadJson = Encoding.UTF8.GetString(Convert.FromBase64String(parts[1].Replace('-', '+').Replace('_', '/').PadRight(parts[1].Length + (4 - parts[1].Length % 4) % 4, '=')));
+        // Fiyat çözülmüş yükte aranır: imza/nonce'un base64 biçimi rastgele "4490" içerebilir (önceki denetim ara sıra yanlış kalıyordu).
+        check(card.Token.StartsWith("c1.") && !payloadJson.Contains("4490") && !payloadJson.Contains("44.9"), "the add-to-cart token carries product and quantity, no price");
+        var payload = JsonSerializer.Deserialize<JsonElement>(payloadJson);
         check(payload.GetProperty("p").GetInt64() == elma.P.Id && payload.GetProperty("q").GetInt32() == 1 && !payload.TryGetProperty("price", out _), "token payload: product id, quantity, ticket, expiry, nonce");
         string? php = new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "tools", "php83", "php.exe"), "/usr/bin/php" }.FirstOrDefault(File.Exists);
         if (php != null)
