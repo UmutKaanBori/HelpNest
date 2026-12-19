@@ -393,6 +393,10 @@ public sealed class WooCommerceConnector : IStoreConnector
     public async Task AddOrderNoteAsync(long orderId, string note, bool customerNote, CancellationToken ct = default) =>
         await SendAsync(HttpMethod.Post, $"orders/{orderId}/notes", new { note, customer_note = customerNote }, ct);
 
+    /// <summary>Otomatik onaylanan iadeyi siparişe meta veri olarak yazar; refunds uç noktası çağrılmaz. Mağaza (demo bakiye eklentisi) buna göre iade eder.</summary>
+    public async Task MarkAutoApprovedAsync(long orderId, long returnId, long lineId, int quantity, CancellationToken ct = default) =>
+        await SendAsync(HttpMethod.Put, $"orders/{orderId}", new { meta_data = new[] { new { key = "_helpnest_auto_return", value = $"{returnId}:{lineId}:{quantity}" } } }, ct);
+
     public async Task<IReadOnlyList<(long Id, string Name)>> ListProductsAsync(CancellationToken ct = default)
     {
         var products = await GetAsync("products?status=publish&per_page=100", ct);
