@@ -291,13 +291,6 @@ public static class PanelApi
             return Results.Ok(new { available = true, reason = "", items = items.Count, k, silhouette = sil, clusters });
         });
 
-        app.MapGet("/api/reports/handoff-risk", (HttpRequest req) =>
-        {
-            if (storeOf(req) == null) return Results.Unauthorized();
-            var path = Path.Combine(root, "ml", "handoff_risk", "metrics.json");
-            return File.Exists(path) ? Results.Text(File.ReadAllText(path), "application/json") : Results.NotFound();
-        });
-
         // ---------- Modeller ----------
         app.MapGet("/api/models", (HttpRequest req) =>
         {

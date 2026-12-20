@@ -2,47 +2,6 @@ using System.Text.Json;
 
 namespace HelpNestApp;
 
-/// <summary>Aktarım riski (ml/handoff_risk/train.py): ilk müşteri mesajından temsilci gerektirme olasılığı. Sentetik veriyle eğitildi.</summary>
-public sealed class HandoffRiskModel
-{
-    readonly double[] w, mean, scale; readonly double bias; readonly string[] negative, order;
-    readonly IIntentClassifier intent; readonly string[] classes;
-
-    HandoffRiskModel(JsonElement r, IIntentClassifier intent, string[] classes)
-    {
-        double[] A(string n) => r.GetProperty(n).EnumerateArray().Select(x => x.GetDouble()).ToArray();
-        w = A("weights"); mean = A("mean"); scale = A("scale"); bias = r.GetProperty("bias").GetDouble();
-        negative = r.GetProperty("negative").EnumerateArray().Select(x => x.GetString()!).ToArray();
-        order = r.GetProperty("order").EnumerateArray().Select(x => x.GetString()!).ToArray();
-        this.intent = intent; this.classes = classes;
-    }
-
-    public static HandoffRiskModel? TryLoad(string root)
-    {
-        var e = ModelRegistry.Load(root).Active("handoff-risk");
-        var lr = IntentModel.TryLoad(root, out _);
-        if (e == null || lr == null || !ModelRegistry.Verify(root, e, out _)) return null;
-        using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, e.File)));
-        return new HandoffRiskModel(doc.RootElement, lr, lr.Classes);
-    }
-
-    static int Count(string hay, string needle) { int c = 0, i = 0; while ((i = hay.IndexOf(needle, i, StringComparison.Ordinal)) >= 0) { c++; i += needle.Length; } return c; }
-
-    public double Probability(string text)
-    {
-        var p = intent.Predict(text);
-        string n = IntentModel.Normalize(text);
-        int letters = text.Count(char.IsLetter);
-        var f = classes.Select(c => c == p.Intent ? 1.0 : 0.0).Concat([
-            p.Confidence, negative.Sum(x => Count(n, x)), order.Any(n.Contains) ? 1 : 0,
-            text.Contains('!') || text.Count(char.IsUpper) > 0.5 * Math.Max(1, letters) ? 1 : 0,
-            Math.Min(n.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length, 30) / 30.0]).ToArray();
-        double z = bias;
-        for (int i = 0; i < w.Length; i++) z += w[i] * (f[i] - mean[i]) / scale[i];
-        return 1 / (1 + Math.Exp(-z));
-    }
-}
-
 public sealed record QuestionCluster(string Title, int Size, string[] Examples, int Last7Days, int Previous7Days);
 
 /// <summary>

@@ -109,7 +109,7 @@ dotnet run --project tests/Eval -- --split test --engine lr --gate eval/results/
 php tests/php/plugin-tests.php                                                                # WordPress eklentisi testleri
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) her PR'da derleme, testler, değerlendirme, Linux/Docker ve eklenti kontrollerini çalıştırır. Yalnızca Debug derlemesi kullanılır (ImageSharp, Release derlemesinde lisans anahtarı ister). İzolasyon testinde sunucu ve test aynı `HELPNEST_RATE_AUTH` değeriyle çalışmalıdır.
+GitHub Actions (`.github/workflows/ci.yml`) her PR'da derleme, testler, değerlendirme, Linux testleri ve eklenti kontrollerini çalıştırır. Yalnızca Debug derlemesi kullanılır (ImageSharp, Release derlemesinde lisans anahtarı ister). İzolasyon testinde sunucu ve test aynı `HELPNEST_RATE_AUTH` değeriyle çalışmalıdır.
 
 ## Klasörler
 
@@ -123,7 +123,7 @@ GitHub Actions (`.github/workflows/ci.yml`) her PR'da derleme, testler, değerle
 | [`llm_training/`](llm_training/) | NestLM (Qwen3-4B QLoRA) Colab eğitimi ve GGUF dışa aktarma |
 | [`eval/`](eval/) | Değerlendirme veri setleri ve sonuçları |
 | [`tests/`](tests/) | Entegrasyon, duman, izolasyon, eklenti ve uçtan uca WordPress testleri |
-| [`docs/`](docs/) | Sunum senaryosu, güvenlik, KVKK, kimlik ve izolasyon, yedekleme, yük testi belgeleri |
+| [`docs/`](docs/) | Sunum senaryosu, güvenlik, KVKK, kimlik ve izolasyon belgeleri |
 | [`output/pdf/`](output/pdf/) | Örnek mağaza politika PDF'i |
 | `local_nuget/` | Depoya gömülü NuGet paketleri (internetsiz derleme için) |
 

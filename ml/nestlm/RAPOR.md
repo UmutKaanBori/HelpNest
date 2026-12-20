@@ -83,4 +83,4 @@ NestLM, `ConversationAgent`'ın `route_message` eylem yönlendirmesi (order, ret
 `HELPNEST_LLM_MODE` varsayılanı **`off`** kalır. Gerekçe: hiçbir mod ölçülmedi, dolayısıyla kalite kapısını geçtiği ve p95 gecikmenin kabul edilebilir olduğu gösterilemedi. Ek olarak ekran kartı belleği ölçüm sırasında başka programlarca büyük oranda doluydu (bkz. `docs/sunum-bilgisayari.md`), bu da NestLM'in CUDA'da kararlı çalışmasını riske atıyor.
 
 ## Ticari maliyet (tahmin yapılamadı)
-"Bir sunucu saatte kaç mesaj işler / mağaza başına LLM maliyeti" tahmini CPU ve GPU gecikme ölçümlerine dayanır; bunlar yok. Yalnızca LLM'siz yol için ölçülen değer var (`docs/yuk-testi.md`: dakikada 1.000 mesajda p95 33 ms; `docs/sunum-bilgisayari.md`: 5 eşzamanlı sohbet). Formül `llm_training/OLCUM.md` §5'te; sayı konulmadı.
+"Bir sunucu saatte kaç mesaj işler / mağaza başına LLM maliyeti" tahmini CPU ve GPU gecikme ölçümlerine dayanır; bunlar yok. Yalnızca LLM'siz yol için ölçülen değer var (`docs/sunum-bilgisayari.md`: 5 eşzamanlı sohbet). Formül `llm_training/OLCUM.md` §5'te; sayı konulmadı.

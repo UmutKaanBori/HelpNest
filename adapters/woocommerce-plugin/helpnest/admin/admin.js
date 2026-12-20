@@ -221,7 +221,6 @@
 		draw();
 	}
 
-	const riskText = (r) => (r == null ? "—" : r >= 0.5 ? badge("high", "Yüksek %" + Math.round(r * 100)) : r >= 0.3 ? badge("mid", "Orta %" + Math.round(r * 100)) : badge("low", "Düşük %" + Math.round(r * 100)));
 	const senderClass = (s) => (s === "Müşteri" ? "is-customer" : s === "Müşteri Temsilcisi" ? "is-agent" : s === "Sistem" ? "is-system" : "is-ai");
 	async function inbox(el) {
 		const list = $(".helpnest-list", el), detail = $(".helpnest-detail", el);
@@ -236,13 +235,13 @@
 			const cur = location.hash.slice(1);
 			list.innerHTML = `<form class="helpnest-toolbar" id="hn-inbox-search"><input type="search" name="q" class="regular-text" value="${esc(st.q)}" placeholder="Müşteri adı, mesaj ya da sipariş no"> <button class="button">Ara</button>${st.q ? ` <button type="button" class="button-link" data-clear="1">Aramayı temizle</button>` : ""}</form>
 				${tabs(defs, st.tab, counts, st.data.length)}
-				<table class="widefat striped helpnest-table"><thead><tr><th>Müşteri</th><th>Durum</th><th>Son mesaj</th><th>Son hareket</th><th>Bekleme</th><th>Risk</th></tr></thead><tbody>
+				<table class="widefat striped helpnest-table"><thead><tr><th>Müşteri</th><th>Durum</th><th>Son mesaj</th><th>Son hareket</th><th>Bekleme</th></tr></thead><tbody>
 				${page(rows, st.p).map((t) => `<tr class="${t.id === cur ? "is-active" : ""}"><td><a href="#${esc(t.id)}" data-t="${esc(t.id)}"><strong>${esc(t.customer || "Misafir")}</strong></a>${t.escalationReason ? `<br><span class="description">${esc(short(t.escalationReason, 50))}</span>` : ""}</td>
 					<td>${badge(t.status, statusTr[t.status] || t.status)}</td><td>${esc(short(t.lastMessage, 70))}</td>
-					<td>${esc(dt(t.updatedAt))}<br><span class="description">${esc(ago(t.updatedAt))}</span></td><td>${t.waitingMinutes ? esc(mins(t.waitingMinutes)) : "—"}</td><td>${riskText(t.risk)}</td></tr>`).join("")
-					|| `<tr><td colspan="6">${st.q ? "Aramayla eşleşen görüşme yok." : "Görüşme yok."}</td></tr>`}
+					<td>${esc(dt(t.updatedAt))}<br><span class="description">${esc(ago(t.updatedAt))}</span></td><td>${t.waitingMinutes ? esc(mins(t.waitingMinutes)) : "—"}</td></tr>`).join("")
+					|| `<tr><td colspan="5">${st.q ? "Aramayla eşleşen görüşme yok." : "Görüşme yok."}</td></tr>`}
 				</tbody></table>${pager(rows.length, st.p)}
-				<p class="description">Risk: görüşmenin temsilciye düşme olasılığı (aktarım riski modeli, ilk müşteri mesajından). Liste en son 300 görüşmeyi gösterir.</p>`;
+				<p class="description">Liste en son 300 görüşmeyi gösterir.</p>`;
 		}
 		async function loadTicket(id) {
 			const t = await panel("api/inbox/" + encodeURIComponent(id));
@@ -250,7 +249,7 @@
 			const stateTr = { AI: "Asistanda", TEMSILCI: "Temsilcide", COZULDU: "Çözüldü", KAPATILDI: "Kapatıldı" };
 			const last = t.messages.length ? t.messages[t.messages.length - 1].createdAt : t.createdAt;
 			detail.innerHTML = `<div class="card helpnest-card"><h2>${esc(t.customer || "Misafir")} ${badge((t.state || "").toLowerCase(), stateTr[t.state] || t.state)}</h2>
-				<p class="helpnest-meta"><span>Başladı: <strong>${esc(dt(t.createdAt))}</strong></span><span>Son mesaj: <strong>${esc(dt(last))}</strong> (${esc(ago(last))})</span><span>${t.messages.length} mesaj</span><span>Risk: ${riskText(t.risk)}</span>${t.rating != null ? `<span>Puan: ${esc(t.rating)}/5</span>` : ""}</p>
+				<p class="helpnest-meta"><span>Başladı: <strong>${esc(dt(t.createdAt))}</strong></span><span>Son mesaj: <strong>${esc(dt(last))}</strong> (${esc(ago(last))})</span><span>${t.messages.length} mesaj</span>${t.rating != null ? `<span>Puan: ${esc(t.rating)}/5</span>` : ""}</p>
 				${t.escalationReason ? `<p><strong>Aktarım nedeni:</strong> ${esc(t.escalationReason)}</p>` : ""}
 				${t.contextSummary ? `<details><summary>Asistanın özeti</summary><p>${esc(t.contextSummary)}</p></details>` : ""}
 				<div class="helpnest-msgs">${t.messages.map((m) => `<div class="helpnest-msg-row ${senderClass(m.sender)}"><div class="helpnest-msg-head"><strong>${esc(m.sender)}</strong><time>${esc(dt(m.createdAt))}</time></div><div>${esc(m.message).replace(/\n/g, "<br>")}</div></div>`).join("")}</div>
