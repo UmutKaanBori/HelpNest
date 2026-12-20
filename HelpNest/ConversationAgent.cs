@@ -744,7 +744,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
                     state.Status = "AWAITING_CONFIRMATION";
                     bool denied = err.Message.Contains("HTTP 401") || err.Message.Contains("HTTP 403");
                     return Finish(denied
-                        ? "Şu an sohbetten sipariş oluşturamıyorum: mağazanın bağlantısı sipariş açmaya izin vermiyor. Ürünleri mağaza sayfasından sepete ekleyerek siparişinizi verebilirsiniz; sorunu mağazaya ilettim."
+                        ? "Şu an sohbetten sipariş oluşturamıyorum: mağazanın bağlantısı sipariş açmaya izin vermiyor. Ürünleri mağaza sayfasından sepete ekleyerek siparişinizi verebilirsiniz."
                         : "Sipariş şu an oluşturulamadı, mağazaya ulaşılamıyor. Birazdan \"evet\" yazarak yeniden deneyebilirsiniz; sepetiniz duruyor.", "Sipariş");
                 }
             }
