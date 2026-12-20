@@ -30,11 +30,8 @@ Windows x64 ve .NET 10 SDK gereklidir.
 
 | Arayüz | Adres |
 | --- | --- |
-| Manavınız vitrini | [http://localhost:8000](http://localhost:8000) |
-| Mağaza Yönetim paneli | [http://localhost:8000/magaza-yonetim](http://localhost:8000/magaza-yonetim) |
+| Demo WordPress mağazası | [http://127.0.0.1:8090](http://127.0.0.1:8090) |
 | HelpNest konsolu | [http://localhost:5090](http://localhost:5090) |
-
-HelpNest konsolunda **Entegrasyonlar** bölümünden **HelpNest adresi** ve **Widget anahtarı** kopyalanarak vitrin sohbeti bağlanır.
 
 ## Modeller
 
@@ -63,7 +60,7 @@ dotnet run --project tests/Eval -- --split test --engine lr --gate eval/results/
 php tests/php/plugin-tests.php                                                           # eklenti testleri (19)
 .venv\Scripts\python.exe tests\wp-e2e\prova.py                                           # yerel WordPress uçtan uca sunum provası
 ```
-İzolasyon testi için sunucu ile test aynı `HELPNEST_RATE_AUTH` değeriyle çalışmalıdır. Eski "Manavınız" mağazası (`frontend_web/`) WooCommerce dışı platform bağlayıcı örneği olarak durur.
+İzolasyon testi için sunucu ile test aynı `HELPNEST_RATE_AUTH` değeriyle çalışmalıdır. Eski "Manavınız" mağazasının arayüzü kaldırıldı; WooCommerce dışı bağlayıcı örneği olarak yalnızca API uçları (`HelpNest/Endpoints/Store/`) ve `manav_v2.db` durur.
 ## Test ve sınırlar
 
 ```powershell
@@ -81,7 +78,7 @@ Canlı ortam için özellikle müşteri kimliği eşleme, yönetici oturumu, öd
 ## Kod haritası
 
 - [`HelpNest/`](HelpNest/) — .NET API, agent, politika, bağlayıcılar ve ONNX çıkarımı.
-- [`frontend_web/`](frontend_web/) — eski "Manavınız" demo mağazası ve yönetim paneli. Silinmedi; geliştirme ve test için ve **WooCommerce dışı bir platformun bağlayıcı örneği** olarak kalır. Sunum ve pilot için asıl site gerçek WooCommerce demo sitesidir (sonraki madde).
+- Eski "Manavınız" mağazasının vitrini ve mağaza yönetim paneli kaldırıldı. API uçları testler ve **WooCommerce dışı bir platformun bağlayıcı örneği** için kalır; `manav_v2.db` WooCommerce iade ve satış önbelleği tablolarını da tuttuğu için silinmez. Sunum ve pilot için asıl site WooCommerce demo sitesidir (sonraki madde).
 - [`tools/wp-dev/`](tools/wp-dev/) — yerel WordPress + WooCommerce demo sitesi: `demo-kur.ps1` tek komutla siteyi kurar, ürün/sayfa/hesap/sentetik sipariş içe aktarır, HelpNest'i bağlar ve modelleri eğitir (yaklaşık 4,7 dk). Sunum akışı: [`docs/sunum-senaryosu.md`](docs/sunum-senaryosu.md).
 - [`adapters/woocommerce-plugin/`](adapters/woocommerce-plugin/) — WordPress/WooCommerce widget adaptörü.
 - [`llm_training/`](llm_training/) — Colab eğitimi, değerlendirme ve GGUF dışa aktarma.

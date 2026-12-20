@@ -374,7 +374,7 @@ if ( 'demo-gorunum' === $step ) {
 	exit( 0 );
 }
 if ( 'demo-manav' === $step ) {
-	// <frontend_web/img klasörü>: baslat.bat'taki eski "Manavınız" mağazasının deneyimi (demo/helpnest-demo-manav.php): demo bakiye ile
+	// <demo/fotograflar klasörü>: baslat.bat'taki eski "Manavınız" mağazasının deneyimi (demo/helpnest-demo-manav.php): demo bakiye ile
 	// ödeme (tek ödeme yöntemi), kargo 49,90 TL / 250 TL üstü ücretsiz, HOSGELDIN25 ve KAL30 kuponları, 10 ürünün gerçek fotoğrafları,
 	// reklam bandı. Tekrar çalıştırılabilir; var olan kurulumda veri silmeden uygulanır.
 	require_once ABSPATH . 'wp-admin/includes/image.php'; require_once ABSPATH . 'wp-admin/includes/file.php'; require_once ABSPATH . 'wp-admin/includes/media.php';
@@ -408,11 +408,11 @@ if ( 'demo-manav' === $step ) {
 		$coupon->set_code( $c[0] ); $coupon->set_discount_type( 'fixed_cart' ); $coupon->set_amount( $c[1] ); $coupon->set_minimum_amount( $c[2] );
 		$coupon->set_usage_limit_per_user( 1 ); $coupon->set_individual_use( true ); $coupon->set_description( $c[3] ); $coupon->save();
 	}
-	// Gerçek ürün fotoğrafları (frontend_web/img; kaynak ve lisans: frontend_web/img/KAYNAKLAR.md) 10 ürünün öne çıkan görseli olur.
+	// Gerçek ürün fotoğrafları (demo/fotograflar; kaynak ve lisans: demo/fotograflar/KAYNAKLAR.md) 10 ürünün öne çıkan görseli olur.
 	// Fotoğrafı olmayan ürün çizim görselinde kalır.
 	$img_dir = isset( $argv[3] ) ? rtrim( $argv[3], '/\\' ) : '';
 	$photos = 0; $up = wp_upload_dir();
-	// CC BY-SA fotoğraflar: yazar ve lisans görsel altyazısında (kaynaklar: frontend_web/img/KAYNAKLAR.md).
+	// CC BY-SA fotoğraflar: yazar ve lisans görsel altyazısında (kaynaklar: demo/fotograflar/KAYNAKLAR.md).
 	$credit = array(
 		'strawberry'  => 'Fotoğraf: Rlaferla, Wikimedia Commons, CC BY-SA 3.0 (kırpıldı)',
 		'mango'       => 'Fotoğraf: Savita Sawant, Wikimedia Commons, CC BY-SA 4.0 (kırpıldı)',

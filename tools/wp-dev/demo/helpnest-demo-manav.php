@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: HelpNest demo – Manavınız mağaza deneyimi
- * Description: baslat.bat ile açılan eski "Manavınız" mağazasının (frontend_web/) müşteri deneyimini demo WooCommerce sitesine taşır:
+ * Description: baslat.bat ile açılan eski "Manavınız" mağazasının müşteri deneyimini demo WooCommerce sitesine taşır:
  *              demo bakiye ile ödeme (yeni hesaba 1.000 TL), iptal ve iadede tutarın bakiyeye dönmesi, üst barda bakiye,
  *              "Gram hesabı yapmıyoruz. Biri çürükse, hepsi bizden!" reklam bandı ve 3 adımlı alışveriş şeridi.
  *              Gerçek para hareketi yoktur; bakiye yalnızca kullanıcı meta verisinde tutulan sanal tutardır. Sunum internetsiz

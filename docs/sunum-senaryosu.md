@@ -79,7 +79,7 @@ Her adımın sonunda **Olmazsa** satırı, adım çalışmazsa ne gösterileceğ
 ## 9. Sınırlar ve yol haritası
 - Veriler sentetik; gerçek etki ve doğruluk pilot mağazada ölçülecek.
 - Bekleyenler: bağımsız fotoğraf test seti, gerçek yorum veri seti ve etiketleyici uyumu, NestLM ölçümü, KVKK hukuki onayı (aydınlatma metni örnektir).
-- Yol haritası: pilot mağaza, WooCommerce dışı platform bağlayıcıları (eski "Manavınız" `frontend_web/` örneği bağlayıcı örneği olarak duruyor).
+- Yol haritası: pilot mağaza, WooCommerce dışı platform bağlayıcıları (eski "Manavınız" mağazasının API uçları bağlayıcı örneği olarak duruyor).
 
 ## Yedek video
 1. Windows: **Win + G** (Xbox Game Bar) → Kaydet, ya da OBS Studio. Çözünürlük 1920×1080, 30 fps, mikrofon açık.

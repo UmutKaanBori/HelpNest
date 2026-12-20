@@ -194,7 +194,7 @@ public static class SiteKnowledgeApi
                 string t = WebUtility.HtmlEncode(page.Title);
                 await ctx.Response.WriteAsync($"""
                     <!doctype html><html lang="tr"><head><meta charset="utf-8"><title>{t} · Manavınız</title>{(page.NoIndex ? "<meta name=\"robots\" content=\"noindex, nofollow\">" : "")}
-                    <meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/static/styles.css"></head>
+                    <meta name="viewport" content="width=device-width, initial-scale=1"></head>
                     <body><header><nav><a href="/">Manavınız</a> · <a href="/sayfa/kargo-ve-teslimat">Kargo</a> · <a href="/sayfa/iade-ve-degisim">İade</a> · <a href="/sayfa/sss">SSS</a> · <a href="/sayfa/iletisim">İletişim</a></nav></header>
                     <main style="max-width:760px;margin:24px auto;padding:0 16px"><h1>{t}</h1>
                     {page.Html}

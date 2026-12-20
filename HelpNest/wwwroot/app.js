@@ -198,11 +198,6 @@ async function refreshSetupState() {
 
 function switchView(viewName) {
   if (!document.getElementById(`hn-view-${viewName}`)) viewName = "inbox";
-  // Müşteri görüşmeleri ve iade kararları mağazanın kendi yönetim panelinde yürütülür.
-  if (viewName === "tickets" || viewName === "returns") {
-    window.location.href = "http://localhost:8000/magaza-yonetim";
-    return;
-  }
   if (viewName !== "face") stopCamera();
   hnState.view = viewName;
   document.body.dataset.view = viewName;

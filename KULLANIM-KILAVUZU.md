@@ -89,7 +89,7 @@ Sunum için giriş bilgileri basit ve sabittir (yalnızca bu bilgisayardaki inte
 - Politika PDF'i yüklemek artık zorunlu ilk ekran değil; widget anahtarı PDF yüklenince açılıyor.
 - Sohbette sipariş tamamlanınca sepet sıfırlanıyor.
 - Temsilciye aktarımda tüm geçmiş yerine yalnızca özet ve aktarım sebebi gidiyor.
-- Eski "Manavınız" demo mağazası (`frontend_web/`) silinmedi; WooCommerce dışı bağlayıcı örneği olarak duruyor.
+- Eski "Manavınız" demo mağazasının arayüzü kaldırıldı; API uçları WooCommerce dışı bağlayıcı örneği olarak duruyor.
 
 ## Bilinen sınırlar
 - Verilerin çoğu **sentetik**; gerçek başarı pilot mağazada ölçülecek.

@@ -52,7 +52,7 @@ jobs:
         shell: pwsh
         run: |
           $bad = 0
-          foreach ($f in Get-ChildItem HelpNest/wwwroot/*.js, frontend_web/*.js) { node --check $f.FullName; if ($LASTEXITCODE) { $bad = 1 } }
+          foreach ($f in Get-ChildItem HelpNest/wwwroot/*.js) { node --check $f.FullName; if ($LASTEXITCODE) { $bad = 1 } }
           exit $bad
 
       - name: Entegrasyon testleri
