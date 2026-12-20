@@ -77,6 +77,19 @@ static class SiteKnowledgeTests
             check(WooChatCart.Done("yok") && WooChatCart.Done("bu kadar") && WooChatCart.Done("sepeti onayla") && !WooChatCart.Done("yoksa iade")
                   && WooChatCart.ShowCartAsk("sepette ne var") && WooChatCart.ShowCartAsk("sepetimi goster") && !WooChatCart.ShowCartAsk("sepete ekle"),
                 "chat order understands done, confirm and show-cart replies");
+            var shopList = new List<(long, string, string, string)> { (1, "muz", "Muz", "kg"), (2, "elma", "Elma", "kg"), (3, "dolmalik biber", "Dolmalık biber", "kg"), (5, "salatalik", "Salatalık", "kg"), (6, "portakal", "Portakal", "kg") };
+            var un = WooChatCart.Unknown("2 kilo muz , 2 kilo salata", shopList);
+            check(un.Count == 1 && un[0].Word == "salata" && un[0].Suggest.SequenceEqual(["Salatalık"])
+                  && WooChatCart.Unknown("2 kilo salata 1 kilo portakal", shopList) is [{ Word: "salata" }]
+                  && WooChatCart.Unknown("1 kilo biber", shopList) is [{ Word: "biber" }] bi && bi[0].Suggest.SequenceEqual(["Dolmalık biber"])
+                  && WooChatCart.Unknown("3 kilo ananas", shopList) is [{ Word: "ananas" }] an && an[0].Suggest.Count == 0
+                  && WooChatCart.Unknown("2 kilo muz ve 1 kilo elma istiyorum", shopList).Count == 0 && WooChatCart.Unknown("muz 2 kilo olsun", shopList).Count == 0
+                  && WooChatCart.Unknown("2 kilo taze elma", shopList).Count == 0 && WooChatCart.Unknown("kargo ucreti ne kadar", shopList).Count == 0
+                  && WooChatCart.UnknownText(un, "2 kilo muz , 2 kilo salata").Contains("Şunu mu demek istediniz: Salatalık?"),
+                "a product with a quantity that the shop does not sell is reported with a suggestion instead of being dropped silently");
+            check(WooChatCart.Approves("sepeti onayliyorum") && WooChatCart.Approves("onayliyorum") && WooChatCart.Approves("siparisi onayla") && WooChatCart.Approves("evet onayliyorum")
+                  && !WooChatCart.Approves("onaylamiyorum") && !WooChatCart.Approves("sepeti onaylamam") && !WooChatCart.Approves("onay ne demek"),
+                "'sepeti onaylıyorum' approves the cart and 'onaylamıyorum' does not");
             var fakeOrders = new FakeOrders();
             var made = await new WooCommerceConnector("https://shop.test", "ck_t:cs_t", new HttpClient(fakeOrders))
                 .CreateChatOrderAsync(9, [(1, 2)], 4990, "Ankara Polatlı", "k1");
