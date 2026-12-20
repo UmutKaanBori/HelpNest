@@ -29,6 +29,20 @@ static class SiteKnowledgeTests
     static string Page(string title, string body, bool noindex = false) =>
         $"<!doctype html><html><head><title>{title} · Manavınız</title>{(noindex ? "<meta name=\"robots\" content=\"noindex\">" : "")}</head><body><nav>Menü Ana sayfa Sepet</nav><main><h1>{title}</h1>{body}</main><footer>© örnek</footer></body></html>";
 
+    /// <summary>Sahte WooCommerce: fatura bilgisi boş bir müşteri; yollanan sipariş gövdesini saklar.</summary>
+    sealed class FakeOrders : HttpMessageHandler
+    {
+        public string Posted = "{}";
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
+        {
+            if (req.Method == HttpMethod.Post) Posted = await req.Content!.ReadAsStringAsync(ct);
+            string body = req.RequestUri!.AbsolutePath.Contains("/customers/")
+                ? """{"id":9,"billing":{"first_name":"","email":"","phone":"","country":"TR"},"shipping":{"address_1":""}}"""
+                : """{"id":77,"number":"77","status":"processing","total":"209.70","currency":"TRY"}""";
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        }
+    }
+
     public static async Task Run(string root, Action<bool, string> check)
     {
         // 1) HTML → başlıklı bölümler
@@ -59,6 +73,13 @@ static class SiteKnowledgeTests
             check(WooChatCart.Done("yok") && WooChatCart.Done("bu kadar") && WooChatCart.Done("sepeti onayla") && !WooChatCart.Done("yoksa iade")
                   && WooChatCart.ShowCartAsk("sepette ne var") && WooChatCart.ShowCartAsk("sepetimi goster") && !WooChatCart.ShowCartAsk("sepete ekle"),
                 "chat order understands done, confirm and show-cart replies");
+            var fakeOrders = new FakeOrders();
+            var made = await new WooCommerceConnector("https://shop.test", "ck_t:cs_t", new HttpClient(fakeOrders))
+                .CreateChatOrderAsync(9, [(1, 2)], 4990, "Ankara Polatlı", "k1");
+            var sent = JsonDocument.Parse(fakeOrders.Posted).RootElement;
+            check(made.Id == 77 && !sent.GetProperty("billing").TryGetProperty("email", out _) && sent.GetProperty("billing").GetProperty("country").GetString() == "TR"
+                  && sent.GetProperty("shipping").GetProperty("address_1").GetString() == "Ankara Polatlı",
+                "chat order of a newly registered customer omits empty billing fields (WooCommerce rejects an empty e-mail)");
         }
 
         // 1b) Katalogda olmayan ürün: "soğan var mı" sorusuna site yazısındaki geçişle "var" denmez.
