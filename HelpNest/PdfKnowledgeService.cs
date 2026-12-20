@@ -979,7 +979,7 @@ public static class PdfKnowledgeService
             y -= gap;
         }
 
-        WriteLine($"{storeName.ToUpperInvariant()} - MÜŞTERİ HİZMETLERİ VE SATIŞ POLİTİKASI", 14, 26);
+        WriteLine($"{storeName.ToUpper(new System.Globalization.CultureInfo("tr-TR"))} - MÜŞTERİ HİZMETLERİ VE SATIŞ POLİTİKASI", 14, 26);
         WriteLine("Yürürlük: 14.12.2026 | Sürüm: 1.0 | Kapsam: yaş sebze ve meyve satışları", 10, 27);
 
         WriteLine("1. Ürün kalitesi ve iade bildirimi", 12, 19);
@@ -992,6 +992,8 @@ public static class PdfKnowledgeService
         WriteLine("2. Değerlendirme ve geri ödeme", 12, 19);
         WriteLine("Sipariş sahipliği, ödeme kaydı, başvuru süresi ve ürün-görsel eşleşmesi doğrulanır.");
         WriteLine("Koşulları sağlayan açık hasar talepleri otomatik onaylanabilir; diğerleri incelenir.");
+        WriteLine("Bir üründen tek parça bile çürük veya ezik çıkarsa o ürünün siparişteki tamamının");
+        WriteLine("bedeli iade edilir; gram hesabı yapılmaz, siparişteki diğer ürünler iade edilmez.");
         WriteLine("Demo mağazada ödeme müşteri bakiyesinden yapıldığından onaylı tutar aynı");
         WriteLine("bakiyeye aktarılır. Aynı kalem için mükerrer iade yapılmaz.", 11, 24);
 

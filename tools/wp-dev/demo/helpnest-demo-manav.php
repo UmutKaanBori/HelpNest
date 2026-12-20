@@ -3,7 +3,7 @@
  * Plugin Name: HelpNest demo – Manavınız mağaza deneyimi
  * Description: baslat.bat ile açılan eski "Manavınız" mağazasının müşteri deneyimini demo WooCommerce sitesine taşır:
  *              demo bakiye ile ödeme (yeni hesaba 1.000 TL), iptal ve iadede tutarın bakiyeye dönmesi, üst barda bakiye,
- *              "Bir tanesi bile çürük çıkarsa, o ürünün tamamı bizden" reklam bandı ve 3 adımlı alışveriş şeridi.
+ *              "Gram hesabı yapmıyoruz. Biri çürükse, hepsi bizden!" reklam bandı ve 3 adımlı alışveriş şeridi.
  *              Gerçek para hareketi yoktur; bakiye yalnızca kullanıcı meta verisinde tutulan sanal tutardır. Sunum internetsiz
  *              yapıldığı için dış kaynak (yazı tipi, betik, görsel) yüklenmez.
  *              tools/wp-dev/wp-kur.php demo-manav adımı bu dosyayı wp-content/mu-plugins klasörüne kopyalar. Yalnızca demo içindir.
@@ -340,7 +340,7 @@ function helpnest_demo_manav_bant() {
 	<div class="hn-manav">
 		<div class="promo-banner" role="region" aria-label="Tazelik garantisi">
 			<span class="promo-badge">TAZELİK GARANTİSİ</span>
-			<h2 class="promo-headline">Bir tanesi bile çürük çıkarsa, o ürünün tamamı bizden!</h2>
+			<h2 class="promo-headline">Gram hesabı yapmıyoruz. Biri çürükse, hepsi bizden!</h2>
 			<p class="promo-sub">2 kg elmadan tek biri çürükse 2 kg elmanın parasını iade ederiz. Fotoğrafını yükleyin, yapay zekâ incelesin, tutar dakikalar içinde bakiyenize dönsün.</p>
 			<div class="promo-bottom">
 				<ul class="promo-chips">
