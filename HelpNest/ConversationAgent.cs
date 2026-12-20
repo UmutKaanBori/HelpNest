@@ -715,6 +715,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         // "evet" → sipariş (demo bakiye). Kural tabanlıdır: NestLM ve ürün araması çağrılmaz, fiyat/stok tek canlı istekten gelir.
         var chatProducts = catalog.Select(p => (p.Id, Fold(p.Name.Split('(')[0].Trim()), p.Name.Split('(')[0].Trim(), WooChatCart.Unit(p.Name))).ToList();
         var chatLines = WooChatCart.Parse(folded, chatProducts);
+        // "elma yenmeyecek halde geldi", "muz çürük çıktı": ürün adı geçse de sepete eklenmez; sepet açıkken bile iade yoluna gider.
+        if (DamagedWords.IsMatch(folded) || Regex.IsMatch(folded, @"\b(curuk\w*|bozuk\w*|bozulmus|ezik\w*|ezilmis|kuflu|kokmus|hasarli|iade\w*)\b"))
+            chatLines = [];
         bool inCart = state.Intent == "chat_order" && state.Status == "DRAFT";
         bool cartIntent = chatLines.Count > 0 && !askLike
             && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres", "fiyat", "stok") && !Has(folded, "iade") && !DamagedWords.IsMatch(folded)
@@ -783,7 +786,11 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             return await ShowCart(CartLines(), "Eklemek istediğiniz başka bir ürün var mı? Yoksa \"yok\" yazın, siparişi tamamlayalım.");
         if (inCart && chatLines.Count == 0 && WooChatCart.WantsMore(folded))
             return Finish("Ne eklemek istersiniz? Ürün adını ve miktarını yazın (ör. \"1 kilo domates\").", "Sipariş");
-        if (inCart && chatLines.Count == 0 && (WooChatCart.Done(folded) || No(folded)))
+        // "Vazgeçtim", "istemiyorum", "sepeti boşalt": sepet silinir. ("hayır" / "yok" burada "başka ürün yok" demektir, sepet onaya geçer.)
+        if (state.Intent == "chat_order" && state.Status == "DRAFT" && chatLines.Count == 0
+            && Regex.IsMatch(folded, @"\b(vazgec\w*|istemiyorum|iptal\w*|sepeti\s+(bosalt|temizle|sil)\w*)\b"))
+        { state.Status = "CANCELLED"; state.Items.Clear(); state.ApprovalKey = ""; state.Missing = ""; return Finish("Tamam, siparişten vazgeçtiniz. Sepetinizi sıfırladım.", "Sipariş"); }
+        if (inCart && chatLines.Count == 0 && (WooChatCart.Done(folded) || No(folded) && !Regex.IsMatch(folded, @"\b(vazgec\w*|istemiyorum)\b")))
         {
             if (state.Items.Count == 0) { state.Status = "CANCELLED"; return Finish("Sepetiniz boş. Almak istediğiniz ürünü ve miktarını yazabilirsiniz.", "Sipariş"); }
             if (uid <= 0) return Finish("Siparişi tamamlamak için önce mağazada giriş yapın; sepetiniz bu sohbette duruyor.", "Sipariş");
