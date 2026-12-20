@@ -151,6 +151,29 @@ add_action( 'woocommerce_order_status_cancelled', function ( $order_id, $order =
 }, 10, 2 );
 
 /**
+ * Mağaza sahibinin HelpNest iade ekranından elle onayladığı iade: eklenti WooCommerce'te para hareketi olmadan iade kaydı açar
+ * (gerçek mağazada parayı sahibi öder). Demo bakiyeyle ödenmiş siparişte bu tutar müşterinin bakiyesine eklenir; kayıt başına bir kez.
+ */
+add_action( 'woocommerce_refund_created', function ( $refund_id, $args ) {
+	if ( ! empty( $args['refund_payment'] ) || false === strpos( (string) ( $args['reason'] ?? '' ), 'HelpNest iade talebi #' ) ) {
+		return;
+	}
+	$refund = wc_get_order( $refund_id );
+	$order  = $refund ? wc_get_order( $refund->get_parent_id() ) : false;
+	if ( ! $order || HELPNEST_DEMO_BAKIYE_GATEWAY !== $order->get_payment_method() || ! $order->get_customer_id() || $refund->get_meta( '_helpnest_bakiye_eklendi' ) ) {
+		return;
+	}
+	$amount = round( (float) $refund->get_amount(), 2 );
+	if ( $amount <= 0 ) {
+		return;
+	}
+	$left = helpnest_demo_bakiye_ekle( $order->get_customer_id(), $amount );
+	$refund->update_meta_data( '_helpnest_bakiye_eklendi', '1' );
+	$refund->save();
+	$order->add_order_note( sprintf( 'Elle onaylanan iade: %s demo bakiyeye eklendi. Yeni bakiye: %s.', wp_strip_all_tags( wc_price( $amount ) ), wp_strip_all_tags( wc_price( $left ) ) ) );
+}, 10, 2 );
+
+/**
  * Yapay zekânın onayladığı iade: HelpNest siparişe "talep:kalem:miktar" yazar (REST, mağaza anahtarıyla), tutarı burası hesaplar ve demo bakiyeye
  * iade eder. Yalnızca demo bakiyeyle ödenmiş siparişlerde, talep başına bir kez çalışır; başka ödeme yöntemlerinde iadeyi mağaza sahibi yapar.
  */
@@ -209,7 +232,7 @@ add_action( 'woocommerce_account_iade-taleplerim_endpoint', function () {
 	<p class="hn-iade-kural" id="hn-iade-kural">Bir parçası bile çürük ya da ezik çıkan ürünün <strong>siparişteki tamamı</strong> iade edilir; miktar girmenize gerek yok.</p>
 	<script>
 	document.addEventListener("DOMContentLoaded",function(){var r=document.getElementById("hn-reason"),q=document.getElementById("hn-qty"),n=document.getElementById("hn-iade-kural");if(!r||!q)return;var box=q.closest("p");
-	function t(){var tam=r.value==="curuk"||r.value==="ezik";if(box)box.style.display=tam?"none":"";if(n)n.style.display=tam?"":"none";}r.addEventListener("change",t);t();});
+	var rb=r.closest("p");function t(){var tam=r.value==="curuk"||r.value==="ezik";if(box)box.style.display=tam?"none":"";if(rb){rb.classList.toggle("form-row-wide",tam);rb.classList.toggle("form-row-last",!tam);}if(n)n.style.display=tam?"":"none";}r.addEventListener("change",t);t();});
 	</script>
 	<?php
 }, 5 );
