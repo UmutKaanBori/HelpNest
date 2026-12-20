@@ -205,8 +205,6 @@ public static class AdminApi
             _ => "Hazır model (MIT lisanslı), ayrıca ölçüm: ürün arama ve site öğrenme raporları"),
         new("answerability-lr", "Cevaplanabilirlik", "Bulunan cümle soruyu gerçekten cevaplıyor mu, karar verir; emin değilse uydurmak yerine temsilci teklif edilir.", "Politika ve site sayfası cevapları.",
             m => $"Cevabı olmayan soruya cevap verme {Pct(Num(m, "full", "dev_oof_unanswerable_answered"))} (geliştirme bölümü)"),
-        new("handoff-risk", "Aktarım riski", "Görüşmenin temsilciye düşme olasılığını tahmin eder.", "Gelen kutusunda sıralama ve risk sütunu.",
-            m => $"AUC {F(Num(m, "auc_model_test"))} (kural tabanı {F(Num(m, "auc_rule_test"))}), sentetik veri"),
         new("vision-produce", "Görsel iade modeli", "İade fotoğrafında ürünü ve bozulmayı tahmin eder; yalnızca öneri verir, kararı siz verirsiniz.", "İade talepleri: model önerisi ve gerekçesi.",
             _ => "Bağımsız test kümesi yok: doğruluk ölçülmedi"),
         new("recommend-assoc", "Birlikte alınanlar", "Sepete eklenen ürünün yanında sık alınan ürünü önerir.", "Sohbet: sepete eklemeden sonra tek öneri, \"yanına ne gider\".",

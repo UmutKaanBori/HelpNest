@@ -9,5 +9,5 @@ Taraflar: **[Mağaza]** (veri sorumlusu) ve **HelpNest** (veri işleyen). Bu şa
 5. **Alt işleyenler:** [barındırma sağlayıcısı], [e-posta servisi, seçilirse], [hata takibi servisi, seçilirse]. Bugün hiçbiri seçilmedi.
 6. **İhlal bildirimi:** HelpNest, fark ettiği veri ihlalini [süre] içinde mağazaya bildirir.
 7. **İlgili kişi talepleri:** silme talebi için `DELETE /me` akışı ve mağaza sahibinin talebiyle HelpNest tarafındaki kayıtların silinmesi.
-8. **Sözleşme sonu:** mağaza verisi [süre] içinde iade edilir veya silinir. Yedekler de dahildir (`docs/yedekleme.md`).
+8. **Sözleşme sonu:** mağaza verisi [süre] içinde iade edilir veya silinir. Yedekler de dahildir.
 9. **Denetim hakkı:** mağaza, denetim kaydını panelden görebilir.

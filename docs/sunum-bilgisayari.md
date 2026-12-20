@@ -22,7 +22,7 @@ Senaryo: 5 eşzamanlı sohbet (her biri 8 mesaj: politika ve ürün soruları, 4
 | Ekran kartı belleği | **6.805 MB / 8.151 MB, ölçümden önce zaten dolu** (HelpNest ve görüntü modeli GPU kullanmıyor; CPU'da çalışıyor) |
 
 - Soğuk başlangıç sorunu görülmedi: e5 ve görüntü modeli ilk istekte yüklense de gecikme yarım saniyenin altında kaldı. Bu yüzden açılışta model ısıtma adımı **eklenmedi**. NestLM için model yükleme süresi ölçülemedi; eklendiğinde `llama-server`'ın açılışta bir kez çağrılıp ısıtılması gerekebilir (ilk istek gecikmesi ölçülmeli).
-- Bu, `docs/yuk-testi.md`'deki (50 mağaza, dakikada 1.000 mesaj, p95 33 ms) senaryoyla aynı sunucu kodudur; buradaki p95 daha yüksek çünkü 5 sohbet aynı anda çok daha az zamana sıkıştı ve ilk istekler soğuktu, ve makinede başka yoğun programlar çalışıyordu.
+- İlk istekler soğuk olduğu ve makinede başka yoğun programlar çalıştığı için p95 değeri yüksek çıkabilir.
 
 ## Ölçüm anındaki durum (NestLM için kritik)
 - **Ekran kartı belleğinin 6,7–6,8 GB'ı başka programlarca kullanılıyordu ve GPU kullanımı %100'dü.** `nvidia-smi` listesinde bir oyun (Backrooms, ~2,6 GB RAM), Chrome, Telegram, Claude masaüstü uygulaması, Edge WebView ve Windows kabuk süreçleri vardı.
