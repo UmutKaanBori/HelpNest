@@ -171,6 +171,8 @@ static class WooReturnsTests
             var outOfScope = await Auto(Analysis(0.9, 0.95, ood: true), Pattern(3)); Close(outOfScope.Id);
             var missing = await Auto(Analysis(0.9, 0.95), Pattern(4), "eksik"); Close(missing.Id);
             var unmapped = await Auto(Analysis(0.9, 0.95), Pattern(5), line: 3002); Close(unmapped.Id);
+            var belowThreshold = await Auto(Analysis(0.65, 0.95), Pattern(7)); Close(belowThreshold.Id);
+            check(belowThreshold.Status == "inceleniyor", "damage below the store's auto-approve threshold (default 0.8) waits for the owner");
             check(new[] { fresh, mismatch, outOfScope, missing, unmapped }.All(x => x.Status == "inceleniyor") && !fake.Calls.Any(c => c.StartsWith("PUT ")),
                 "fresh, mismatching, out-of-scope, non-damage and unmapped returns still wait for the owner");
             var ok = await Auto(Analysis(0.9, 0.95), Pattern(6));
