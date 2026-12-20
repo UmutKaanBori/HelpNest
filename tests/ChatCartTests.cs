@@ -131,6 +131,30 @@ static class ChatCartTests
         var s5 = Sync(await Say("evet"));
         check(s5.Count == 1 && s5[0] == (1, 0, true), "after the chat order is placed its products leave the store cart (no double payment)");
 
+        // 2c-2) Mağazada eklenen ürünler sohbet sepetinde görünür (tarayıcı yalnızca ürün ve miktar gönderir)
+        string tkStore = "tk-store-1";
+        async Task<WooAgentTurn> Shop(string m, params (long Id, int Qty)[] cart) =>
+            await agent.HandleWooCommerceAsync(db, 1, tkStore, 7, m, woo, root, "Manavınız", CancellationToken.None, cart.ToDictionary(x => x.Id, x => x.Qty));
+        var c1 = await Shop("sepetimde ne var", (2, 2), (3, 1));
+        check(c1.Answer.Contains("2 kg Muz") && c1.Answer.Contains("1 kg Elma") && Sync(c1).Count == 0, $"products added in the shop are seen in the chat cart ({c1.Answer.Replace("\n", " / ")})");
+        var c2 = await Shop("muzu çıkar", (2, 2), (3, 1));
+        check(Sync(c2) is [(2, 0, true)] && c2.Answer.Contains("1 kg Elma"), "a product added in the shop can be removed from the chat");
+        var c3 = await Shop("1 kilo daha elma", (3, 1));
+        check(c3.Answer.Contains("2 kg Elma") && Sync(c3) is [(3, 2, true)], "\"1 kilo daha\" adds on top of the current quantity");
+        await Shop("yok", (3, 2)); await Shop(address, (3, 2));
+        var c4 = await Shop("evet", (3, 2), (2, 1));
+        check(!c4.Answer.Contains("Siparişiniz alındı") && c4.Answer.Contains("1 kg Muz") && c4.Answer.Contains("değişmiş"), $"a shop cart changed during confirmation takes the approval back ({c4.Answer.Replace("\n", " / ")})");
+        var c5 = await Shop("sepetimde ne var");
+        check(c5.Answer.Contains("boş"), $"a cart emptied in the shop is empty in the chat too ({c5.Answer})");
+        tkStore = "tk-store-2";
+        var c6 = await Shop("2 kilo domates", (2, 1));
+        check(c6.Answer.Contains("1 kg Muz") && c6.Answer.Contains("2 kg Domates") && Sync(c6) is [(1, 2, true)], "a new chat cart keeps what is already in the shop cart and sends only the difference");
+        tkStore = "tk-store-3";
+        check((await Shop("sepeti onaylıyorum", (2, 1), (999, 3))).Answer.Contains("eslimat adres") && Sync(await Shop("vazgeçtim", (2, 1), (999, 3))) is [(2, 0, true)],
+            "the shop cart can be ordered from the chat; unknown products in the shop cart are left alone");
+        check(WooChatCart.UsesStoreCart("sepet bos mu") && WooChatCart.UsesStoreCart("siparisi tamamla") && WooChatCart.UsesStoreCart("muzu cikar")
+              && !WooChatCart.UsesStoreCart("sepet kac tl olursa kargo bedava") && !WooChatCart.UsesStoreCart("iade nasil yapilir"), "only cart messages take over the shop cart");
+
         // 2d) Süresi dolan müşteri bağı sayfa yenilenince taze anahtarla yenilenir; başka müşteriye bağlı görüşme devralınamaz
         var t0 = DateTimeOffset.UtcNow;
         WooCustomerAuth.Bind(db, 1, "tk-bind", 7, "h7", t0.AddHours(-3));

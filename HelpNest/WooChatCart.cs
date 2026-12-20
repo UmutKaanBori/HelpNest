@@ -221,7 +221,13 @@ public static class WooChatCart
     public static bool Done(string folded) =>
         Regex.IsMatch(folded, @"^(yok|hayir|yok tesekkur\w*|hayir tesekkur\w*|bu kadar|bukadar|yeterli|yeter|bitti|baska yok|baska bir sey yok|o kadar|tamam bu kadar|hepsi bu|siparisi tamamla|tamamla|siparis ver|siparisi ver|sepeti onayla|siparisi onayla|onayla|sepet tamam)\b");
 
-    public static bool ShowCartAsk(string folded) => Regex.IsMatch(folded, @"\bsepet(im|imi|imde|te|teki|tekiler|imdeki|i)?\b.*\b(ne\s+var|neler|goster\w*|listele\w*)\b|^sepet(im)?$");
+    /// <summary>Sohbet sepeti kapalıyken mağaza sepetinin devralınacağı mesajlar: "sepette ne var", "sepeti onaylıyorum", "siparişi tamamla", "muzu çıkar".
+    /// Kural soruları ("sepet kaç TL olursa kargo bedava") ve iade mesajları sayılmaz.</summary>
+    public static bool UsesStoreCart(string folded) => ShowCartAsk(folded)
+        || Regex.IsMatch(folded, @"\bsepet(i|im|imi|te|teki|tekiler|imde|imdeki|imdekiler|ten|imden)?\b|\bsiparisi\s+(tamamla|onayla|ver)\w*|\b(cikar|sil|kaldir)(in|ir|alim|sana|er\s+misin|ir\s+misin)?$")
+            && !Regex.IsMatch(folded, @"\b(iade\w*|kargo\w*|kupon\w*|indirim\w*|abone\w*|ne\s+kadar|kac|nasil|neden|ne\s+zaman|adres\w*|hesab\w*|uyelig\w*)\b");
+
+    public static bool ShowCartAsk(string folded) => Regex.IsMatch(folded, @"\bsepet(im|imde|te)?\s+(bos|dolu)\s+mu\b|\bsepet(im|imi|imde|te|teki|tekiler|imdeki|i)?\b.*\b(ne\s+var|neler|goster\w*|listele\w*)\b|^sepet(im)?$");
 
     public static bool WantsMore(string folded) => Regex.IsMatch(folded, @"^(evet|var|olur|ekle|eklemek istiyorum)$");
 

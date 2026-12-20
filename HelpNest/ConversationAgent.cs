@@ -652,7 +652,8 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
 
     public async Task<WooAgentTurn> HandleWooCommerceAsync(
         StoreDb db, long store, string ticket, long uid, string message,
-        WooCommerceConnector woo, string root, string storeName, CancellationToken ct)
+        WooCommerceConnector woo, string root, string storeName, CancellationToken ct,
+        IReadOnlyDictionary<long, int>? storeCart = null)
     {
         EnsureSchema(db);
         var state = Load(db, ticket, uid, store);
@@ -660,6 +661,36 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         // Sohbet sepetinin bu mesajdan önceki hâli: mesaj sonunda değişen ürünler mağazanın gerçek sepetine "hedef miktar" olarak aktarılır.
         var cartBefore = state.Intent == "chat_order" && state.Status is "DRAFT" or "AWAITING_CONFIRMATION"
             ? state.Items.ToDictionary(i => (long)i.urun_id, i => i.adet) : [];
+
+        // Mağazanın gerçek sepeti (müşterinin tarayıcısından; yalnızca ürün ve miktar, fiyat her zaman WooCommerce'ten). Sohbet sepeti açıksa ona
+        // eşitlenir; kapalıysa yalnızca sepetle ilgili mesajda ya da ürün eklenirken temel alınır. Onay beklerken içerik değiştiyse onay geri alınır.
+        Dictionary<long, int> storeItems = [];
+        bool cartChanged = false;
+        if (storeCart != null)
+        {
+            var known = (await ShopAssistant.CatalogAsync(db, store, woo, ct)).Select(p => p.Id).ToHashSet();
+            storeItems = storeCart.Where(x => x.Value > 0 && known.Contains(x.Key)).ToDictionary(x => x.Key, x => Math.Min(x.Value, WooChatCart.MaxQuantity));
+            bool open = state.Intent == "chat_order" && state.Status is "DRAFT" or "AWAITING_CONFIRMATION";
+            bool free = state.Status is not ("DRAFT" or "AWAITING_CONFIRMATION") || string.IsNullOrEmpty(state.Intent);
+            if (open && !(cartBefore.Count == storeItems.Count && storeItems.All(x => cartBefore.GetValueOrDefault(x.Key) == x.Value))
+                || free && storeItems.Count > 0 && WooChatCart.UsesStoreCart(folded))
+            {
+                cartChanged = open && state.Status == "AWAITING_CONFIRMATION";
+                bool keepStep = open && state.Status == "DRAFT" && state.Missing == "address";
+                cartBefore = storeItems;
+                state.Intent = "chat_order"; state.ApprovalKey = ""; state.PendingAddress = "";
+                state.Items = storeItems.Select(x => new CartItem((int)x.Key, x.Value)).ToList();
+                state.Status = storeItems.Count > 0 ? "DRAFT" : "CANCELLED";
+                state.Missing = storeItems.Count == 0 ? "" : keepStep ? "address" : "more";
+                if (storeItems.Count > 0)
+                {
+                    var now = await woo.LiveProductsAsync(storeItems.Keys, ct);
+                    var fresh = WooChatCart.Quote(storeItems.Select(x => new WooChatCart.Line(x.Key, x.Key.ToString(), x.Value, "")).ToList(), now, CommerceTools.Policy(db, store));
+                    state.QuotedTotal = fresh.Subtotal + fresh.Shipping;
+                }
+                Save(db, ticket, uid, store, state);
+            }
+        }
 
         WooAgentTurn Finish(string answer, string category = "NestAI", string tool = "",
             List<ShopAssistant.ProductCard>? cards = null, bool escalate = false, string? reason = null,
@@ -758,9 +789,22 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         bool cartIntent = chatLines.Count > 0 && !askLike && !complaint
             && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres", "fiyat", "stok") && !Has(folded, "iade")
             && (purchaseCue || cartNumber > 0 || chatLines.Count > 1 || inCart);
-        List<WooChatCart.Line> CartLines() => state.Items
-            .Select(i => chatProducts.FirstOrDefault(p => p.Id == i.urun_id) is var p && p.Id == i.urun_id ? new WooChatCart.Line(p.Id, p.Item3, i.adet, p.Item4) : null)
+        List<WooChatCart.Line> CartLines() => ToLines(state.Items.Select(i => ((long)i.urun_id, i.adet)));
+        List<WooChatCart.Line> ToLines(IEnumerable<(long Id, int Qty)> items) => items
+            .Select(i => chatProducts.FirstOrDefault(p => p.Id == i.Id) is var p && p.Id == i.Id ? new WooChatCart.Line(p.Id, p.Item3, i.Qty, p.Item4) : null)
             .Where(l => l != null).Select(l => l!).ToList();
+        // Yeni sohbet sepeti, mağaza sepetinde duran ürünlerin üstüne kurulur; mağazaya yalnızca fark gönderilir.
+        List<WooChatCart.Line> StoreLines()
+        {
+            if (storeItems.Count > 0) cartBefore = storeItems;
+            return ToLines(storeItems.Select(x => (x.Key, x.Value)));
+        }
+        // "1 kilo daha elma": miktar üstüne eklenir; "daha" yoksa yazılan miktar geçerlidir.
+        if (chatLines.Count > 0 && Regex.IsMatch(folded, @"\bdaha\b") && !Regex.IsMatch(folded, @"\bdaha\s+(sonra|ucuz|once)\b"))
+        {
+            var have = inCart || state.Intent == "chat_order" && state.Status == "AWAITING_CONFIRMATION" ? state.Items.ToDictionary(i => (long)i.urun_id, i => i.adet) : storeItems;
+            chatLines = chatLines.Select(l => l with { Quantity = Math.Min(l.Quantity + have.GetValueOrDefault(l.ProductId), WooChatCart.MaxQuantity) }).ToList();
+        }
         async Task<WooAgentTurn> ShowCart(List<WooChatCart.Line> cart, string tail, List<WooChatCart.Line>? syncAdded = null)
         {
             var live = await woo.LiveProductsAsync(cart.Select(l => l.ProductId), ct);
@@ -774,6 +818,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             // Mağaza sepetine aktarım Finish'te yapılır (StoreCartSync): değişen her ürün için hedef miktar.
             return Finish(q.Text + miss + "\n\n" + tail, "Sipariş");
         }
+        // Onay beklerken mağaza sepeti değişmiş: eski tutarla sipariş açılmaz, yeni sepet gösterilir.
+        if (cartChanged && inCart && chatLines.Count == 0 && removeLines.Count == 0 && (Yes(folded) || WooChatCart.Approves(folded) || Regex.IsMatch(folded, @"^(evet|tamam|olur)\b")))
+            return await ShowCart(CartLines(), "Mağaza sepetiniz değişmiş, sepeti güncelledim. Bu hâliyle siparişe devam etmek için \"sepeti onayla\" yazın.");
         // "Muzu çıkar": ürün sepetten düşer (miktar yazıldıysa o kadar azalır); aynı mesajdaki yeni ürünler eklenir.
         if (state.Intent == "chat_order" && state.Status is "DRAFT" or "AWAITING_CONFIRMATION" && removeLines.Count > 0 && !complaint
             && CartLines() is var before && removeLines.Any(l => before.Any(b => b.ProductId == l.ProductId)))
@@ -868,7 +915,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         if (inCart && state.Missing == "address" && (Yes(folded) || No(folded)))
             return Finish("Siparişi tamamlamak için teslimat adresinizi yazın (mahalle, sokak, numara, ilçe). Vazgeçmek için \"vazgeçtim\" yazabilirsiniz.", "Sipariş");
         if (idle && chatLines.Count == 0 && state.Intent is "" or "chat_order" && (WooChatCart.ShowCartAsk(folded) || WooChatCart.Approves(folded) && HasWord(folded, "sepet", "sepeti", "sepetimi")))
-            return Finish("Sohbette açık bir sepetiniz yok. Almak istediğiniz ürünü ve miktarını yazabilirsiniz (ör. \"1 kilo domates\").", "Sipariş");
+            return Finish((storeCart != null ? "Sepetiniz şu an boş." : "Sohbette açık bir sepetiniz yok.") + " Almak istediğiniz ürünü ve miktarını yazabilirsiniz (ör. \"1 kilo domates\").", "Sipariş");
         if (inCart && chatLines.Count == 0 && WooChatCart.WantsMore(folded))
             return Finish("Ne eklemek istersiniz? Ürün adını ve miktarını yazın (ör. \"1 kilo domates\").", "Sipariş");
         if (inCart && chatLines.Count == 0 && (WooChatCart.Done(folded) || WooChatCart.Approves(folded) || No(folded)))
@@ -884,7 +931,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
         if (cartIntent)
         {
-            var cart = inCart ? WooChatCart.Merge(CartLines(), chatLines) : chatLines;
+            var cart = WooChatCart.Merge(inCart ? CartLines() : StoreLines(), chatLines);
             state.Intent = "chat_order"; state.Status = "DRAFT"; state.Missing = "more"; state.PendingAddress = ""; state.ApprovalKey = "";
             return await ShowCart(cart, cartNote + (unknownNote != "" ? unknownNote + "\n" : "") + "Eklemek istediğiniz başka bir ürün var mı? Yoksa \"yok\" yazın, siparişi tamamlayalım.", chatLines);
         }
@@ -1113,7 +1160,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             var newLine = new WooChatCart.Line(pid, matched.Id == pid ? matched.Item3 : pname, clamped, matched.Id == pid ? matched.Item4 : "kg");
             state.Intent = "chat_order"; state.Status = "DRAFT"; state.Missing = "more"; state.PendingAddress = ""; state.ApprovalKey = "";
             string limNote = qty > WooChatCart.MaxQuantity ? $"Sohbetten bir üründen en çok {WooChatCart.MaxQuantity} birim ekleyebiliyorum ({newLine.Name}); daha fazlası için \"temsilci\" yazabilirsiniz.\n" : "";
-            return await ShowCart([newLine], limNote + "Eklemek istediğiniz başka bir ürün var mı? Yoksa \"yok\" yazın, siparişi tamamlayalım.", [newLine]);
+            return await ShowCart(WooChatCart.Merge(StoreLines(), [newLine]), limNote + "Eklemek istediğiniz başka bir ürün var mı? Yoksa \"yok\" yazın, siparişi tamamlayalım.", [newLine]);
         }
 
         if (state.Intent == "create_order" && state.Status == "DRAFT")

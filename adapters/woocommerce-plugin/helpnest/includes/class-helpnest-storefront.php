@@ -90,6 +90,7 @@ class HelpNest_Storefront {
 				array(
 					'origin'     => untrailingslashit( $s['server_url'] ),
 					'verify'     => esc_url_raw( rest_url( 'helpnest/v1/cart-verify' ) ),
+					'tokenUrl'   => esc_url_raw( rest_url( 'helpnest/v1/customer-token' ) ),
 					'restNonce'  => wp_create_nonce( 'wp_rest' ),
 					'storeApi'   => esc_url_raw( rest_url( 'wc/store/v1/cart/add-item' ) ),
 					'storeNonce' => wp_create_nonce( 'wc_store_api' ),

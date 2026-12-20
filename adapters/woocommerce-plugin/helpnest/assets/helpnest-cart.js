@@ -18,6 +18,18 @@
 		var f = frame();
 		if (e.origin !== cfg.origin || !f || e.source !== f.contentWindow) return; // başka köken ya da başka pencere: yok sayılır
 		var d = e.data || {};
+		// Sohbet, mağaza sepetini (yalnızca ürün kimliği ve miktar) ve girişli müşterinin taze imzalı anahtarını ister.
+		if (d.type === "helpnest-state-get" && typeof d.id === "string" && d.id.length <= 64) {
+			var w = e.source, json = function (r) { return r.ok ? r.json() : null; }, none = function () { return null; };
+			Promise.all([
+				fetch(cfg.storeApi.replace(/\/add-item(\?.*)?$/, ""), { credentials: "same-origin", cache: "no-store" }).then(json).catch(none),
+				d.token === true && cfg.tokenUrl ? fetch(cfg.tokenUrl, { credentials: "same-origin", cache: "no-store", headers: { "X-WP-Nonce": cfg.restNonce } }).then(json).catch(none) : null
+			]).then(function (a) {
+				w.postMessage({ type: "helpnest-state", id: d.id, token: a[1] && a[1].token || "",
+					items: a[0] && a[0].items ? a[0].items.map(function (i) { return { id: i.id, quantity: i.quantity }; }) : null }, cfg.origin);
+			});
+			return;
+		}
 		if (d.type !== "helpnest-cart-add" || typeof d.token !== "string" || !/^c1\.[A-Za-z0-9_-]+\.[0-9a-f]{64}$/.test(d.token)) return;
 		var win = e.source;
 		fetch(cfg.verify, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-WP-Nonce": cfg.restNonce }, body: JSON.stringify({ token: d.token }) })

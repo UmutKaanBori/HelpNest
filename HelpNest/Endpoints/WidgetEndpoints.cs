@@ -360,6 +360,17 @@ sealed partial class HelpNestEndpoints
                     // Sohbetten sipariş sürerken ("yok", "evet", adres) kısa cevaplar sabit cevaba ve bilgi tabanına gitmez; doğrudan sipariş akışına gider.
                     bool chatOrder;
                     using (var coDb = new StoreDb(ManavDbPath(), dbPath)) chatOrder = ConversationAgent.ActiveChatOrder(coDb, ticketId, st.Value.StoreId);
+                    // Mağazanın gerçek sepeti (eklentinin vitrin betiği okur): yalnızca ürün kimliği ve miktar. Sepet soruları site yazılarına gitmez.
+                    Dictionary<long, int>? storeCart = null;
+                    if (body.TryGetProperty("storeCart", out var sc) && sc.ValueKind == JsonValueKind.Array && sc.GetArrayLength() <= 100)
+                    {
+                        storeCart = [];
+                        foreach (var x in sc.EnumerateArray())
+                            if (x.ValueKind == JsonValueKind.Object && x.TryGetProperty("id", out var xi) && xi.ValueKind == JsonValueKind.Number && xi.TryGetInt32(out int pid) && pid > 0
+                                && x.TryGetProperty("quantity", out var xq) && xq.ValueKind == JsonValueKind.Number && xq.TryGetInt32(out int pq) && pq > 0)
+                                storeCart[pid] = (int)Math.Min(1000L, (long)storeCart.GetValueOrDefault(pid) + pq);
+                        chatOrder = chatOrder || WooChatCart.ShowCartAsk(folded) || storeCart.Count > 0 && WooChatCart.UsesStoreCart(folded);
+                    }
                     string? quick = humanRequested || pendingReason != "" || chatOrder ? null : WidgetSmallTalk.Reply(cleanMsg);
                     string? productMiss = null;
                     // Prompt 10: WooCommerce mağazasında sipariş/iade sorusu. Müşteri kimliği yalnızca bağlı imzalı anahtardan gelir;
@@ -445,7 +456,7 @@ sealed partial class HelpNestEndpoints
                                 long agentUid = WooCustomerAuth.BoundCustomer(agentDb, st.Value.StoreId, ticketId, DateTimeOffset.UtcNow) ?? 0;
                                 var widgetAgent = new ConversationAgent(() => new StoreDb(ManavDbPath(), dbPath), llmProvider);
                                 wooAgentTurn = await widgetAgent.HandleWooCommerceAsync(
-                                    agentDb, st.Value.StoreId, ticketId, agentUid, cleanMsg, agentWoo, projectRoot, st.Value.StoreName, ct);
+                                    agentDb, st.Value.StoreId, ticketId, agentUid, cleanMsg, agentWoo, projectRoot, st.Value.StoreName, ct, storeCart);
                                 if (wooAgentTurn.Handled && wooAgentTurn.Products != null)
                                     widgetProducts = wooAgentTurn.Products;
                                 if (wooAgentTurn.Handled && wooAgentTurn.CartSyncTokens is { Count: > 0 })
