@@ -90,6 +90,19 @@ public static class KnowledgeRouting
         return null;
     }
 
+    static readonly Regex CatalogAsk = new(@"\b(hangi|neler|ne)\s+(urun|meyve|sebze)\w*\b|\b(urun|meyve|sebze)\w*\s+(neler|hangileri|listesi\w*)\b|\bneler\s+(sat\w*|var)\b|\bne\s+satiyor\w*\b|\b(tum|butun)\s+urun\w*\b", RegexOptions.Compiled);
+
+    /// <summary>"Hangi ürünleriniz var", "neler satıyorsunuz": katalog listesi isteği (kargo, paketleme gibi kural sorusu değil).</summary>
+    public static bool WantsCatalog(string message)
+    {
+        string f = IntentRouter.Fold(message);
+        return CatalogAsk.IsMatch(f) && !Topic.IsMatch(f) && !Regex.IsMatch(f, @"\b(paket\w*|ambalaj\w*|iade\w*|kargo\w*|tazelik|garanti\w*)\b");
+    }
+
+    /// <summary>Katalog listesi cevabı: satıştaki ürün adları (birim bilgisi atılır).</summary>
+    public static string CatalogReply(IEnumerable<string> productNames) =>
+        "Satıştaki ürünlerimiz: " + string.Join(", ", productNames.Select(n => n.Split('(')[0].Trim())) + ". Fiyatını merak ettiğiniz ürünü yazabilirsiniz.";
+
     /// <summary>Satılmayan ürün cevabı: katalogdaki ürünler adlarıyla (birim bilgisi atılır) listelenir.</summary>
     public static string NotSoldReply(string name, IEnumerable<string> productNames) =>
         $"{name} şu an mağazamızda satılmıyor. Satıştaki ürünlerimiz: " + string.Join(", ", productNames.Select(n => n.Split('(')[0].Trim())) + ".";
