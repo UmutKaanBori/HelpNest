@@ -130,6 +130,15 @@ add_filter( 'render_block_core/query-title', function ( $html ) {
 		</div>
 		<img src="<?php echo esc_url( content_url( 'mu-plugins/manav-vitrin/kapali-manav.webp' ) ); ?>" width="1260" height="825" fetchpriority="high" alt="Kapalı bir manavın ahşap kasalarında sergilenen meyve ve sebzeler">
 	</section>
+	<?php $iade = function_exists( 'wc_get_account_endpoint_url' ) ? wc_get_account_endpoint_url( 'iade-taleplerim' ) : home_url( '/' ); ?>
+	<section class="hn-vitrin-bant alignwide" aria-label="Tazelik garantisi">
+		<div>
+			<span class="hn-vitrin-bant-rozet">TAZELİK GARANTİSİ</span>
+			<h2>Gram hesabı yapmıyoruz. Biri çürükse, hepsi bizden!</h2>
+			<p>Fotoğrafını yükleyin, yapay zekâ incelesin, tutar dakikalar içinde bakiyenize dönsün.</p>
+		</div>
+		<a class="hn-vitrin-bant-dugme" href="<?php echo esc_url( $iade ); ?>">Fotoğrafla iade →</a>
+	</section>
 	<div class="hn-vitrin-tezgah alignwide">
 		<h2 id="tezgah">Ürünler</h2>
 	</div>
