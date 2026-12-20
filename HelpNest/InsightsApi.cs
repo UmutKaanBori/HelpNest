@@ -17,7 +17,6 @@ public static class InsightsApi
             var woo = connector(o.StoreId) as WooCommerceConnector;
             var today = DateTime.UtcNow.Date;
             var q = Insights.Questions(db, o.StoreId, root, useSample, today);
-            var r = await SafeAsync(() => Insights.ReviewsAsync(db, o.StoreId, root, useSample, woo, today, ct), "Yorumlar alınamadı");
             var d = await SafeAsync(() => Insights.DemandAsync(db, o.StoreId, root, useSample, woo, today, ct, openStoreDb), "Talep tahmini için sipariş verisi alınamadı");
             var sales = Recommend.Report(db, o.StoreId, new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc));
             var dj = d.Data == null ? default : JsonSerializer.SerializeToElement(d.Data);
@@ -26,7 +25,7 @@ public static class InsightsApi
             {
                 sample = useSample, synthetic = useSample || demandSynthetic,
                 label = useSample ? "Örnek (sentetik) veri: gerçek mağaza verisi değildir." : demandSynthetic ? "Siparişler örnek (sentetik) veridir: WooCommerce'e aktarılan test siparişleri." : null,
-                summary = Insights.Summary(q, r, d, sales), questions = q, reviews = r, demand = d, sales,
+                summary = Insights.Summary(q, d, sales), questions = q, demand = d, sales,
             });
         });
         app.MapPost("/api/insights/clusters/{id:long}/rename", (long id, JsonElement body, HttpRequest req) =>

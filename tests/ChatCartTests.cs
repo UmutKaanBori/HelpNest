@@ -131,5 +131,15 @@ static class ChatCartTests
         check(KnowledgeRouting.WantsProducts("50 tl altı meyve var mı", names) && !KnowledgeRouting.WantsProducts("200 liralık alsam kargo öder miyim", names), "a price limit is a product search; a shipping question is not");
         var cheapest = await ShopAssistant.SearchAsync(db, 1, "tk-cheap", "en ucuz ürün hangisi", woo, root, CancellationToken.None);
         check(cheapest is { Products.Count: > 0 } && cheapest.Products[0].Name.StartsWith("Patates"), $"\"en ucuz ürün hangisi\" lists the cheapest product first ({cheapest?.Text.Replace("\n", " / ")})");
+
+        // 7) Tıkanmama ve adres/onay akışı
+        var otherAddr = await Talk("başka adrese gelsin");
+        check(otherAddr.Answer.Contains("Yeni teslimat adresinizi") && !otherAddr.Answer.Contains("temsilci"), $"\"başka adrese gelsin\" opens address update, not handoff ({otherAddr.Answer})");
+        var wrongDel = await Talk("siparişim yanlış adrese gitmiş");
+        check(wrongDel.Answer.Contains("temsilci"), $"past-tense wrong delivery still offers handoff ({wrongDel.Answer})");
+        var escapeAddr = await Talk("adresimi değiştirmek istiyorum", "kargo ücreti ne kadar?");
+        check(!escapeAddr.Answer.Contains("Yeni teslimat adresinizi"), $"asking a question escapes address draft without deadlock ({escapeAddr.Answer})");
+        var rejectAddr = await Talk("adresimi değiştirmek istiyorum", "Atatürk Cad No 15 Çankaya Ankara", "hayır");
+        check(rejectAddr.Answer.Contains("iptal"), $"\"hayır\" cancels pending address confirmation ({rejectAddr.Answer})");
     }
 }

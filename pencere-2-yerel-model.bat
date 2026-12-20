@@ -123,8 +123,19 @@ if defined NESTLM_ADAPTER (
 echo NestLM yukleniyor. Ilk acilis birkac saniye surebilir...
 echo Arka uc : %LLAMA_BACKEND%  ^(-ngl %NGL%, baglam %CTX%^)
 echo Hazir oldugunda adres: http://127.0.0.1:8080/health
+title NestLM Yukleniyor...
 if not exist "%~dp0model" mkdir "%~dp0model"
 >"%~dp0model\.llm-backend" echo %LLAMA_BACKEND%
+
+rem Sunucu /health uzerinden hazir oldugunda konsolda belirgin uyari + ses + Windows bildirimi goster.
+start "" /b powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$ok=$false; for($i=0;$i -lt 120;$i++){ Start-Sleep -Milliseconds 1500; try{ Invoke-RestMethod 'http://127.0.0.1:8080/health' -TimeoutSec 2 | Out-Null; $ok=$true; break }catch{} };" ^
+  "if($ok){ try{ $Host.UI.RawUI.WindowTitle='NestLM HAZIR - http://127.0.0.1:8080' }catch{};" ^
+  "  Write-Host ''; Write-Host '============================================================' -ForegroundColor Green;" ^
+  "  Write-Host '  NESTLM SUNUCUSU ACILDI VE HAZIR! (http://127.0.0.1:8080)' -ForegroundColor Green;" ^
+  "  Write-Host '============================================================' -ForegroundColor Green; Write-Host '';" ^
+  "  try{ [console]::Beep(880,150); [console]::Beep(1175,200) }catch{};" ^
+  "  try{ Add-Type -AssemblyName System.Windows.Forms; $n=New-Object System.Windows.Forms.NotifyIcon; $n.Icon=[System.Drawing.SystemIcons]::Information; $n.Visible=$true; $n.ShowBalloonTip(5000,'NestLM Hazir','Yerel dil modeli sunucusu (8080) acildi ve kullanima hazir.',[System.Windows.Forms.ToolTipIcon]::Info); Start-Sleep 6; $n.Dispose() }catch{} }"
 
 if defined NESTLM_ADAPTER (
   "%LLAMA_SERVER%" -m "%NESTLM_BASE%" --lora "%NESTLM_ADAPTER%" --alias helpnest --host 127.0.0.1 --port 8080 --ctx-size %CTX% -ngl %NGL% -lv 1

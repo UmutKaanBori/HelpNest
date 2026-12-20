@@ -29,11 +29,11 @@ public sealed class WooCommerceConnector : IStoreConnector
     static readonly ConcurrentDictionary<string, Breaker> Breakers = new();
     public static void ResetBreakers() => Breakers.Clear();
     public static bool IsOpen(string baseUrl) =>
-        Breakers.TryGetValue(CustomRestConnector.ValidateAndNormalizeBaseUrl(baseUrl), out var b) && b.OpenUntil > DateTimeOffset.UtcNow;
+        Breakers.TryGetValue(StoreUrlValidator.ValidateAndNormalizeBaseUrl(baseUrl), out var b) && b.OpenUntil > DateTimeOffset.UtcNow;
 
     public WooCommerceConnector(string baseUrl, string credentials, HttpClient? http = null)
     {
-        _baseUrl = CustomRestConnector.ValidateAndNormalizeBaseUrl(baseUrl);
+        _baseUrl = StoreUrlValidator.ValidateAndNormalizeBaseUrl(baseUrl);
         var uri = new Uri(_baseUrl);
         if (uri.Scheme != Uri.UriSchemeHttps && !uri.IsLoopback)
             throw new StoreError(400, "WooCommerce API anahtarları için HTTPS gereklidir.");
@@ -257,27 +257,6 @@ public sealed class WooCommerceConnector : IStoreConnector
             var arr = await GetAsync($"orders?after={after}&before={before}&dates_are_gmt=true&per_page=100&page={page}&status=any&_fields=id,number,status,total,currency,customer_id,date_created_gmt,line_items,meta_data,refunds", ct);
             if (arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() == 0) break;
             foreach (var o in arr.EnumerateArray()) list.Add(o.Clone());
-            if (arr.GetArrayLength() < 100) break;
-        }
-        return list;
-    }
-
-    /// <summary>Prompt 07: ürün yorumları (yorum metni, puan, tarih, ürün). Yorumcu adı ve e-postası istenmez; metin maskelenerek işlenir.</summary>
-    public async Task<List<ReviewIn>> ListReviewsAsync(DateTime afterUtc, int maxPages = 20, CancellationToken ct = default)
-    {
-        var list = new List<ReviewIn>();
-        string after = Uri.EscapeDataString(afterUtc.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture));
-        for (int page = 1; page <= maxPages; page++)
-        {
-            var arr = await GetAsync($"products/reviews?after={after}&per_page=100&page={page}&status=approved&_fields=id,product_id,product_name,review,rating,date_created_gmt", ct);
-            if (arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() == 0) break;
-            foreach (var r in arr.EnumerateArray())
-            {
-                string text = StripHtml(r.TryGetProperty("review", out var rv) && rv.ValueKind == JsonValueKind.String ? rv.GetString()! : "");
-                if (text.Length < 5 || !r.TryGetProperty("product_id", out var pid) || !pid.TryGetInt64(out var pidv)) continue;
-                DateTime.TryParse(r.TryGetProperty("date_created_gmt", out var d) ? d.GetString() : "", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var at);
-                list.Add(new ReviewIn(pidv, StripHtml(r.TryGetProperty("product_name", out var pn) && pn.ValueKind == JsonValueKind.String ? pn.GetString()! : "Ürün " + pidv), text, at, r.TryGetProperty("rating", out var rt) && rt.TryGetInt32(out var rti) ? rti : 0));
-            }
             if (arr.GetArrayLength() < 100) break;
         }
         return list;

@@ -32,7 +32,7 @@ public sealed class WooConnectorOrderSource(WooCommerceConnector c) : IWooOrderS
 
 /// <summary>Model önerisi (para kararı değil). Status: kapsam_disi | model_yok | oneri.</summary>
 public sealed record ReturnSuggestion(string Status, bool? Damaged, bool? ProductMatch, double? RotProbability, double? ProductProbability,
-    string ModelVersion, string[] Reasons, object[] Photos);
+    string ModelVersion, string[] Reasons, object[] Photos, string? DetectedProduct = null, double? DetectedProbability = null);
 
 /// <summary>
 /// WooCommerce fotoğraflı iade (eklenti seti Prompt 03). Akış: müşteri talebi → görüntü modeli öneri → mağaza sahibi karar →
@@ -151,15 +151,22 @@ public static class WooReturns
                 ["Fotoğraflar modelin güvenle değerlendirebileceği türde değil: " + string.Join("; ", per.SelectMany(a => a.ModelOk ? a.OodReasons : [a.Message]).Distinct())], perPhoto);
         double rot = inScope.Max(a => a.Products.FirstOrDefault(p => p.Product == classKey)?.RotP ?? a.RotProbability);
         double prodP = inScope.Max(a => a.Products.FirstOrDefault(p => p.Product == classKey)?.P ?? 0);
+        var topOther = inScope.SelectMany(a => a.Products.Where(p => p.Product != classKey))
+            .OrderByDescending(p => p.P).FirstOrDefault();
+        string? detectedProduct = topOther != null && topOther.P >= 0.5 ? topOther.Product : null;
+        double? detectedProb = topOther != null && topOther.P >= 0.5 ? Math.Round(topOther.P, 4) : null;
         bool match = prodP >= 0.5, damaged = rot >= 0.5;
         string tr = ProduceNames.Turkish(classKey);
         var reasons = new List<string>
         {
-            match ? $"Fotoğraftaki ürün sipariş edilen ürünle uyumlu ({tr}, %{prodP * 100:0})." : $"Fotoğrafta sipariş edilen ürün ({tr}) güvenle görülmüyor (%{prodP * 100:0}).",
+            match ? $"Fotoğraftaki ürün sipariş edilen ürünle uyumlu ({tr}, %{prodP * 100:0})."
+                : detectedProduct != null
+                    ? $"Fotoğrafta sipariş edilen ürün ({tr}) yerine farklı ürün ({ProduceNames.Turkish(detectedProduct)}, %{detectedProb * 100:0}) görülüyor."
+                    : $"Fotoğrafta sipariş edilen ürün ({tr}) güvenle görülmüyor (%{prodP * 100:0}).",
             damaged ? $"Bozulma olasılığı %{rot * 100:0} (en yüksek fotoğraf)." : $"Bozulma görünmüyor: en yüksek bozulma olasılığı %{rot * 100:0}.",
         };
         if (inScope.Count < per.Count) reasons.Add($"{per.Count - inScope.Count} fotoğraf kapsam dışı sayıldı ve birleştirmeye katılmadı.");
-        return new("oneri", damaged && match, match, Math.Round(rot, 4), Math.Round(prodP, 4), version, [.. reasons], perPhoto);
+        return new("oneri", damaged && match, match, Math.Round(rot, 4), Math.Round(prodP, 4), version, [.. reasons], perPhoto, detectedProduct, detectedProb);
     }
 
     // ---------- Talep ----------
@@ -278,14 +285,32 @@ public static class WooReturns
     {
         WooReturnAlerts.EnsureSchema(db);
         string Status() => db.Text("SELECT status FROM hn.woo_returns WHERE id=$p0 AND store_id=$p1", id, store);
-        var rows = db.Rows("SELECT order_id, line_id, quantity, product_name, reason, suggestion_status, suggestion_damaged, suggestion_json FROM hn.woo_returns WHERE id=$p0 AND store_id=$p1", id, store);
+        var rows = db.Rows("SELECT order_id, line_id, quantity, product_name, class_key, reason, suggestion_status, suggestion_damaged, suggestion_json FROM hn.woo_returns WHERE id=$p0 AND store_id=$p1", id, store);
         if (rows.Count == 0) throw new StoreError(404, "İade talebi bulunamadı.");
         var r = rows[0];
         var s = JsonSerializer.Deserialize<ReturnSuggestion>(Convert.ToString(r["suggestion_json"])!);
+        string classKey = Convert.ToString(r["class_key"]) ?? "";
+        double threshold = CommerceTools.Policy(db, store).Threshold;
+        // Müşteri farklı bir ürünün fotoğrafını yüklediyse ve model bunu güven eşiğinin üzerinde algıladıysa talep onaylanmaz; nedeni kısaca kaydedilir.
+        if (Convert.ToString(r["suggestion_status"]) == "oneri" && s is { ProductMatch: false, DetectedProduct: { Length: > 0 } other }
+            && other != classKey && (s.DetectedProbability ?? 0) >= threshold && AutoReasons.Contains(Convert.ToString(r["reason"])))
+        {
+            string expectedTr = classKey != "" ? ProduceNames.Turkish(classKey) : Convert.ToString(r["product_name"]) ?? "sipariş edilen ürün";
+            string detectedTr = ProduceNames.Turkish(other);
+            string rejectReason = $"Yüklediğiniz fotoğraftaki ürün ({detectedTr}), sipariş ettiğiniz ürünle ({expectedTr}) uyuşmuyor.";
+            if (db.Execute("UPDATE hn.woo_returns SET status='reddedildi', decision_reason=$p2, decided_by=$p3, decided_at=datetime('now') WHERE id=$p0 AND store_id=$p1 AND status='inceleniyor'",
+                    id, store, rejectReason, AutoActor) > 0)
+            {
+                AuditLog.Write(db, store, "system", AutoActor, "woo_return_reject", "return:" + id, "ok", $"farklı ürün: {other} ({s.DetectedProbability}), beklenen: {classKey}");
+                try { await orders.AddOrderNoteAsync(Convert.ToInt64(r["order_id"]), $"HelpNest: {r["product_name"]} iade talebi reddedildi ({rejectReason})", false, ct); }
+                catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
+            }
+            return Status();
+        }
         if (Convert.ToString(r["suggestion_status"]) != "oneri" || Convert.ToInt64(r["suggestion_damaged"] ?? 0L) != 1 || s?.ProductMatch != true
             || !AutoReasons.Contains(Convert.ToString(r["reason"]))) return Status();
         // Mağazanın "otomatik onay güven eşiği" (panel → Ticaret kuralları, varsayılan %80): bozulma olasılığı bunun altındaysa karar sahibindir.
-        if ((s.RotProbability ?? 0) < CommerceTools.Policy(db, store).Threshold) return Status();
+        if ((s.RotProbability ?? 0) < threshold) return Status();
         // Uyarı incelemesi tamamlanmadıysa (özet yok) fotoğraf tekrarı bilinemez: insana bırakılır.
         if (db.Number("SELECT count(*) FROM hn.woo_return_photo_hashes WHERE store_id=$p0 AND return_id=$p1", store, id) == 0
             || db.Number("SELECT count(*) FROM hn.woo_return_alerts WHERE store_id=$p0 AND return_id=$p1 AND kind='foto_tekrari'", store, id) > 0) return Status();
@@ -310,20 +335,27 @@ public static class WooReturns
         return Status();
     }
 
-    /// <summary>Fotoğraf kalitesi yüzünden model değerlendiremediyse müşteriye nedeni söylenir ("kalite:&lt;neden&gt;"), yoksa durum aynen döner.</summary>
+    /// <summary>Fotoğraf kalitesi ya da farklı ürün reddi varsa müşteriye kısa nedeni eklenir, yoksa durum aynen döner.</summary>
     public static string WithQuality(StoreDb db, long store, long id, string status)
     {
+        if (status == "reddedildi")
+        {
+            string why = db.Text("SELECT coalesce(decision_reason,'') FROM hn.woo_returns WHERE id=$p0 AND store_id=$p1", id, store).Trim();
+            return why == "" ? status : "reddedildi:" + why;
+        }
         if (status != "inceleniyor") return status;
         var r = db.Rows("SELECT suggestion_status, suggestion_json FROM hn.woo_returns WHERE id=$p0 AND store_id=$p1", id, store);
         if (r.Count == 0 || Convert.ToString(r[0]["suggestion_status"]) != "kapsam_disi") return status;
         var s = JsonSerializer.Deserialize<ReturnSuggestion>(Convert.ToString(r[0]["suggestion_json"])!);
-        string why = s?.Reasons.FirstOrDefault() is { } t && t.Contains(':') ? t[(t.IndexOf(':') + 1)..].Replace(".;", ";").Trim().TrimEnd('.') : "";
-        return why == "" ? status : "kalite:" + why.ToLowerInvariant();
+        string qwhy = s?.Reasons.FirstOrDefault() is { } t && t.Contains(':') ? t[(t.IndexOf(':') + 1)..].Replace(".;", ";").Trim().TrimEnd('.') : "";
+        return qwhy == "" ? status : "kalite:" + qwhy.ToLowerInvariant();
     }
 
     /// <summary>Talep açılınca müşteriye gösterilen sonuç.</summary>
     public static string CustomerMessage(string status) => status switch
     {
+        _ when status.StartsWith("reddedildi:") => "İade talebiniz onaylanmadı: " + status["reddedildi:".Length..],
+        "reddedildi" => "İade talebiniz onaylanmadı.",
         _ when status.StartsWith("kalite:") => "İade talebiniz alındı, ancak fotoğraf yapay zekânın değerlendirmesi için yeterince net değil ("
             + status["kalite:".Length..] + "). Mağaza fotoğrafları inceleyip size dönecek.",
         "iade_edildi" => "Yapay zekâ onayladı: iade tutarı bakiyenize geri yüklendi.",

@@ -140,15 +140,13 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
         if (storeId <= 0) throw new StoreError(400, "Geçerli bir storeId gereklidir.");
         EnsureSchema();
 
-        string normalizedType = (connectorType ?? "manav_local").Trim().ToLowerInvariant();
+        string normalizedType = (connectorType ?? "woocommerce").Trim().ToLowerInvariant();
         string[] wooTools = ActionLevels.ToolsFor(GetActionLevel(storeId));
-        if (normalizedType is not ("manav_local" or "custom_rest" or "woocommerce"))
-            throw new StoreError(400, "Desteklenmeyen connectorType.");
+        if (normalizedType != "woocommerce")
+            throw new StoreError(400, "Yalnızca WooCommerce bağlantısı desteklenir.");
 
-        string cleanUrl = "";
-        if (normalizedType is "custom_rest" or "woocommerce")
-            cleanUrl = CustomRestConnector.ValidateAndNormalizeBaseUrl(apiBaseUrl ?? "");
-        if (normalizedType == "woocommerce" && new Uri(cleanUrl).Scheme != Uri.UriSchemeHttps && !new Uri(cleanUrl).IsLoopback)
+        string cleanUrl = StoreUrlValidator.ValidateAndNormalizeBaseUrl(apiBaseUrl ?? "");
+        if (new Uri(cleanUrl).Scheme != Uri.UriSchemeHttps && !new Uri(cleanUrl).IsLoopback)
             throw new StoreError(400, "WooCommerce API anahtarları için HTTPS gereklidir.");
 
         string cleanCredRef = (credentialRef ?? "").Trim();
@@ -221,20 +219,7 @@ public sealed class StoreConnectorResolver(Func<StoreDb> dbFactory, string helpn
             else credentials = string.IsNullOrWhiteSpace(info.CredentialRef) ? null : Environment.GetEnvironmentVariable(info.CredentialRef);
             return new WooCommerceConnector(info.ApiBaseUrl, credentials ?? "");
         }
-        if (info.ConnectorType == "custom_rest")
-        {
-            string? secret = null;
-            if (!string.IsNullOrWhiteSpace(info.CredentialRef))
-                secret = Environment.GetEnvironmentVariable(info.CredentialRef);
-
-            return new CustomRestConnector(
-                baseUrl: info.ApiBaseUrl,
-                apiKey: secret,
-                bearerToken: secret,
-                capabilities: StoreConnectorCapability.All);
-        }
-
-        return new ManavConnector(dbFactory);
+        throw new StoreError(400, "Bu mağaza için WooCommerce bağlantısı yapılandırılmamış.");
     }
 
     byte[] GetSigningKey()

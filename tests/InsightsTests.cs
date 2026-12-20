@@ -86,23 +86,6 @@ static class InsightsTests
         check(tOk == tN, $"spike detection (Poisson tail, min count, 1.5× rule) equals the Python reference on {tOk}/{tN} cases");
         check(QuestionTrends.SignalText("Kapıda ödeme", 13, 4) == "'Kapıda ödeme' soruları bu hafta 3,3 kat arttı (8 haftalık ortalama 4, bu hafta 13).", "signal sentence shows the numbers it is based on");
 
-        // 4) Yorum analizi: Python ile aynı olasılıklar
-        var rm = ReviewAnalyzer.TryLoad(root, out var rs);
-        check(rm != null, "review model loads from the registry (" + rs + ")");
-        var rp = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(root, "ml", "reviews", "parity.json")));
-        int rOk = 0, rN = 0;
-        foreach (var c in rp.GetProperty("cases").EnumerateArray())
-        {
-            var (sent, top) = rm!.Probabilities(c.GetProperty("text").GetString()!);
-            rN++;
-            if (c.GetProperty("sentiment_proba").EnumerateObject().All(x => Close(sent[x.Name], x.Value.GetDouble(), 5e-3, 5e-3)) && c.GetProperty("topic_proba").EnumerateObject().All(x => Close(top[x.Name], x.Value.GetDouble(), 5e-3, 5e-3))) rOk++;
-        }
-        check(rOk == rN, $"review sentiment and topic probabilities equal Python on {rOk}/{rN} texts (model: {rm!.Kind})");
-        var res = rm.Analyze("Domates çok tazeydi ama kurye geç getirdi.");
-        check(res.Topics.Contains("tazelik_olgunluk") && res.Topics.Contains("kargo_teslimat"), "a review mentioning freshness and late delivery gets both topic labels");
-        var masked = rm.Summarize([new ReviewIn(1, "Muz", "Muz ezik geldi 0532 111 22 33 numaralı telefonumdan arayın", DateTime.UtcNow.AddDays(-2), 1)], DateTime.UtcNow, new Dictionary<long, (int, int)>());
-        check(masked.Count == 1 && masked[0].Examples.All(e => !e.Text.Contains("0532")), "review examples are PII-masked");
-
         // 5) Örnek veri akışı: aynı analizler sentetik girdiyle
         string dir = Path.Combine(root, ".test-runs", "insights-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
@@ -115,22 +98,17 @@ static class InsightsTests
         var sig = qj.GetProperty("signals").EnumerateArray().Select(x => x.GetProperty("name").GetString()).ToList();
         check(q.State == "tamam" && sig.Contains("Kapıda ödeme") && qj.GetProperty("signals").EnumerateArray().First(x => x.GetProperty("name").GetString() == "Kapıda ödeme").GetProperty("needsTeaching").GetBoolean(),
             $"sample questions: the injected 'Kapıda ödeme' spike is detected and offers 'teach the assistant' ({string.Join(", ", sig)})");
-        var rv = await Insights.ReviewsAsync(db, 1, root, true, null, today, CancellationToken.None);
-        var rj = JsonSerializer.SerializeToElement(rv.Data, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        var combined = rj.GetProperty("products").EnumerateArray().Where(p => p.GetProperty("combined").GetBoolean()).Select(p => p.GetProperty("product").GetString()).ToList();
-        check(rv.State == "tamam" && combined.Count > 0 && rj.GetProperty("products")[0].GetProperty("sentence").GetString()!.Contains("son 30 günde"), $"sample reviews: a product with rising complaints and rising damage returns is marked as a stronger signal ({string.Join(", ", combined)})");
         var dm = await Insights.DemandAsync(db, 1, root, true, null, today, CancellationToken.None);
         var dj = JsonSerializer.SerializeToElement(dm.Data, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         var prods = dj.GetProperty("products").EnumerateArray().ToList();
         check(dm.State == "tamam" && prods.Count >= 8 && prods.All(p => p.GetProperty("tomorrow").GetProperty("low").GetDouble() <= p.GetProperty("tomorrow").GetProperty("high").GetDouble()) && prods.Any(p => p.GetProperty("sentence").GetString()!.StartsWith("Yarın ")),
             $"sample demand: next-day and weekly intervals for {prods.Count} products");
-        var lines = Insights.Summary(q, rv, dm, Recommend.Report(db, 1, new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc)));
-        check(lines.Count is >= 3 and <= 5 && lines.All(l => l.Length > 20 && l.Any(char.IsDigit)), $"weekly summary: {lines.Count} template sentences, each with measured numbers");
+        var lines = Insights.Summary(q, dm, Recommend.Report(db, 1, new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc)));
+        check(lines.Count is >= 2 and <= 5 && lines.All(l => l.Length > 20 && l.Any(char.IsDigit)), $"weekly summary: {lines.Count} template sentences, each with measured numbers");
         // Veri yetersizliği: boş mağazada her bölüm açıkça söyler
         var q0 = Insights.Questions(db, 1, root, false, today);
-        var rv0 = await Insights.ReviewsAsync(db, 1, root, false, null, today, CancellationToken.None);
         var dm0 = await Insights.DemandAsync(db, 1, root, false, null, today, CancellationToken.None);
-        check(q0.State == "yetersiz" && q0.Reason!.Contains("40") && rv0.State == "yetersiz" && dm0.State == "yetersiz" && dm0.Data == null, "with no data every section says it is insufficient and why (no invented numbers)");
+        check(q0.State == "yetersiz" && q0.Reason!.Contains("40") && dm0.State == "yetersiz" && dm0.Data == null, "with no data every section says it is insufficient and why (no invented numbers)");
 
         // Satış özeti önbelleği (WooSalesCache): ilk açılışta tam çekim, sonra yalnızca son günler; özet HelpNest'te kalır.
         {

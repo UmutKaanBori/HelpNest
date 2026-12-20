@@ -16,6 +16,13 @@
     .b a { color: #3730a3; }
     .b.u { align-self: flex-end; background: #4338ca; color: #fff; }
     .b.m { align-self: flex-start; background: #fff; border: 1px solid #e2e8f0; }
+    .b.typing { color: #64748b; font-style: italic; display: inline-flex; align-items: center; gap: 6px; }
+    .dots { display: inline-flex; gap: 3px; }
+    .dots span { width: 5px; height: 5px; border-radius: 50%; background: #6366f1; opacity: 0.35; animation: hn-dot 1.1s infinite ease-in-out; }
+    .dots span:nth-child(2) { animation-delay: 0.18s; }
+    .dots span:nth-child(3) { animation-delay: 0.36s; }
+    @keyframes hn-dot { 0%, 80%, 100% { opacity: 0.3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+    button.send:disabled { opacity: 0.6; cursor: wait; }
     .bar { padding: 6px 10px; border-top: 1px solid #e2e8f0; background: #fff; display: flex; justify-content: space-between; gap: 6px; }
     .bar button { border: 1px solid #cbd5e1; background: #f8fafc; padding: 4px 9px; border-radius: 8px; font-size: 0.75rem; cursor: pointer; }
     .bar select { border: 1px solid #cbd5e1; background: #fff; padding: 4px 6px; border-radius: 8px; font-size: 0.75rem; }
@@ -65,56 +72,170 @@
     // Giriş/çıkış değiştiyse eski görüşme sürdürülmez: misafir görüşmesi müşteriye, müşteri görüşmesi misafire geçmez.
     if (ticketId && (customerToken !== "") !== boundBefore) { ticketId = ""; sessionStorage.removeItem("hn_embed_" + key); }
     async function post(p, d) {
-      const r = await fetch(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) });
-      return r.json();
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 35000);
+      try {
+        const r = await fetch(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d), signal: ctrl.signal });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok && !data.messages) throw new Error(data.detail || "Sunucu yanıt vermedi.");
+        return data;
+      } finally { clearTimeout(timer); }
     }
     // "Yeni" görüşme: imzalı müşteri anahtarı tek kullanımlıktır; giriş yapmış müşterinin yeni görüşmesi önceki görüşmenin bağını sunucuda devralır.
     let continueFrom = "";
     let tokenUsed = false;
-    async function sync(extra = {}) {
-      if (!ticketId) {
-        const body = { key };
-        if (customerToken && !tokenUsed) body.customerToken = customerToken;
-        else if (continueFrom) body.continueFrom = continueFrom;
-        const s = await post("/api/widget/start", body);
-        tokenUsed = tokenUsed || !!body.customerToken; continueFrom = "";
-        ticketId = s.ticketId;
-        sessionStorage.setItem("hn_embed_" + key, ticketId);
-        sessionStorage.setItem("hn_embed_cust_" + key, s.customer ? "1" : "0");
+    let renderedCount = 0;
+    let sending = false;
+    let streamTimer = null;
+
+    function fillMessageText(bubble, text, isCustomer) {
+      if (isCustomer) { bubble.append(document.createTextNode(text)); return; }
+      const re = /(→ )?(https?:\/\/[^\s)]*[^\s).,;:!?])/g; let last = 0, mm;
+      while ((mm = re.exec(text))) {
+        bubble.append(document.createTextNode(text.slice(last, mm.index) + (mm[1] || "")));
+        const own = parentOrigin && mm[2].startsWith(parentOrigin + "/");
+        bubble.append(Object.assign(document.createElement("a"), { href: mm[2], textContent: mm[1] ? "sayfayı aç" : mm[2], target: own ? "_top" : "_blank", rel: "noopener noreferrer" }));
+        last = mm.index + mm[0].length;
       }
-      const d = await post("/api/widget/chat", { key, ticketId, ...extra });
-      if (extra.message !== undefined) shopCards(d.products || []);
-      document.getElementById("st-sub").textContent = d.state === "TEMSILCI" ? "Müşteri temsilcisi bağlı" : d.state === "AI" ? "NestAI çevrimiçi" : "Görüşme tamamlandı";
-      document.getElementById("res-btn").hidden = d.state !== "AI";
-      document.getElementById("rating-select").hidden = d.state === "AI";
-      if (d.rating) document.getElementById("rating-select").value = String(d.rating);
-      const m = document.getElementById("msgs");
-      m.replaceChildren();
-      for (const x of d.messages || []) {
-        const bubble = document.createElement("div");
-        bubble.className = `b ${x.sender === 'Müşteri' ? 'u' : 'm'}`;
-        const sender = document.createElement("strong");
-        sender.textContent = `${["HelpNest AI", "Politika Modeli"].includes(x.sender) ? "NestAI" : x.sender}: `;
-        bubble.append(sender);
-        // Prompt 05: "Kaynak: Sayfa → https://…" bağlantısı tıklanabilir (sunucu yalnızca mağazanın kendi alan adını yazar).
-        // Asistan mesajındaki http(s) adresleri tıklanabilir: "Kaynak: Sayfa → adres" → "sayfayı aç"; giriş adresi gibi diğerleri kendi metniyle.
-        // Mağazanın kendi adresleri aynı pencerede (_top) açılır, diğerleri yeni sekmede. Metin her zaman metin düğümü olarak yazılır (HTML yorumlanmaz).
-        const text = x.message || "";
-        if (x.sender === "Müşteri") bubble.append(document.createTextNode(text));
-        else {
-          const re = /(→ )?(https?:\/\/[^\s)]*[^\s).,;:!?])/g; let last = 0, mm;
-          while ((mm = re.exec(text))) {
-            bubble.append(document.createTextNode(text.slice(last, mm.index) + (mm[1] || "")));
-            const own = parentOrigin && mm[2].startsWith(parentOrigin + "/");
-            bubble.append(Object.assign(document.createElement("a"), { href: mm[2], textContent: mm[1] ? "sayfayı aç" : mm[2], target: own ? "_top" : "_blank", rel: "noopener noreferrer" }));
-            last = mm.index + mm[0].length;
-          }
-          bubble.append(document.createTextNode(text.slice(last)));
+      bubble.append(document.createTextNode(text.slice(last)));
+    }
+
+    function buildBubble(x) {
+      const bubble = document.createElement("div");
+      bubble.className = `b ${x.sender === 'Müşteri' ? 'u' : 'm'}`;
+      const sender = document.createElement("strong");
+      sender.textContent = `${["HelpNest AI", "Politika Modeli"].includes(x.sender) ? "NestAI" : x.sender}: `;
+      bubble.append(sender);
+      // Prompt 05: "Kaynak: Sayfa → https://…" bağlantısı tıklanabilir (sunucu yalnızca mağazanın kendi alan adını yazar).
+      // Asistan mesajındaki http(s) adresleri tıklanabilir: "Kaynak: Sayfa → adres" → "sayfayı aç"; giriş adresi gibi diğerleri kendi metniyle.
+      // Mağazanın kendi adresleri aynı pencerede (_top) açılır, diğerleri yeni sekmede. Metin her zaman metin düğümü olarak yazılır (HTML yorumlanmaz).
+      fillMessageText(bubble, x.message || "", x.sender === "Müşteri");
+      return bubble;
+    }
+
+    // Yeni gelen NestAI yanıtını kelime kelime akışlı göster (linkler tamamlanınca tıklanabilir düğüme dönüşür).
+    function streamBubble(bubble, senderNode, fullText, container) {
+      if (streamTimer) { clearInterval(streamTimer); streamTimer = null; }
+      const words = fullText.split(/(\s+)/);
+      if (words.length <= 4) {
+        bubble.replaceChildren(senderNode);
+        fillMessageText(bubble, fullText, false);
+        container.scrollTop = container.scrollHeight;
+        return;
+      }
+      const span = document.createElement("span");
+      bubble.replaceChildren(senderNode, span);
+      let idx = 0;
+      const step = Math.max(1, Math.ceil(words.length / 28));
+      streamTimer = setInterval(() => {
+        idx = Math.min(words.length, idx + step);
+        span.textContent = words.slice(0, idx).join("");
+        container.scrollTop = container.scrollHeight;
+        if (idx >= words.length) {
+          clearInterval(streamTimer); streamTimer = null;
+          bubble.replaceChildren(senderNode);
+          fillMessageText(bubble, fullText, false);
+          container.scrollTop = container.scrollHeight;
         }
-        m.appendChild(bubble);
+      }, 24);
+    }
+
+    function removeTransient(m) {
+      m.querySelectorAll("[data-temp='1']").forEach(el => el.remove());
+    }
+
+    function showPending(m, userText) {
+      removeTransient(m);
+      if (userText) {
+        const ub = buildBubble({ sender: "Müşteri", message: userText });
+        ub.dataset.temp = "1";
+        m.appendChild(ub);
       }
+      const tb = document.createElement("div");
+      tb.className = "b m typing";
+      tb.dataset.temp = "1";
+      tb.innerHTML = '<span>NestAI yazıyor</span><span class="dots"><span></span><span></span><span></span></span>';
+      m.appendChild(tb);
       m.scrollTop = m.scrollHeight;
-      if (d.action === "return_form") openReturnForm();
+    }
+
+    async function sync(extra = {}) {
+      const isUserAction = extra.message !== undefined || extra.faqId !== undefined;
+      if (isUserAction && sending) return;
+      const m = document.getElementById("msgs");
+      const sendBtn = document.querySelector("button.send");
+      const inputEl = document.getElementById("q");
+      if (isUserAction) {
+        sending = true;
+        sendBtn.disabled = true;
+        showPending(m, extra.message || "");
+      }
+      try {
+        if (!ticketId) {
+          const body = { key };
+          if (customerToken && !tokenUsed) body.customerToken = customerToken;
+          else if (continueFrom) body.continueFrom = continueFrom;
+          const s = await post("/api/widget/start", body);
+          tokenUsed = tokenUsed || !!body.customerToken; continueFrom = "";
+          ticketId = s.ticketId;
+          renderedCount = 0;
+          sessionStorage.setItem("hn_embed_" + key, ticketId);
+          sessionStorage.setItem("hn_embed_cust_" + key, s.customer ? "1" : "0");
+        }
+        const d = await post("/api/widget/chat", { key, ticketId, ...extra });
+        if (extra.message !== undefined) shopCards(d.products || []);
+        if (Array.isArray(d.cartSync) && d.cartSync.length > 0) syncStoreCart(d.cartSync);
+        document.getElementById("st-sub").textContent = d.state === "TEMSILCI" ? "Müşteri temsilcisi bağlı" : d.state === "AI" ? "NestAI çevrimiçi" : "Görüşme tamamlandı";
+        document.getElementById("res-btn").hidden = d.state !== "AI";
+        document.getElementById("rating-select").hidden = d.state === "AI";
+        if (d.rating) document.getElementById("rating-select").value = String(d.rating);
+        const list = d.messages || [];
+        removeTransient(m);
+        const nearBottom = m.scrollHeight - m.scrollTop - m.clientHeight < 60;
+        if (list.length < renderedCount) {
+          m.replaceChildren();
+          renderedCount = 0;
+        }
+        if (list.length > renderedCount) {
+          const added = list.slice(renderedCount);
+          for (let i = 0; i < added.length; i++) {
+            const x = added[i];
+            const isLastBot = isUserAction && i === added.length - 1 && x.sender !== "Müşteri";
+            if (isLastBot) {
+              const bubble = document.createElement("div");
+              bubble.className = "b m";
+              const sender = document.createElement("strong");
+              sender.textContent = `${["HelpNest AI", "Politika Modeli"].includes(x.sender) ? "NestAI" : x.sender}: `;
+              bubble.append(sender);
+              m.appendChild(bubble);
+              streamBubble(bubble, sender, x.message || "", m);
+            } else {
+              m.appendChild(buildBubble(x));
+            }
+          }
+          renderedCount = list.length;
+          if (isUserAction || nearBottom) m.scrollTop = m.scrollHeight;
+        }
+        if (d.action === "return_form") openReturnForm();
+      } catch (err) {
+        removeTransient(m);
+        if (isUserAction) {
+          const eb = document.createElement("div");
+          eb.className = "b m";
+          eb.dataset.temp = "1";
+          eb.textContent = err?.name === "AbortError"
+            ? "Yanıt biraz gecikti, lütfen mesajınızı tekrar gönderin."
+            : (err?.message || "Bağlantı sorunu oluştu, tekrar deneyin.");
+          m.appendChild(eb);
+          m.scrollTop = m.scrollHeight;
+        }
+      } finally {
+        if (isUserAction) {
+          sending = false;
+          sendBtn.disabled = false;
+          inputEl.focus();
+        }
+      }
     }
     // Prompt 06: ürün kartları ve sepete ekleme. Çerçeve mağazanın sepetine erişemez: imzalı belirteç, sayfanın kökenine postMessage ile
     // gönderilir; eklentinin vitrin betiği imzayı WordPress'te doğrular ve WooCommerce Store API'siyle ekler. Fiyat tarayıcıdan gönderilmez.
@@ -148,10 +269,25 @@
       no.onclick = async () => { row.remove(); await post("/api/widget/cart-event", { key, ticketId, productId: s.product.id, kind: "oneri_red" }); shopNote("Tamam, önermeyeceğim."); };
       row.append(t, yes, no); shopBox().prepend(row); shopBox().classList.add("open");
     }
+    const syncWaiters = new Map();
+    // Sohbette sepete eklenen ürünleri mağazanın gerçek WooCommerce sepetine sırayla aktarır (widget kapansa da sepette görünür).
+    async function syncStoreCart(tokens) {
+      if (!parentOrigin || window.parent === window) return;
+      for (const token of tokens) {
+        if (!token) continue;
+        await new Promise((resolve) => {
+          const timer = setTimeout(() => { syncWaiters.delete(token); resolve(); }, 3000);
+          syncWaiters.set(token, () => { clearTimeout(timer); syncWaiters.delete(token); resolve(); });
+          window.parent.postMessage({ type: "helpnest-cart-add", token }, parentOrigin);
+        });
+      }
+    }
     window.addEventListener("message", async (e) => {
       if (!parentOrigin || e.origin !== parentOrigin || e.source !== window.parent) return;
       const d = e.data || {};
-      if (d.type !== "helpnest-cart-result" || typeof d.token !== "string" || !pending.has(d.token)) return;
+      if (d.type !== "helpnest-cart-result" || typeof d.token !== "string") return;
+      if (syncWaiters.has(d.token)) { syncWaiters.get(d.token)(); return; }
+      if (!pending.has(d.token)) return;
       const p = pending.get(d.token); pending.delete(d.token);
       if (!d.ok) { shopNote(d.error || "Sepete eklenemedi."); return; }
       shopNote(`Sepete eklendi: ${p.name}`);
@@ -237,7 +373,8 @@
     document.getElementById("rating-select").onchange = e => { if (e.target.value) sync({ rating: Number(e.target.value) }); };
     document.getElementById("new-btn").onclick = () => {
       if (sessionStorage.getItem("hn_embed_cust_" + key) === "1") continueFrom = ticketId;
-      sessionStorage.removeItem("hn_embed_" + key); ticketId = "";
+      sessionStorage.removeItem("hn_embed_" + key); ticketId = ""; renderedCount = 0;
+      document.getElementById("msgs").replaceChildren();
       document.getElementById("shop").classList.remove("open"); document.getElementById("ret").classList.remove("open");
       sync();
     };

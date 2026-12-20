@@ -113,10 +113,7 @@ public static partial class StoreApi
 
         public void MapAll()
         {
-            MapStorefront();
             MapConnections();
-            MapWidgetChat();
-            MapReturns();
             MapVisionMl();
             MapMerchant();
         }

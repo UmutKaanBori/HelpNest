@@ -59,41 +59,6 @@ public static class Insights
         });
     }
 
-    // ---------- Yorumlar ----------
-    public static async Task<Section> ReviewsAsync(StoreDb db, long store, string root, bool sample, WooCommerceConnector? woo, DateTime today, CancellationToken ct)
-    {
-        var model = ReviewAnalyzer.TryLoad(root, out var status);
-        if (model == null) return new("yetersiz", "Yorum modeli yüklenemedi: " + status, null);
-        List<ReviewIn> reviews; var returns = new Dictionary<long, (int, int)>();
-        if (sample)
-        {
-            var s = LoadSample(root);
-            reviews = s.GetProperty("reviews").EnumerateArray().Select(r => new ReviewIn(r.GetProperty("product_id").GetInt64(), r.GetProperty("product").GetString()!, r.GetProperty("text").GetString()!,
-                today.AddDays(-r.GetProperty("offset").GetInt32()), r.GetProperty("rating").GetInt32())).ToList();
-            foreach (var p in s.GetProperty("damaged_returns").EnumerateObject()) returns[long.Parse(p.Name)] = (p.Value[0].GetInt32(), p.Value[1].GetInt32());
-        }
-        else
-        {
-            if (woo == null) return new("yetersiz", "Yorumlar WooCommerce bağlantısı gerektirir.", null);
-            reviews = await woo.ListReviewsAsync(today.AddDays(-60), 20, ct);
-            WooReturns.EnsureSchema(db);
-            foreach (var r in db.Rows("""
-                SELECT product_id, sum(CASE WHEN created_at >= datetime('now','-30 days') THEN 1 ELSE 0 END) now_n,
-                       sum(CASE WHEN created_at < datetime('now','-30 days') AND created_at >= datetime('now','-60 days') THEN 1 ELSE 0 END) before_n
-                FROM hn.woo_returns WHERE store_id=$p0 AND reason IN ('curuk','ezik') GROUP BY product_id
-                """, store)) returns[Convert.ToInt64(r["product_id"])] = ((int)Convert.ToInt64(r["now_n"]), (int)Convert.ToInt64(r["before_n"]));
-        }
-        int last30 = reviews.Count(r => r.At > today.AddDays(-30));
-        if (last30 < 10) return new("yetersiz", $"Yorum analizi için son 30 günde en az 10 yorum gerekir; {last30} yorum var.", null);
-        var sum = model.Summarize(reviews, today, returns);
-        return new("tamam", null, new
-        {
-            model = new { name = "review-model", version = model.Version, type = model.Kind }, total = last30,
-            products = sum.Select(s => new { s.ProductId, s.Product, s.Count, s.Negative, previousNegative = s.PreviousNegative, topTopic = s.TopTopic == "" ? "" : ReviewAnalyzer.TopicNames[s.TopTopic], s.TopTopicCount,
-                examples = s.Examples.Select(e => new { text = e.Text, topics = e.Topics.Select(t => ReviewAnalyzer.TopicNames[t]) }), returnsDamaged = s.ReturnsDamaged, previousReturnsDamaged = s.PreviousReturnsDamaged, s.Combined, s.Sentence }),
-        });
-    }
-
     // ---------- Talep ----------
     public static async Task<Section> DemandAsync(StoreDb db, long store, string root, bool sample, WooCommerceConnector? woo, DateTime today, CancellationToken ct, Func<StoreDb>? openDb = null)
     {
@@ -164,7 +129,7 @@ public static class Insights
     }
 
     // ---------- Özet ----------
-    public static List<string> Summary(Section q, Section r, Section d, object sales)
+    public static List<string> Summary(Section q, Section d, object sales)
     {
         var lines = new List<string>();
         if (q.State == "tamam" || q.Data != null)
@@ -177,12 +142,6 @@ public static class Insights
             if (teach.ValueKind == JsonValueKind.Object) lines.Add($"'{teach.GetProperty("name").GetString()}' sorularının %{teach.GetProperty("unansweredRate").GetDouble() * 100:0}'i cevapsız kalıyor; asistana öğretin.");
         }
         else if (q.Reason != null) lines.Add(q.Reason);
-        if (r.State == "tamam")
-        {
-            var p = JsonSerializer.SerializeToElement(r.Data, Web).GetProperty("products").EnumerateArray().FirstOrDefault();
-            if (p.ValueKind == JsonValueKind.Object) lines.Add(p.GetProperty("sentence").GetString()!);
-        }
-        else if (r.Reason != null) lines.Add(r.Reason);
         if (d.State == "tamam")
         {
             var dj = JsonSerializer.SerializeToElement(d.Data, Web);

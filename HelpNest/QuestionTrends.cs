@@ -99,10 +99,22 @@ public static class QuestionTrends
         var tr = CultureInfo.GetCultureInfo("tr-TR");
         foreach (Match m in Regex.Matches(text, @"\p{L}+"))
         {
-            string disp = m.Value.ToLower(tr), folded = ReviewAnalyzer.Normalize(disp);
+            string disp = m.Value.ToLower(tr), folded = NormalizeWord(disp);
             if (folded.Length < 4 || TurkishText.Tokens(folded).Count == 0) continue;
             yield return (folded.Length > 5 ? folded[..5] : folded, disp);
         }
+    }
+
+    static string NormalizeWord(string text)
+    {
+        var sb = new System.Text.StringBuilder(text.Length);
+        foreach (char raw in text)
+        {
+            char ch = raw switch { 'İ' => 'i', 'I' => 'i', _ => char.ToLowerInvariant(raw) };
+            ch = ch switch { 'ç' => 'c', 'ğ' => 'g', 'ı' => 'i', 'ö' => 'o', 'ş' => 's', 'ü' => 'u', 'â' => 'a', 'î' => 'i', 'û' => 'u', _ => ch };
+            sb.Append(ch is >= 'a' and <= 'z' or >= '0' and <= '9' ? ch : ' ');
+        }
+        return string.Join(' ', sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
 
     /// <summary>Küme adı: küme içinde sık, diğer kümelerde seyrek kelimeler (en çok 2; özgün yazımla) ve en temsilî 3 mesaj (örnek olarak ayrıca gösterilir).</summary>

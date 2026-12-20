@@ -239,6 +239,7 @@ sealed partial class HelpNestEndpoints
             string? widgetAction = null;
             string? smartAnswer = null;
             List<ShopAssistant.ProductCard>? widgetProducts = null;
+            List<string>? widgetCartSync = null;
 
             using (var tcmd = db.CreateCommand())
             {
@@ -431,6 +432,8 @@ sealed partial class HelpNestEndpoints
                                     agentDb, st.Value.StoreId, ticketId, agentUid, cleanMsg, agentWoo, projectRoot, st.Value.StoreName, ct);
                                 if (wooAgentTurn.Handled && wooAgentTurn.Products != null)
                                     widgetProducts = wooAgentTurn.Products;
+                                if (wooAgentTurn.Handled && wooAgentTurn.CartSyncTokens is { Count: > 0 })
+                                    widgetCartSync = wooAgentTurn.CartSyncTokens;
                             }
                         }
                         catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
@@ -481,8 +484,7 @@ sealed partial class HelpNestEndpoints
                         }
                         catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
                     }
-                    string? catalogAnswer = smartAnswer ?? (sitePred != null || humanRequested || pendingReason != "" || orderReply != null || quick != null || productMiss != null || ShopAssistant.LooksLikePolicyQuestion(cleanMsg) || !listProducts() ? null : await AnonymousCatalogService.TryAnswerAsync(
-                        st.Value.StoreId, cleanMsg, widgetResolver, ct));
+                    string? catalogAnswer = smartAnswer;
                     if (orderReply?.Tool == "return_form") widgetAction = "return_form";
                     // Prompt 05: mağaza site sayfalarını öğrendiyse politika sorusu ortak cevaplayıcıdan (PDF + site, hibrit arama,
                     // cevaplanabilirlik, sadakat, çelişki ve talimat denetimi). Cevap yoksa eski akış aynen sürer.
@@ -555,12 +557,12 @@ sealed partial class HelpNestEndpoints
                             .ToArray();
                         string context = chunks.Length > 0 ? string.Join("\n", chunks) : "Mağaza adı: " + st.Value.StoreName;
                         string sys = $"Sen {st.Value.StoreName} mağazasının Türkçe müşteri destek asistanı NestAI'sın. " +
-                                     "Müşteriye nazik, kısa ve net Türkçe yanıt ver. Verilen mağaza bilgilerini kullan; sipariş/iade işlemi gerekiyorsa hesabına giriş yapmasını veya ilgili ifadeyi yazmasını söyle.";
+                                     "Yalnızca verilen mağaza bilgisindeki olguları kullanarak 1-2 cümlelik kısa, net ve doğal Türkçe yanıt ver; bilgi yoksa uydurma.";
                         var llmReply = await llmProvider.CompleteAsync(sys, $"Mağaza bilgisi:\n{context}\n\nMüşteri mesajı: {cleanMsg}", [], ct);
                         string free = llmReply?.Content?.Trim() ?? "";
                         if (chunks.Length > 0 && free.Length is > 0 and <= 600 && !free.Contains("http", StringComparison.OrdinalIgnoreCase) && !SiteKnowledge.LooksLikeInstruction(free)
-                            && Faithfulness.Check(free, chunkRows.Select(c => c.ChunkText), null, out _) && Rephraser.Grounded(free, chunkRows.Select(c => c.ChunkText)))
-                            pred = new PolicyPrediction(false, "", "NestLM (mağaza belgelerinden)", free, 0.85);
+                            && Faithfulness.Check(free, chunkRows.Select(c => c.ChunkText), null, out _))
+                            pred = new PolicyPrediction(false, "", "Mağaza Belgeleri · NestLM", free, 0.85);
                     }
 
                     if (pred.Escalate && !acceptedHandoff)
@@ -578,9 +580,10 @@ sealed partial class HelpNestEndpoints
 
                     if (!pred.Escalate)
                     {
+                        bool showSource = pred.CategoryTitle is not ("NestAI" or "Karşılama" or "Sipariş" or "Temsilci" or "Adres" or "Adres Güncelleme" or "Sipariş İptali");
                         AddMsg(
                             "NestAI",
-                            $"{pred.Answer}\n(Kaynak: {pred.CategoryTitle} · Güven: %{Math.Round(pred.Confidence * 100)})",
+                            showSource ? $"{pred.Answer}\n(Kaynak: {pred.CategoryTitle})" : pred.Answer,
                             pred.CategoryTitle,
                             pred.Confidence
                         );
@@ -703,6 +706,7 @@ sealed partial class HelpNestEndpoints
                 escalationReason,
                 action = widgetAction,
                 products = widgetProducts?.Select(p => new { id = p.Id, name = p.Name, priceKurus = p.PriceKurus, inStock = p.InStock, quantity = p.Quantity, token = p.Token }),
+                cartSync = widgetCartSync,
                 messages = allMessages
             });
         }

@@ -29,9 +29,13 @@ if errorlevel 1 (
   start "NestLM" cmd /k "%~dp0pencere-2-yerel-model.bat"
   echo       Ayri pencerede aciliyor; model yuklenene kadar bekleniyor ^(en fazla 3 dk^)...
   powershell -NoProfile -Command "for ($i = 0; $i -lt 90; $i++) { try { Invoke-RestMethod http://127.0.0.1:8080/health -TimeoutSec 2 | Out-Null; exit 0 } catch { Start-Sleep 2 } }; exit 1"
-  if errorlevel 1 echo       UYARI: NestLM yanit vermedi; HelpNest dil modelsiz calisir. NestLM penceresindeki hataya bakin.
+  if errorlevel 1 (
+    echo       UYARI: NestLM yanit vermedi; HelpNest dil modelsiz calisir. NestLM penceresindeki hataya bakin.
+  ) else (
+    echo       HAZIR: NestLM sunucusu acildi ^(http://127.0.0.1:8080^).
+  )
 ) else (
-  echo       Zaten acik.
+  echo       Zaten acik ^(http://127.0.0.1:8080^).
 )
 
 echo [2/3] WordPress ^(MySQL 3307 + magaza 8090^)
@@ -52,5 +56,6 @@ echo   WordPress yonetimi:  http://127.0.0.1:8090/wp-admin/
 echo   HelpNest paneli:     http://127.0.0.1:5095
 echo Ilk sohbet sorusundan once yaklasik 30 sn bekleyin. Kapatmak icin: baslat.bat durdur
 start "" "http://127.0.0.1:8090"
+start "" "http://127.0.0.1:8090/wp-admin/"
 start "" "http://127.0.0.1:5095"
 endlocal

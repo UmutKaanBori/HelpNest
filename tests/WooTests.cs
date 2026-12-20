@@ -104,9 +104,6 @@ static class WooTests
             otherOrder = db.Number("SELECT max(id) FROM siparisler");
             db.Execute("INSERT INTO ledger VALUES($p0,'order:'||$p1,-12050)", me, myOrder);
         }
-        string ManavMoney() { using var db = Open(); return db.Text("SELECT count(*)||':'||coalesce(sum(kurus),0) FROM ledger") + "|" + db.Text("SELECT group_concat(durum) FROM siparisler"); }
-        await Contract("demo", new ManavConnector(Open), storeId, me, myOrder, otherOrder, ManavMoney);
-
         WooCommerceConnector.ResetBreakers();
         WooCommerceConnector.BaseDelay = TimeSpan.FromMilliseconds(1);
         var fake = new WooFake();

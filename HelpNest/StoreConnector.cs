@@ -1,6 +1,49 @@
-﻿using System.Text.Json;
+﻿using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
 
 namespace HelpNestApp;
+
+public static class StoreUrlValidator
+{
+    public static string ValidateAndNormalizeBaseUrl(string rawUrl)
+    {
+        if (string.IsNullOrWhiteSpace(rawUrl))
+            throw new StoreError(400, "Mağaza API adresi boş olamaz.");
+
+        if (!Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            throw new StoreError(400, "Mağaza API adresi geçerli bir http veya https URL olmalıdır.");
+
+        if (!string.IsNullOrEmpty(uri.UserInfo))
+            throw new StoreError(400, "API adresinde kullanıcı bilgisi (user:pass) bulunamaz.");
+
+        if (!IsAllowedHost(uri.Host))
+            throw new StoreError(400, "Güvenlik politikası gereği dahili/yerel ağ adreslerine bağlanılamaz.");
+
+        return uri.ToString().TrimEnd('/');
+    }
+
+    static bool IsAllowedHost(string host)
+    {
+        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)) return true;
+        if (IPAddress.TryParse(host, out var ip))
+        {
+            if (IPAddress.IsLoopback(ip) || ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal)
+                return ip.Equals(IPAddress.Loopback) || ip.Equals(IPAddress.IPv6Loopback);
+            byte[] bytes = ip.GetAddressBytes();
+            if (ip.AddressFamily == AddressFamily.InterNetwork)
+            {
+                if (bytes[0] == 10 || bytes[0] == 127 || bytes[0] == 0) return false;
+                if (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) return false;
+                if (bytes[0] == 192 && bytes[1] == 168) return false;
+                if (bytes[0] == 169 && bytes[1] == 254) return false;
+            }
+            return true;
+        }
+        return !host.EndsWith(".local", StringComparison.OrdinalIgnoreCase) && !host.EndsWith(".internal", StringComparison.OrdinalIgnoreCase);
+    }
+}
 
 // Bir mağaza bağlayıcısının hangi işlemleri desteklediğini tutan bayraklar.
 [Flags]

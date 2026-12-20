@@ -8,9 +8,7 @@ namespace HelpNestApp;
 public static class WidgetSmallTalk
 {
     public const string Capabilities =
-        "Ürün fiyatı ve stoğu, ürün önerisi (ör. \"salata için ne alayım\"), kargo, teslimat, ödeme ve iade kuralları hakkında yardımcı olabilirim. " +
-        "Mağazada giriş yaptıysanız sipariş durumunuzu sorabilir, fotoğraflı iade talebi açabilir ve iade taleplerinizin durumunu görebilirsiniz. " +
-        "Para iadesi ve sipariş iptalini bu sohbetten yapamıyorum; gerekirse sizi bir temsilciye aktarırım.";
+        "Ürün fiyatı, sipariş, kargo ve iade konularında yardımcı olabilirim. Nasıl yardımcı olayım?";
     static readonly Regex Greeting = new(@"^((merhaba\w*|selam\w*|mrb|slm|hey|gunaydin|iyi\s+(gunler|aksamlar|geceler)|kolay\s+gelsin|nasilsin\w*|naber|nbr|ne\s+haber|napiyor\w*|ne\s+yapiyorsun\w*)\s*)+$", RegexOptions.Compiled);
     static readonly Regex Help = new(@"^(neler?\s+yapabilir\w*|ne\s+ise\s+yarar\w*|yardim(\s+(eder\s+misin\w*|lazim|istiyorum|edebilir\s+misin\w*))?|nasil\s+yardimci\s+olabilir\w*|komutlar\w*|ne(ler)?\s+sorabilirim|sen\s+kimsin|kimsin|bot\s+mu(sun)?|yapay\s+zeka\s+misin|menu)$", RegexOptions.Compiled);
     static readonly Regex Thanks = new(@"^((cok\s+)?(tesekkur\w*|sag\s*ol\w*|eyvallah|tamamdir|super|harika|anladim|tamam\s+tesekkur\w*)\s*)+$", RegexOptions.Compiled);

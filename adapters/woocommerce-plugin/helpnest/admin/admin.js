@@ -611,7 +611,7 @@
 		const ex = r.experiment || {}, sh = ex.shown || {}, ho = ex.holdout || {};
 		const rate = (g) => g.sessions ? `%${(g.cartRate * 100).toFixed(1)} (${g.cartedSessions}/${g.sessions} oturum; %95 aralık %${(g.ci[0] * 100).toFixed(1)}–%${(g.ci[1] * 100).toFixed(1)})` : "veri yok";
 		const kinds = { sohbet_sepet: "Doğrudan sohbetten eklenen", oneri_kabul: "Öneri kabul edilen" };
-		const q = d.questions, rv = d.reviews, dm = d.demand;
+		const q = d.questions, dm = d.demand;
 
 		const questions = q.data ? `${q.state !== "tamam" ? empty(q.reason) : ""}
 			${(q.data.signals || []).map((s) => `<div class="notice notice-warning inline"><p><strong>${esc(s.text)}</strong></p>
@@ -622,10 +622,6 @@
 				<td>${sampleOn ? "" : `<button class="button button-small" data-rename="${c.id}" data-name="${esc(c.name)}">Adı değiştir</button>`}</td></tr>`).join("")}</tbody></table>
 			${q.data.proposal ? `<div class="notice notice-info inline"><p>Hiçbir konuya uymayan ${q.data.proposal.size} yeni mesaj benzer: <strong>${esc(q.data.proposal.name)}</strong> adlı yeni bir konu ekleyelim mi? <button class="button button-small" id="hn-accept-cluster">Konuyu ekle</button></p></div>` : ""}
 			<p class="description">${esc(q.data.method.note)} Küme merkezleri sabittir; konular haftadan haftaya kaymaz.</p>` : empty(q.reason);
-
-		const reviews = rv.data ? `<p class="description">Son 30 günde ${rv.data.total} yorum. Model: ${esc(rv.data.model.type)} (${esc(rv.data.model.version)}).</p>
-			<ul class="ul-disc">${rv.data.products.map((p) => `<li${p.combined ? ' style="font-weight:600"' : ""}>${esc(p.sentence)}
-				<details><summary class="description">Örnek olumsuz yorumlar</summary>${(p.examples || []).map((e) => `<blockquote>${esc(e.text)}<br><span class="description">Konu: ${esc((e.topics || []).join(", ") || "—")}</span></blockquote>`).join("") || "<p class='description'>Olumsuz yorum yok.</p>"}</details></li>`).join("")}</ul>` : empty(rv.reason);
 
 		const demand = dm.data ? `<p class="description">Tahmin tarihi: ${esc(dm.data.tomorrow)} ve sonraki 6 gün (son veri ${esc(dm.data.origin)}). Model: ${esc(dm.data.model.name)} ${esc(dm.data.model.version)}. ${esc(dm.data.note)}</p>
 			${(dm.data.overstock || []).map((w) => `<div class="notice notice-warning inline"><p>${esc(w)}</p></div>`).join("")}
@@ -641,7 +637,6 @@
 			<div class="card helpnest-card" id="hn-summary"><h2>Haftalık özet</h2><ul class="ul-disc">${(d.summary || []).map((x) => `<li>${esc(x)}</li>`).join("") || "<li>Henüz özetlenecek veri yok.</li>"}</ul>
 				<p class="description">Cümleler ölçülen sayılardan kural tabanlı şablonlarla üretilir; dil modeli kullanılmaz. Hiçbir içgörü fiyat, stok ya da kampanyayı değiştirmez; karar sizindir.</p></div>
 			<div class="card helpnest-card" id="hn-q"><h2>Sorular</h2>${questions}</div>
-			<div class="card helpnest-card" id="hn-r"><h2>Yorumlar</h2>${reviews}</div>
 			<div class="card helpnest-card" id="hn-d"><h2>Talep</h2>${demand}</div>
 			<div class="card helpnest-card" id="hn-attr"><h2>Asistanın satışa katkısı (${esc(r.month)})</h2>
 			<p><strong>Bu ay asistan önerisinden ya da sohbetten sonra alınan ürünler: ${r.items} kalem, ${tl(r.totalKurus)}</strong></p>

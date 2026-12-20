@@ -210,6 +210,14 @@ static class WooReturnsTests
             check(await WithImage(Pattern(22), 0.1, 22) == "inceleniyor", "the store's own product photo uploaded as evidence is not auto-approved");
             check(await WithImage([1, 2, 3], 0.1, 23) == "inceleniyor", "an unreadable product image leaves the decision to the owner");
             check(await WithImage(Pattern(24), 0.1, 25) == "onaylandi" && await WithImage(null, 0.1, 26) == "onaylandi", "a real defect photo is still approved at once when the store's product photo looks fresh or is missing");
+            // Farklı ürün fotoğrafı güven eşiğinin üzerinde algılanırsa onaylanmaz ve kısa neden müşteriye gösterilir.
+            var wrongProdAnalysis = new VisionAnalysis(true, "", "rottenbanana", 0.92, "banana", "Muz", true, 0.92, 0.2,
+                [], [new VisionProductScore("banana", "Muz", 0.92, 0.92), new VisionProductScore("tomato", "Domates", 0.04, 0.1)], new ImageQuality(0.5, 0.2, 100, []), 5)
+            { ModelVersion = "test-v1" };
+            var wrongProd = await Auto(wrongProdAnalysis, Pattern(30));
+            string wrongMsg = WooReturns.CustomerMessage(WooReturns.WithQuality(adb, 1, wrongProd.Id, wrongProd.Status));
+            check(wrongProd.Status == "reddedildi" && wrongMsg.Contains("onaylanmadı") && wrongMsg.Contains("Muz") && wrongMsg.Contains("Domates"),
+                $"high-confidence wrong product photo is rejected with short reason ({wrongMsg})");
         }
 
         // 7) Saklama: karar + 180 gün sonra fotoğraflar silinir, kayıt kalır
