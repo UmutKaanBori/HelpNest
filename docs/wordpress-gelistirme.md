@@ -27,7 +27,7 @@ Betik şunları yapar:
 
 Diğer betikler:
 
-- `baslat.ps1`: kurulu siteyi başlatır (MySQL + PHP). `-Durdur` yalnızca bu kurulumun süreçlerini durdurur. `baslat.bat` site kuruluysa bunu arka planda çağırır, kurulu değilse sessizce geçer.
+- `baslat.ps1`: kurulu siteyi başlatır (MySQL + PHP). `-Durdur` yalnızca bu kurulumun süreçlerini durdurur. `baslat.bat` bunu NestLM ve HelpNest ile birlikte çağırır; site kurulu değilse kurulum komutunu gösterir.
 - `sifirla.ps1 -Onayla`: kurulum klasörünü ve `.test-runs\wp-admin.txt` dosyasını siler. Eklenti kaynağı bağlantı olduğu için silinmez.
 - `paketle.py`: `dist/helpnest-<sürüm>.zip` dosyasını üretir. CI'da da çalışır.
 

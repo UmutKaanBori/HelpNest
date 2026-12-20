@@ -1,27 +1,56 @@
 @echo off
 chcp 65001 >nul
+setlocal
 cd /d "%~dp0"
+rem HelpNest demo baslatici: tek tikla NestLM (8080), yerel WordPress (8090) ve HelpNest (5095) acilir.
+rem   baslat.bat          -> hepsini baslatir, magazayi ve paneli tarayicida acar
+rem   baslat.bat durdur   -> HelpNest ve WordPress'i durdurur (NestLM penceresini kendiniz kapatin)
 set DOTNET_CLI_TELEMETRY_OPTOUT=1
 set DOTNET_NOLOGO=1
-rem Yerel demo kolayliklari (otomatik magaza paneli oturumu, gelistirme izleri) yalnizca Development ortaminda acilir.
-if not defined ASPNETCORE_ENVIRONMENT set "ASPNETCORE_ENVIRONMENT=Development"
-rem Yerel NestLM sunucusu (pencere-2-yerel-model.bat) aciksa otomatik baglanir; kapaliysa kural/politika akisina duser.
-if not defined HELPNEST_LLM_BACKEND set "HELPNEST_LLM_BACKEND=llamacpp"
-if not defined HELPNEST_LLM_URL set "HELPNEST_LLM_URL=http://127.0.0.1:8080"
-if not defined HELPNEST_LLM_MODEL set "HELPNEST_LLM_MODEL=helpnest"
-rem NestLM sunumda kullanilir: kural/politika cevaplarini dogallastirir (rephrase). Siparis/iade araclari NestLM ile secilmez.
-if not defined HELPNEST_LLM_MODE set "HELPNEST_LLM_MODE=rephrase"
-rem Yerel WooCommerce anahtari Git'e girmez; varsa yalnizca bu sunucu surecine yuklenir.
-if exist ".test-runs\woocommerce-local-secret.txt" set /p HELPNEST_WOO_CREDENTIALS=<".test-runs\woocommerce-local-secret.txt"
-if exist ".test-runs\models" set "HELPNEST_MODELS_DIR=%CD%\.test-runs\models"
 if exist "%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe" set "PATH=%LOCALAPPDATA%\Microsoft\dotnet;%PATH%"
-rem Yerel WordPress (tools\wp-dev): kuruluysa arka planda baslatilir, kurulu degilse sessizce gecilir.
-if exist "%USERPROFILE%\wp-helpnest\site\wp-config.php" start "" /min powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\wp-dev\baslat.ps1" -Sessiz
-echo HelpNest yonetimi: http://localhost:5090
-echo Demo WordPress magazasi: http://127.0.0.1:8090
-if not exist "HelpNest\obj\project.assets.json" (
-  echo Ilk kurulum icin NuGet paketleri hazirlaniyor...
-  dotnet restore HelpNest/HelpNest.csproj
-  if errorlevel 1 exit /b 1
+
+if /i "%~1"=="durdur" (
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\wp-dev\demo\helpnest-baslat.ps1" -Durdur
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\wp-dev\baslat.ps1" -Durdur
+  echo HelpNest ve WordPress durduruldu. NestLM penceresini kapatarak dil modelini durdurabilirsiniz.
+  exit /b 0
 )
-dotnet run --project HelpNest/HelpNest.csproj --no-launch-profile --no-restore -- --urls "http://127.0.0.1:8000;http://127.0.0.1:5090"
+
+if not exist "%USERPROFILE%\wp-helpnest\site\wp-config.php" (
+  echo Yerel WordPress kurulu degil. Once bir kez, internet varken calistirin:
+  echo   powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo-kur.ps1 -Sifirla -Baglanmadan
+  pause
+  exit /b 1
+)
+
+echo [1/3] NestLM ^(yerel dil modeli, 8080^)
+powershell -NoProfile -Command "try { Invoke-RestMethod http://127.0.0.1:8080/health -TimeoutSec 3 | Out-Null; exit 0 } catch { exit 1 }"
+if errorlevel 1 (
+  start "NestLM" cmd /k "%~dp0pencere-2-yerel-model.bat"
+  echo       Ayri pencerede aciliyor; model yuklenene kadar bekleniyor ^(en fazla 3 dk^)...
+  powershell -NoProfile -Command "for ($i = 0; $i -lt 90; $i++) { try { Invoke-RestMethod http://127.0.0.1:8080/health -TimeoutSec 2 | Out-Null; exit 0 } catch { Start-Sleep 2 } }; exit 1"
+  if errorlevel 1 echo       UYARI: NestLM yanit vermedi; HelpNest dil modelsiz calisir. NestLM penceresindeki hataya bakin.
+) else (
+  echo       Zaten acik.
+)
+
+echo [2/3] WordPress ^(MySQL 3307 + magaza 8090^)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\wp-dev\baslat.ps1"
+
+echo [3/3] HelpNest ^(panel 5095^)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\wp-dev\demo\helpnest-baslat.ps1"
+if errorlevel 1 (
+  echo HATA: HelpNest baslatilamadi. Gunluk: .test-runs\demo-veri\err.log
+  pause
+  exit /b 1
+)
+
+echo.
+echo Hazir.
+echo   Magaza:              http://127.0.0.1:8090
+echo   WordPress yonetimi:  http://127.0.0.1:8090/wp-admin/
+echo   HelpNest paneli:     http://127.0.0.1:5095
+echo Ilk sohbet sorusundan once yaklasik 30 sn bekleyin. Kapatmak icin: baslat.bat durdur
+start "" "http://127.0.0.1:8090"
+start "" "http://127.0.0.1:5095"
+endlocal

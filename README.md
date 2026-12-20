@@ -63,15 +63,11 @@ powershell -ExecutionPolicy Bypass -File tools\wp-dev\sunum-durumu.ps1 -GeriYukl
 
 ## Çalıştırma
 
-Üç pencerede, sırayla:
+Proje klasöründe **`baslat.bat`** dosyasına çift tıklayın. Sırayla NestLM'i (ayrı pencerede, 8080), yerel WordPress'i (8090) ve HelpNest'i (5095) açar, NestLM'i ısıtır ve mağaza ile paneli tarayıcıda açar. NestLM zaten açıksa yeniden başlatmaz; açılamazsa HelpNest dil modelsiz çalışmaya devam eder. İlk sohbet sorusundan önce ~30 sn bekleyin.
 
-```powershell
-.\pencere-2-yerel-model.bat                                                     # 1) NestLM (8080); ilk açılışta modeli indirir
-powershell -ExecutionPolicy Bypass -File tools\wp-dev\baslat.ps1                # 2) MySQL + WordPress (8090)
-powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo\helpnest-baslat.ps1  # 3) HelpNest (5095), NestLM'i ısıtır
-```
+Kapatmak için `baslat.bat durdur` (HelpNest ve WordPress durur), NestLM penceresini de kapatın.
 
-İlk sohbet sorusundan önce ~30 sn bekleyin. Kapatmak için `helpnest-baslat.ps1 -Durdur` ve `baslat.ps1 -Durdur`. NestLM kapalıysa HelpNest dil modelsiz çalışmaya devam eder.
+Parçaları ayrı ayrı başlatmak isterseniz: `pencere-2-yerel-model.bat` (NestLM), `tools\wp-dev\baslat.ps1` (WordPress), `tools\wp-dev\demo\helpnest-baslat.ps1` (HelpNest).
 
 | Ne | Adres |
 | --- | --- |
