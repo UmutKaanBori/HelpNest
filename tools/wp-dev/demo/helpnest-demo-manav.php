@@ -3,7 +3,7 @@
  * Plugin Name: HelpNest demo – Manavınız mağaza deneyimi
  * Description: baslat.bat ile açılan eski "Manavınız" mağazasının müşteri deneyimini demo WooCommerce sitesine taşır:
  *              demo bakiye ile ödeme (yeni hesaba 1.000 TL), iptal ve iadede tutarın bakiyeye dönmesi, üst barda bakiye,
- *              "Çürük çıkarsa sepetinizin tamamı bizden" reklam bandı ve 3 adımlı alışveriş şeridi.
+ *              "Bir tanesi bile çürük çıkarsa, o ürünün tamamı bizden" reklam bandı ve 3 adımlı alışveriş şeridi.
  *              Gerçek para hareketi yoktur; bakiye yalnızca kullanıcı meta verisinde tutulan sanal tutardır. Sunum internetsiz
  *              yapıldığı için dış kaynak (yazı tipi, betik, görsel) yüklenmez.
  *              tools/wp-dev/wp-kur.php demo-manav adımı bu dosyayı wp-content/mu-plugins klasörüne kopyalar. Yalnızca demo içindir.
@@ -167,9 +167,10 @@ add_action( 'woocommerce_rest_insert_shop_order_object', function ( $order, $req
 	if ( ! $item instanceof WC_Order_Item_Product || $order->get_meta( $done ) ) {
 		return;
 	}
-	$qty    = min( (int) $p[3], $item->get_quantity() );
-	$left   = (float) $item->get_total() - (float) $order->get_total_refunded_for_item( $item->get_id() );
-	$amount = round( min( $left, (float) $item->get_total() * $qty / max( 1, $item->get_quantity() ) ), 2 );
+	// Mağaza kuralı: bir ürünün tek parçası bile çürük çıkarsa o ürünün siparişteki tamamı iade edilir (gram hesabı yok);
+	// siparişteki diğer ürünler iade edilmez. Daha önce iade edilen kısım düşülür.
+	$qty    = $item->get_quantity() - absint( $order->get_qty_refunded_for_item( $item->get_id() ) );
+	$amount = round( (float) $item->get_total() - (float) $order->get_total_refunded_for_item( $item->get_id() ), 2 );
 	if ( $qty < 1 || $amount <= 0 ) {
 		return;
 	}
@@ -189,6 +190,29 @@ add_action( 'woocommerce_rest_insert_shop_order_object', function ( $order, $req
 		$order->add_order_note( 'Otomatik iade yapılamadı: ' . $refund->get_error_message() );
 	}
 }, 10, 2 );
+
+// İade formu: çürük/ezik talebinde miktar sorulmaz, ürünün siparişteki miktarının tamamı talep edilir (HelpNest eklentisi
+// formu template_redirect'te işler; bu kanca ondan önce çalışır). Sipariş oturumdaki müşterinin değilse dokunulmaz.
+add_action( 'template_redirect', function () {
+	if ( empty( $_POST['helpnest_return'] ) || ! in_array( $_POST['reason'] ?? '', array( 'curuk', 'ezik' ), true ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		return;
+	}
+	$parts = explode( ':', sanitize_text_field( wp_unslash( $_POST['line'] ?? '' ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+	$order = 2 === count( $parts ) ? wc_get_order( (int) $parts[0] ) : false;
+	$item  = $order ? $order->get_item( (int) $parts[1] ) : false;
+	if ( $order && $item instanceof WC_Order_Item_Product && (int) $order->get_customer_id() === get_current_user_id() ) {
+		$_POST['quantity'] = (string) $item->get_quantity();
+	}
+}, 1 );
+add_action( 'woocommerce_account_iade-taleplerim_endpoint', function () {
+	?>
+	<p class="hn-iade-kural" id="hn-iade-kural">Bir parçası bile çürük ya da ezik çıkan ürünün <strong>siparişteki tamamı</strong> iade edilir; miktar girmenize gerek yok.</p>
+	<script>
+	document.addEventListener("DOMContentLoaded",function(){var r=document.getElementById("hn-reason"),q=document.getElementById("hn-qty"),n=document.getElementById("hn-iade-kural");if(!r||!q)return;var box=q.closest("p");
+	function t(){var tam=r.value==="curuk"||r.value==="ezik";if(box)box.style.display=tam?"none":"";if(n)n.style.display=tam?"":"none";}r.addEventListener("change",t);t();});
+	</script>
+	<?php
+}, 5 );
 
 // Sepet ve ödeme blokları: ödeme yöntemi derleme adımı olmadan, düz JavaScript ile kaydedilir.
 add_action( 'woocommerce_blocks_payment_method_type_registration', function ( $registry ) {
@@ -316,8 +340,8 @@ function helpnest_demo_manav_bant() {
 	<div class="hn-manav">
 		<div class="promo-banner" role="region" aria-label="Tazelik garantisi">
 			<span class="promo-badge">TAZELİK GARANTİSİ</span>
-			<h2 class="promo-headline">Çürük çıkarsa sepetinizin tamamı bizden!</h2>
-			<p class="promo-sub">Fotoğrafını yükleyin, yapay zekâ incelesin, tutar dakikalar içinde bakiyenize dönsün.</p>
+			<h2 class="promo-headline">Bir tanesi bile çürük çıkarsa, o ürünün tamamı bizden!</h2>
+			<p class="promo-sub">2 kg elmadan tek biri çürükse 2 kg elmanın parasını iade ederiz. Fotoğrafını yükleyin, yapay zekâ incelesin, tutar dakikalar içinde bakiyenize dönsün.</p>
 			<div class="promo-bottom">
 				<ul class="promo-chips">
 					<li>250 TL üzeri <strong>kargo bedava</strong></li>

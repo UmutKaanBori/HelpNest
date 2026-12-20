@@ -461,6 +461,25 @@ if ( 'demo-manav' === $step ) {
 		$c = preg_replace( "/<p>En az sipariş tutarımız 100 TL'dir;[^<]*<\/p>/u", '<p>En az sipariş tutarı yoktur; her tutarda sipariş verebilirsiniz. Kargo ücreti 49,90 TL\'dir, 250 TL ve üzeri siparişlerde kargo ücretsizdir.</p>', $sss->post_content );
 		if ( $c && $c !== $sss->post_content ) { wp_update_post( wp_slash( array( 'ID' => $sss->ID, 'post_content' => $c ) ) ); }
 	}
+	// İade ve Değişim: bu mağazada yapay zekâ onaylı otomatik iade ve "ürünün tamamı" kuralı. demo/sayfalar/iade-ve-degisim.html
+	// testlerin sabit örnek sitesi olduğu için değişmez; yalnızca bu sitede güncellenir.
+	$iade_pg = get_page_by_path( 'iade-ve-degisim' );
+	if ( $iade_pg ) {
+		$html = '<h2>Taze ürünlerde fotoğraflı iade</h2>'
+			. '<p>Teslimden itibaren 48 saat (2 gün) içinde fotoğraflı kalite iade talebi oluşturulabilir.</p>'
+			. '<p>İade talebini Hesabım sayfasındaki İade taleplerim bölümünden ya da sohbet asistanından açabilirsiniz.</p>'
+			. '<p>Her ürün için o ürünü açıkça gösteren en az bir fotoğraf yüklemeniz gerekir; en fazla üç fotoğraf ekleyebilirsiniz.</p>'
+			. '<h2>Çürük ürünün tamamı iade edilir</h2>'
+			. '<p>Bir üründen tek bir parça bile çürük ya da ezik çıkarsa o ürünün siparişteki miktarının tamamının bedelini iade ederiz; gram ya da adet hesabı yapılmaz.</p>'
+			. '<p>Örneğin 2 kg elma, 3 kg muz ve 4 kg patates aldıysanız ve elmalardan biri çürük çıktıysa 2 kg elmanın tamamının bedeli iade edilir; muz ve patates iade edilmez.</p>'
+			. '<h2>Talebiniz nasıl değerlendirilir</h2>'
+			. '<p>Fotoğrafı yapay zekâ inceler; ürün eşleşir ve bozulma görülürse talep beklemeden onaylanır ve tutar demo bakiyenize geri yüklenir.</p>'
+			. '<p>Yapay zekânın emin olamadığı talepleri mağaza ekibimiz inceler.</p>'
+			. '<p>Bozulmuş taze ürünü geri göndermeniz istenmez; fotoğraf yeterlidir.</p>'
+			. '<h2>Değişim</h2>'
+			. '<p>Taze ürünlerde değişim yapılmaz; sorunlu ürün için iade talebi açıp yeni sipariş verebilirsiniz.</p>';
+		wp_update_post( wp_slash( array( 'ID' => $iade_pg->ID, 'post_content' => $html ) ) );
+	}
 	// Kampanyalar sayfası: sohbet asistanı kupon sorularını (HOSGELDIN25, KAL30) siteyi öğrenirken bu sayfadan cevaplar.
 	$kamp = array(
 		'post_title'   => 'Kampanyalar ve Kuponlar',
