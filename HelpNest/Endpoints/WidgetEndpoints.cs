@@ -372,6 +372,7 @@ sealed partial class HelpNestEndpoints
                             catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
                             // "Soğan var mı": katalogda olmayan ürün için site yazısındaki (tarif vb.) geçişe bakılıp "var" denmez.
                             if (KnowledgeRouting.NotSold(cleanMsg, names) is { } notSold) quick = KnowledgeRouting.NotSoldReply(notSold, names);
+                            else if (names.Count > 0 && KnowledgeRouting.WantsCatalog(cleanMsg)) quick = KnowledgeRouting.CatalogReply(names);
                             else if (!KnowledgeRouting.IsShopping(cleanMsg, names))
                             {
                                 siteResult = PolicyAnswerer.Answer(kbDb, db, st.Value.StoreId, 0, cleanMsg, projectRoot, WidgetAnswerability.Value, KnowledgeService.ModeFromEnv(), []);

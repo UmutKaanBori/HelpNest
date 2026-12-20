@@ -46,6 +46,9 @@ static class SiteKnowledgeTests
                   && KnowledgeRouting.NotSold("kargo ne kadar", cat) == null && KnowledgeRouting.NotSold("mercimek çorbası tarifi", cat) == null
                   && KnowledgeRouting.NotSold("balık var mı", cat) == null && KnowledgeRouting.NotSold("soğan var mı", []) == null,
                 "catalogue products, policy questions, recipes and unknown words are not treated as unsold products");
+            check(KnowledgeRouting.WantsCatalog("hangi ürünleriniz var") && KnowledgeRouting.WantsCatalog("neler satıyorsunuz") && KnowledgeRouting.WantsCatalog("meyveleriniz neler")
+                  && !KnowledgeRouting.WantsCatalog("ürünleri nasıl paketliyorsunuz") && !KnowledgeRouting.WantsCatalog("hangi ürünler iade edilir") && !KnowledgeRouting.WantsCatalog("kargo ne kadar"),
+                "a catalogue question lists products; packaging, return and shipping questions do not");
             check(KnowledgeRouting.NotSoldReply("Soğan", cat).StartsWith("Soğan şu an mağazamızda satılmıyor. Satıştaki ürünlerimiz: Elma, Domates, Kudret narı"),
                 "the not-sold reply lists catalogue products without unit text");
         }

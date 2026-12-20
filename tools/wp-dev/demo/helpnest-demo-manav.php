@@ -427,13 +427,17 @@ add_action( 'wp_head', function () {
 	<?php
 } );
 
-// HelpNest eklentisi elle onaylanan iadede "Para iadesini müşteriye siz yapın" der (gerçek mağaza için doğru). Demo bakiyeyle ödenen
-// siparişte tutar kendiliğinden bakiyeye geçtiği için (woocommerce_refund_created kancası) yönetim ekranında yazı buna göre değiştirilir.
+// HelpNest eklentisi elle onaylanan iadede "parayı siz ödersiniz" der (gerçek mağaza için doğru). Demo bakiyeyle ödenen siparişte tutar
+// kendiliğinden bakiyeye geçtiği için (woocommerce_refund_created kancası) yönetim ekranındaki yazılar buna göre değiştirilir.
+add_filter( 'gettext_helpnest', function ( $t ) {
+	return str_replace( 'para otomatik gönderilmez, ödemeyi siz yaparsınız.', 'demo bakiyeyle ödenen siparişte tutar müşterinin bakiyesine kendiliğinden eklenir.', $t );
+} );
 add_action( 'admin_footer', function () {
 	?>
 	<script>
-	(function(){var eski="Para iadesini müşteriye siz yapın.",yeni="Demo bakiyeyle ödenen siparişte tutar müşterinin bakiyesine eklendi.";
-	new MutationObserver(function(){document.querySelectorAll(".helpnest-msg, .notice, p, span, div").forEach(function(e){if(e.childNodes.length===1&&e.firstChild.nodeType===3&&e.textContent.indexOf(eski)>=0){e.textContent=e.textContent.replace(eski,yeni);}});}).observe(document.body,{childList:true,subtree:true,characterData:true});})();
+	(function(){var p=[["Para otomatik gönderilmez ve stok değişmez; müşteriye ödemeyi siz yaparsınız.","Stok değişmez; demo bakiyeyle ödenen siparişte tutar müşterinin bakiyesine kendiliğinden eklenir."],["Para iadesini müşteriye siz yapın.","Demo bakiyeyle ödenen siparişte tutar müşterinin bakiyesine eklendi."]];
+	function fix(){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())){var v=n.nodeValue,o=v;p.forEach(function(x){if(v.indexOf(x[0])>=0)v=v.split(x[0]).join(x[1]);});if(v!==o)n.nodeValue=v;}}
+	fix();new MutationObserver(fix).observe(document.body,{childList:true,subtree:true});})();
 	</script>
 	<?php
 } );
