@@ -63,12 +63,6 @@ public static class PanelApi
     public static void Map(WebApplication app, string root, Func<SqliteConnection> open, Func<HttpRequest, Caller?> storeOf)
     {
         using (var db = open()) EnsureSchema(db);
-        HandoffRiskModel? risk = null; bool riskLoaded = false;
-        double? Risk(string text)
-        {
-            if (!riskLoaded) { risk = HandoffRiskModel.TryLoad(root); riskLoaded = true; }
-            return risk == null || text.Length == 0 ? null : Math.Round(risk.Probability(text), 3);
-        }
 
         // ---------- Gelen Kutusu ----------
         app.MapGet("/api/inbox", (string? status, string? q, HttpRequest req) =>
@@ -80,7 +74,6 @@ public static class PanelApi
                 SELECT t.id, t.customer_name, t.state, t.escalation_reason, t.created_at, t.updated_at,
                   (SELECT message FROM ticket_messages m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) last_message,
                   (SELECT sender FROM ticket_messages m WHERE m.ticket_id=t.id ORDER BY m.id DESC LIMIT 1) last_sender,
-                  (SELECT message FROM ticket_messages m WHERE m.ticket_id=t.id AND m.sender='Müşteri' ORDER BY m.id LIMIT 1) first_customer,
                   (SELECT created_at FROM ticket_messages m WHERE m.ticket_id=t.id AND m.sender='Müşteri' ORDER BY m.id DESC LIMIT 1) last_customer_at,
                   EXISTS(SELECT 1 FROM ticket_messages m WHERE m.ticket_id=t.id AND m.sender='Müşteri Temsilcisi') agent_replied
                 FROM tickets t WHERE t.store_id=$s AND EXISTS(SELECT 1 FROM ticket_messages m WHERE m.ticket_id=t.id AND m.sender='Müşteri')
@@ -108,13 +101,13 @@ public static class PanelApi
                 {
                     id = Convert.ToString(t["id"]), customer = Convert.ToString(t["customer_name"]), status = st, state = Convert.ToString(t["state"]),
                     escalationReason = Convert.ToString(t["escalation_reason"]) ?? "", lastMessage = Convert.ToString(t["last_message"]) ?? "",
-                    waitingMinutes = waitMin, updatedAt = Convert.ToString(t["updated_at"]), risk = Risk(Convert.ToString(t["first_customer"]) ?? ""),
+                    waitingMinutes = waitMin, updatedAt = Convert.ToString(t["updated_at"]),
                 };
             }).Where(t => string.IsNullOrEmpty(status) || t.status == status)
               .Where(t => string.IsNullOrWhiteSpace(q) || textHits!.Contains(t.id ?? "") || trCmp.IndexOf(t.customer + " " + t.lastMessage + " " + t.escalationReason, q.Trim(), ci) >= 0)
-              // Öncelik: temsilci bekleyen > riskli > en yeni
+              // Öncelik: temsilci bekleyen > temsilcide > asistanda > kapalı; aynı grupta en uzun bekleyen, sonra en yeni.
               .OrderBy(t => t.status == "waiting" ? 0 : t.status == "agent" ? 1 : t.status == "ai" ? 2 : 3)
-              .ThenByDescending(t => t.status == "ai" ? t.risk ?? 0 : t.waitingMinutes).ToList();
+              .ThenByDescending(t => t.waitingMinutes).ThenByDescending(t => t.updatedAt).ToList();
             return Results.Ok(new { tickets = list, counts = list.GroupBy(t => t.status).ToDictionary(g => g.Key, g => g.Count()) });
         });
 
@@ -138,14 +131,13 @@ public static class PanelApi
                     if (m["meta"] is string s && s.Length > 0) { try { meta = JsonSerializer.Deserialize<JsonElement>(s); } catch (JsonException) { } }
                     return new { id = Convert.ToInt64(m["id"]), sender = Convert.ToString(m["sender"]), message = Convert.ToString(m["message"]), meta, createdAt = Convert.ToString(m["created_at"]) };
                 }).ToList();
-            string first = msgs.FirstOrDefault(m => m.sender == "Müşteri")?.message ?? "";
             IntentFeedback.EnsureSchema(db);
             var label = Rows(db, "SELECT label FROM intent_feedback WHERE ticket_id=$t", ("$t", ticketId)).FirstOrDefault();
             return Results.Ok(new
             {
                 id = ticketId, customer = Convert.ToString(t["customer_name"]), state = Convert.ToString(t["state"]),
                 escalationReason = Convert.ToString(t["escalation_reason"]) ?? "", contextSummary = Convert.ToString(t["context_summary"]) ?? "",
-                rating = t["rating"], createdAt = Convert.ToString(t["created_at"]), risk = Risk(first), intentLabel = label?["label"], messages = msgs,
+                rating = t["rating"], createdAt = Convert.ToString(t["created_at"]), intentLabel = label?["label"], messages = msgs,
             });
         });
 
