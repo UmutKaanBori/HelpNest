@@ -492,10 +492,6 @@ public sealed class WooCommerceConnector : IStoreConnector
         if (customerId <= 0) throw new StoreError(400, "Doğrulanmış müşteri gerekli.");
         if (items.Count == 0 || items.Any(i => i.Quantity <= 0 || i.Quantity > 100)) throw new StoreError(400, "Sepet geçersiz.");
         var (saved, ship, bill) = await GetCustomerAddressAsync(customerId, ct);
-        // Boş alanlar yollanmaz: yeni kayıt olan müşterinin fatura e-postası "" gelir, WooCommerce bunu "E-posta adresi geçersiz" diye reddeder (HTTP 400).
-        object Addr(JsonElement a) => a.ValueKind == JsonValueKind.Object
-            ? a.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String && p.Value.GetString()!.Trim() != "").ToDictionary(p => p.Name, p => p.Value.GetString()!)
-            : new { };
         var body = new Dictionary<string, object?>
         {
             ["customer_id"] = customerId,
@@ -503,8 +499,8 @@ public sealed class WooCommerceConnector : IStoreConnector
             ["payment_method"] = "helpnest_bakiye",
             ["payment_method_title"] = "Demo bakiye",
             ["set_paid"] = false,
-            ["billing"] = Addr(bill),
-            ["shipping"] = address != "" && address != saved ? new { address_1 = address } : Addr(ship.TryGetProperty("address_1", out _) ? ship : bill),
+            ["billing"] = bill,
+            ["shipping"] = address != "" && address != saved ? new { address_1 = address } : ship.TryGetProperty("address_1", out _) ? ship : bill,
             ["line_items"] = items.Select(i => new { product_id = i.ProductId, quantity = i.Quantity }).ToArray(),
             ["shipping_lines"] = shippingKurus > 0
                 ? new[] { new { method_id = "flat_rate", method_title = "Kargo", total = (shippingKurus / 100m).ToString("0.00", CultureInfo.InvariantCulture) } }
