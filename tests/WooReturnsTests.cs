@@ -38,6 +38,15 @@ static class WooReturnsTests
         }
     }
 
+    sealed class ImageSource(IWooOrderSource inner, byte[]? image) : IWooOrderSource
+    {
+        public Task<WooOrderDetail> GetOrderDetailAsync(long customerId, long orderId, CancellationToken ct = default) => inner.GetOrderDetailAsync(customerId, orderId, ct);
+        public Task AddOrderNoteAsync(long orderId, string note, bool customerNote, CancellationToken ct = default) => inner.AddOrderNoteAsync(orderId, note, customerNote, ct);
+        public Task<(int Customer, int Store)> CountOrdersAsync(long customerId, CancellationToken ct = default) => inner.CountOrdersAsync(customerId, ct);
+        public Task MarkAutoApprovedAsync(long orderId, long returnId, long lineId, int quantity, CancellationToken ct = default) => inner.MarkAutoApprovedAsync(orderId, returnId, lineId, quantity, ct);
+        public Task<byte[]?> ProductImageAsync(long productId, CancellationToken ct = default) => Task.FromResult(image);
+    }
+
     static byte[] Jpeg(Rgb24 color, bool withGps = false)
     {
         using var img = new Image<Rgb24>(96, 96, color);
@@ -185,6 +194,20 @@ static class WooReturnsTests
                 "the store's refund closes the automatic approval and the customer list shows it");
             var reused = await Auto(Analysis(0.9, 0.95), Pattern(6), order: 400, line: 4001, customer: 8);
             check(reused.Status == "inceleniyor", "a photo already used in another order's return is left to the owner");
+            // Ürünün mağaza görseli: model onu da bozuk görüyorsa ya da müşteri onu yüklediyse para iadesi kararı sahibindir.
+            adb.Execute("UPDATE hn.woo_returns SET status='reddedildi'");
+            async Task<string> WithImage(byte[]? image, double catalogRot, int seed)
+            {
+                byte[] photo = Pattern(seed);
+                long id = await WooReturns.CreateAsync(adb, In(300, 3001, [photo]), orders, _ => Analysis(0.9, 0.95), files, 14, DateTimeOffset.UtcNow);
+                string status = await WooReturns.TryAutoApproveAsync(adb, 1, id, new ImageSource(orders, image), default, _ => Analysis(catalogRot, 0.95));
+                Close(id);
+                return status;
+            }
+            check(await WithImage(Pattern(21), 0.93, 20) == "inceleniyor", "if the model also sees the store's own product photo as rotten, the return waits for the owner");
+            check(await WithImage(Pattern(22), 0.1, 22) == "inceleniyor", "the store's own product photo uploaded as evidence is not auto-approved");
+            check(await WithImage([1, 2, 3], 0.1, 23) == "inceleniyor", "an unreadable product image leaves the decision to the owner");
+            check(await WithImage(Pattern(24), 0.1, 25) == "onaylandi" && await WithImage(null, 0.1, 26) == "onaylandi", "a real defect photo is still approved at once when the store's product photo looks fresh or is missing");
         }
 
         // 7) Saklama: karar + 180 gün sonra fotoğraflar silinir, kayıt kalır

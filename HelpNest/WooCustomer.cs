@@ -371,6 +371,8 @@ public static class CustomerOrderAssistant
                 && ShopAssistant.LooksLikeProductQuestion(message))
                 return null;
             if (p.Intent == "create_return" && question && ExtractOrderId(message) == null) return null;
+            // "68 numaralı siparişi göster": iptal sözcüğü yoksa numaralı sipariş sorusu durum sorusudur.
+            if (p.Intent == "cancel_order" && !CancelWord.IsMatch(fm) && ExtractOrderId(message) != null) return "order_status";
             // Niyet modeli alan dışı cümlede de bir niyet seçer ("iş başvurusu yapmak istiyorum" → iade). Mesajda konunun kendi sözcüğü yoksa kişisel araç çalışmaz.
             if (ExtractOrderId(message) == null && (p.Intent == "create_return" && !ReturnWord.IsMatch(fm) && !ShopAssistant.HasComplaint(message)
                 || p.Intent == "order_status" && !OrderCue.IsMatch(fm) && !ArrivalCue.IsMatch(fm)

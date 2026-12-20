@@ -439,7 +439,46 @@ public sealed class WooCommerceConnector : IStoreConnector
         var bill = c.TryGetProperty("billing", out var bi) ? bi : default;
         string addr = Line(ship);
         if (addr == "") addr = Line(bill);
-        return (addr, ship, bill);
+        // Hiç alışveriş etmemiş müşteride fatura e-postası boştur; sipariş e-postaları hesabın adresine gitsin.
+        string? email = c.TryGetProperty("email", out var em) && em.ValueKind == JsonValueKind.String ? em.GetString() : null;
+        return (addr, Filled(ship), Filled(bill, email));
+    }
+
+    /// <summary>Adresin yalnızca dolu alanları: WooCommerce boş e-postayı "geçersiz" sayıp siparişi reddeder (HTTP 400).</summary>
+    static JsonElement Filled(JsonElement address, string? email = null)
+    {
+        var d = new Dictionary<string, string>();
+        if (address.ValueKind == JsonValueKind.Object)
+            foreach (var p in address.EnumerateObject())
+                if (p.Value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(p.Value.GetString())) d[p.Name] = p.Value.GetString()!;
+        if (!string.IsNullOrWhiteSpace(email)) d.TryAdd("email", email);
+        return JsonSerializer.SerializeToElement(d);
+    }
+
+    /// <summary>Ürünün mağazadaki ilk görseli (yoksa null). Yalnızca mağazanın kendi adresinden, en çok 8 MB okunur.</summary>
+    public async Task<byte[]?> ProductImageAsync(long productId, CancellationToken ct = default)
+    {
+        var p = await GetAsync($"products/{productId}", ct);
+        if (p.ValueKind != JsonValueKind.Object || !p.TryGetProperty("images", out var imgs) || imgs.ValueKind != JsonValueKind.Array || imgs.GetArrayLength() == 0
+            || !imgs[0].TryGetProperty("src", out var src) || !Uri.TryCreate(src.GetString(), UriKind.Absolute, out var url)
+            || url.GetLeftPart(UriPartial.Authority) != new Uri(_baseUrl).GetLeftPart(UriPartial.Authority)) return null;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(AttemptTimeout);
+        try
+        {
+            using var res = await _http.GetAsync(Transport(url), HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            if (!res.IsSuccessStatusCode) throw new StoreError(502, $"Ürün görseli okunamadı: HTTP {(int)res.StatusCode}.");
+            using var body = await res.Content.ReadAsStreamAsync(timeout.Token);
+            using var ms = new MemoryStream();
+            var buffer = new byte[81920];
+            for (int n; (n = await body.ReadAsync(buffer, timeout.Token)) > 0;)
+            {
+                ms.Write(buffer, 0, n);
+                if (ms.Length > 8 * 1024 * 1024) throw new StoreError(502, "Ürün görseli çok büyük.");
+            }
+            return ms.ToArray();
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new StoreError(503, "Ürün görseli zaman aşımı."); }
     }
 
     /// <summary>
@@ -462,7 +501,7 @@ public sealed class WooCommerceConnector : IStoreConnector
             ["payment_method_title"] = "Demo bakiye",
             ["set_paid"] = false,
             ["billing"] = Addr(bill),
-            ["shipping"] = address != "" && address != saved ? new { address_1 = address } : Addr(ship),
+            ["shipping"] = address != "" && address != saved ? new { address_1 = address } : Addr(ship.TryGetProperty("address_1", out _) ? ship : bill),
             ["line_items"] = items.Select(i => new { product_id = i.ProductId, quantity = i.Quantity }).ToArray(),
             ["shipping_lines"] = shippingKurus > 0
                 ? new[] { new { method_id = "flat_rate", method_title = "Kargo", total = (shippingKurus / 100m).ToString("0.00", CultureInfo.InvariantCulture) } }

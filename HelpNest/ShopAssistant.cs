@@ -73,9 +73,11 @@ public static class ShopAssistant
             || ConversationAgent.HasWord(IntentRouter.Fold(message), "siparis") && ConversationAgent.HasWord(IntentRouter.Fold(message), "yeni", "vermek", "olustur", "baslat", "istiyorum")))
             return await PopularAsync(db, store, ticket, catalog, woo, root, ct);
         string fm = IntentRouter.Fold(message);
+        // "En ucuz ürün hangisi": adı geçen ürün yoksa bütün katalog fiyata göre sıralanır.
+        if (hits.Count == 0 && (CheapCue.IsMatch(fm) || DearCue.IsMatch(fm))) hits = catalog.Select(p => new ProductHit(p, 0, 0, 0)).ToList();
         // "Şunu mu demek istediniz" yalnızca yazım hatasına benzeyen durumda (sorgudaki bir kelime ürün adıyla ilk 3 harfi paylaşıyorsa); "bitcoin fiyatı" → "Patates?" olmaz.
         if (near != null && !TypoLike(fm, near.Product.Name)) near = null;
-        var ids = hits.Select(h => h.Product.Id).Concat(near == null ? [] : [near.Product.Id]).Take(20).ToList();
+        var ids = hits.Select(h => h.Product.Id).Concat(near == null ? [] : [near.Product.Id]).Take(100).ToList();
         var live = await woo.LiveProductsAsync(ids, ct);
         // "en ucuz meyve": bulunan ürünler canlı fiyata göre sıralanır.
         bool cheap = CheapCue.IsMatch(fm), dear = DearCue.IsMatch(fm);

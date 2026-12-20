@@ -307,6 +307,7 @@ sealed partial class HelpNestEndpoints
 
                 string cleanMsg = message[..Math.Min(message.Length, 2000)];
                 AddMsg("Müşteri", cleanMsg);
+                cleanMsg = KnowledgeRouting.Tidy(cleanMsg);
 
                 if (state == "AI")
                 {
@@ -334,7 +335,7 @@ sealed partial class HelpNestEndpoints
                         clearPending.Parameters.AddWithValue("$s", st.Value.StoreId);
                         clearPending.ExecuteNonQuery();
                     }
-                    bool humanRequested = folded.Contains("temsilci") || folded.Contains("canli destek") || folded.Contains("insanla gorus");
+                    bool humanRequested = ConversationAgent.WantsHuman(folded);
                     // Dil modeli (NestLM) ayarı mağaza başına: WordPress → HelpNest → Modeller ekranındaki anahtar; ayar yoksa HELPNEST_LLM_MODE (sunucuda off ise kapalı).
                     LlmMode storeLlm;
                     using (var llmDb = new StoreDb(ManavDbPath(), dbPath)) storeLlm = LlmSettings.ForStore(llmDb, st.Value.StoreId);
@@ -362,7 +363,8 @@ sealed partial class HelpNestEndpoints
                     PolicyAnswerer.Result? siteResult = null;
                     bool hasSite = false;
                     List<string>? names = null;   // katalogdaki ürün adları (öğrenmiş mağazada ürün listesinin gösterilip gösterilmeyeceği buna bakar)
-                    bool listProducts() => !hasSite || names is not { Count: > 0 } || KnowledgeRouting.WantsProducts(cleanMsg, names);
+                    bool care = KnowledgeRouting.IsCare(cleanMsg);
+                    bool listProducts() => !care && (!hasSite || names is not { Count: > 0 } || KnowledgeRouting.WantsProducts(cleanMsg, names));
                     if (!humanRequested && !isGreeting && !isThanks && pendingReason == "" && quick == null && !chatOrder)
                     {
                         using var kbDb = new StoreDb(ManavDbPath(), dbPath);
@@ -433,6 +435,8 @@ sealed partial class HelpNestEndpoints
                         }
                         catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
                     }
+                    // Müşteri aktarımı sipariş asistanının sorusuna "evet" diyerek onayladı: yeniden sorulmaz.
+                    if (wooAgentTurn is { Handled: true, Escalate: true }) acceptedHandoff = true;
                     AssistantReply? orderReply = null;
                     if (sitePred == null && wooAgentTurn is not { Handled: true } && !humanRequested && !isGreeting && !isThanks && pendingReason == "" && quick == null && widgetResolver.GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
                     {
@@ -457,7 +461,8 @@ sealed partial class HelpNestEndpoints
                                 var smart = ShopAssistant.LooksLikeFreshnessQuestion(cleanMsg)
                                     ? await ShopAssistant.FreshnessAsync(shopDb, db, st.Value.StoreId, ticketId, cleanMsg, shopWoo, projectRoot, WidgetAnswerability.Value, ct)
                                     : await ShopAssistant.SearchAsync(shopDb, st.Value.StoreId, ticketId, cleanMsg, shopWoo, projectRoot, ct);
-                                if (smart != null && !smart.Miss && !listProducts()) productMiss = ShopAssistant.LooksLikeProductQuestion(cleanMsg) ? "Bu aramaya uyan bir ürün bulamadım." : null;
+                                if (care) productMiss = null;
+                                else if (smart != null && !smart.Miss && !listProducts()) productMiss = ShopAssistant.LooksLikeProductQuestion(cleanMsg) ? "Bu aramaya uyan bir ürün bulamadım." : null;
                                 else if (smart is { Miss: true }) productMiss = ShopAssistant.LooksLikeProductQuestion(cleanMsg) ? smart.Text : null;   // yalnız ürün adına benzeyen kısa mesajda "bulamadım" denmez; kural yolu sürer
                                 else if (smart != null)
                                 {
@@ -517,6 +522,8 @@ sealed partial class HelpNestEndpoints
                         : catalogAnswer != null
                             ? new PolicyPrediction(false, "", "Canlı Ürün Kataloğu", catalogAnswer, 1.0)
                         : PdfOrMiss();
+                    if (care && pred.Escalate && !acceptedHandoff && !humanRequested && !pred.Reason.StartsWith("Çelişki", StringComparison.Ordinal) && !pred.Reason.StartsWith("Güvenlik", StringComparison.Ordinal))
+                        pred = new PolicyPrediction(false, "", "NestAI", KnowledgeRouting.CareReply, 1.0);
 
                     // Katı korumalar nedeniyle temsilciye düşecek mesajları önce NestLM + ConversationAgent akışıyla yanıtlamayı dene.
                     // Kural/destek sorusunda (gizlilik, fatura, iletişim…) ürün listesi gösterilmez; yalnızca kural sinyali olmayan mesajda ürün araması denenir.

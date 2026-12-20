@@ -19,6 +19,21 @@ public static class KnowledgeRouting
     // "Yanlış ürün geldi", "eksik ürün çıktı": soru değil, müşterinin kendi teslimatı; kural metni yerine iade yolu açılır.
     static readonly Regex Report = new(@"\b(yanlis|eksik|curuk|bozuk|bozulmus|ezik|ezilmis|kuflu|kirik|hasarli)\b.*\b(geldi|gelmis|cikti|cikmis|gonderdiniz|gondermissiniz|gonderildi|gonderilmis)\b", RegexOptions.Compiled);
 
+    static readonly Regex JoinedQuestion = new(@"\b(var|yok|olur|taze|geldi|gelir|çıktı|cikti|açık|acik|ucuz)(m[ıiuü](?:yım|yim|yız|yiz|sınız|siniz)?)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    static readonly Regex HowMuch = new(@"\b(nekad\p{L}*|nekdar|ne\s+(kadr|kdar|kader|kadad))\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    /// <summary>Çok sık yazım kusurları: bitişik soru eki ("varmı", "tazemi") ve "nekadr". Başka sözcüğe dokunmaz; mesajın kaydı özgün kalır.</summary>
+    public static string Tidy(string message) => JoinedQuestion.Replace(HowMuch.Replace(message, "ne kadar"), "$1 $2");
+
+    static readonly Regex CareCue = new(@"\b(sakla(n|r|mak|ma|yay|ya|sam|r\s+mi)\w*|(buz)?dolab\w*|kac\s+gun\s+dayan\w*|dayanir\s+mi|nasil\s+(yapilir|pisir\w*|pisiril\w*|kizar\w*|haslan\w*|olgunlas\w*)|olgunlas\w*)\b", RegexOptions.Compiled);
+    static readonly Regex NotCare = new(@"\b(siparis\w*|iade\w*|kargo\w*|odeme\w*|kart\w*|veri\w*|bilgi\w*|uye\w*)\b", RegexOptions.Compiled);
+    /// <summary>Saklama/pişirme sorusu ("domatesi dolaba koyayım mı", "mercimek çorbası nasıl yapılır"): sayfalarda cevabı yoksa ürün listesi cevap değildir.</summary>
+    public static bool IsCare(string message) { string f = IntentRouter.Fold(message); return CareCue.IsMatch(f) && !NotCare.IsMatch(f); }
+    public const string CareReply = "Mağaza sayfalarımızda saklama ya da tarif bilgisi bulamadım. Ürünlerimiz, fiyatlar, sipariş, kargo ve iade konularında yardımcı olabilirim.";
+
+    // "50 tl altı meyve var mı": fiyat sınırı olan ürün araması.
+    static readonly Regex PriceFilter = new(@"\d+\s*(tl|lira)\w*\s*(alti\w*|ustu\w*|uzeri\w*|\w+\s+ucuz)\b.*\b(urun|meyve|sebze)\w*|\b(urun|meyve|sebze)\w*\b.*\d+\s*(tl|lira)\w*\s*(alti\w*|ustu\w*|uzeri\w*)", RegexOptions.Compiled);
+    static readonly Regex Shipping = new(@"\b(kargo|teslimat|gonderim)\w*", RegexOptions.Compiled);
+
     /// <summary>Müşterinin kendi siparişi/iadesi/adresi hakkında istek ya da durum sorusu (kural sorusu değil).</summary>
     public static bool IsPersonal(string message)
     {
@@ -36,7 +51,7 @@ public static class KnowledgeRouting
         var names = productNames.ToList();
         if (MentionsProduct(message, names)) return true;
         if (NotNeed.IsMatch(f)) return false;
-        if (Recommend.IsMatch(f) || Need.IsMatch(f)) return true;
+        if (Recommend.IsMatch(f) && !Shipping.IsMatch(f) || Need.IsMatch(f)) return true;
         var roots = names.SelectMany(n => Regex.Split(IntentRouter.Fold(n.Split('(')[0]), "[^a-z0-9]+")).Where(w => w.Length >= 5).Distinct().ToArray();
         return ConversationAgent.HasWord(f, roots);
     }
@@ -46,7 +61,8 @@ public static class KnowledgeRouting
     public static bool IsShopping(string message, IEnumerable<string> productNames)
     {
         string f = IntentRouter.Fold(message);
-        if (Recommend.IsMatch(f)) return true;
+        // "200 liralık alsam kargo öder miyim" ürün önerisi değil kargo kuralıdır.
+        if (Recommend.IsMatch(f) && !Shipping.IsMatch(f) || PriceFilter.IsMatch(f) && !Shipping.IsMatch(f)) return true;
         if (Topic.IsMatch(f) || !MentionsProduct(message, productNames)) return false;
         return Shop.IsMatch(f) || f.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 2;
     }
@@ -96,7 +112,7 @@ public static class KnowledgeRouting
     public static bool WantsCatalog(string message)
     {
         string f = IntentRouter.Fold(message);
-        return CatalogAsk.IsMatch(f) && !Topic.IsMatch(f) && !Regex.IsMatch(f, @"\b(paket\w*|ambalaj\w*|iade\w*|kargo\w*|tazelik|garanti\w*)\b");
+        return CatalogAsk.IsMatch(f) && !Topic.IsMatch(f) && !Regex.IsMatch(f, @"\b(paket\w*|ambalaj\w*|iade\w*|kargo\w*|tazelik|garanti\w*|kisin|yazin|ilkbahar\w*|sonbahar\w*|bedava|ucretsiz)\b");
     }
 
     /// <summary>Katalog listesi cevabı: satıştaki ürün adları (birim bilgisi atılır).</summary>

@@ -471,6 +471,7 @@ await WooReturnAlertsTests.Run(Directory.GetCurrentDirectory(), Check);
 await SiteKnowledgeTests.Run(Directory.GetCurrentDirectory(), Check);
 await RecommendTests.Run(Directory.GetCurrentDirectory(), Check);
 await ChatFixTests.Run(Directory.GetCurrentDirectory(), Check);
+await ChatCartTests.Run(Directory.GetCurrentDirectory(), Check);
 await InsightsTests.Run(Directory.GetCurrentDirectory(), Check);
 LlmTierTests.Run(Check);
     await PanelTests.Run(Directory.GetCurrentDirectory(), hn, client, Check);
