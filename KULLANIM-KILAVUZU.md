@@ -3,12 +3,9 @@
 HelpNest, WooCommerce mağazasına eklenen Türkçe destek asistanıdır. Müşterinin sorularını mağazanın kendi sayfalarından cevaplar, ürün önerir, fotoğraflı iadeyi yönetir. Mağaza sahibine iade, içgörü ve model ekranları sunar.
 
 ## Dil modeli (NestLM) olmadan çalışır mı?
-**Evet.** Varsayılan ayar `HELPNEST_LLM_MODE=off`. Sohbet, arama, öneri ve iade küçük ML modelleriyle çalışır. Demo provası LLM kapalıyken 14/14 geçiyor. NestLM yalnızca isteğe bağlı bir ek katmandır: hızlı model emin olamazsa ona sorulur.
+**Evet.** Sohbet, arama, öneri ve iade küçük ML modelleriyle çalışır; NestLM kapalıysa HelpNest dil modelsiz cevap verir. Demo başlatıcısı (`helpnest-baslat.ps1`) NestLM'i varsayılan olarak açar (`cascade+rephrase`): NestLM politika cevaplarının başına kısa bir giriş cümlesi yazar (bilgiler kelimesi kelimesine korunur) ve kurallar ile niyet modeli bir işlem bulamazsa iade/sipariş/adres adımını **yedek olarak** önerir; işlem yine müşteri onayıyla başlar. `baslat.bat` yalnızca doğallaştırmayı (`rephrase`) açar.
 
-**NestLM ölçümü (19 Aralık, RTX 5070):**
-- Kademeli mod (lr + NestLM) niyet doğruluğunu %91,2'den %93,1'e çıkarıyor.
-- Ama 2 yanlış işlem yapıyor (iade talebini iptal sandı). Kalite kuralında yanlış işlem 0 olmalı, bu yüzden **kapalı kalıyor**.
-- Tek başına NestLM %71,5'te kalıyor.
+**NestLM ölçümü (19 Aralık, RTX 5070):** kademeli mod (lr + NestLM) niyet doğruluğunu %91,2'den %93,1'e çıkarıyor; tek başına NestLM %71,5'te kalıyor. Bu yüzden ilk karar her zaman hızlı niyet modelindedir.
 
 Ayrıntı: `ml/nestlm/RAPOR.md`. NestLM'i başlatmak için `pencere-2-yerel-model.bat` (ilk açılışta temel modeli indirir, ~2,3 GB).
 

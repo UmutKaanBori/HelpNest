@@ -1,6 +1,6 @@
 # Sunum slaytları (taslak, 12 slayt)
 
-Sayılar `RAPOR-EKLENTI.md` ve oradaki kaynak dosyalardandır. Grafikler `tools/rapor/grafik_uret.py` ile ölçüm dosyalarından üretilir (`docs/img/rapor-*.png`). Sentetik veriyle ölçülenler slaytta "sentetik" diye etiketlenir.
+Sayılar `ml/*/RAPOR.md` ve `eval/results/` ölçüm dosyalarındandır. Grafikler `tools/rapor/grafik_uret.py` ile ölçüm dosyalarından üretilir (`docs/img/rapor-*.png`). Sentetik veriyle ölçülenler slaytta "sentetik" diye etiketlenir.
 
 ## 1. HelpNest: taze gıda mağazaları için WooCommerce asistanı
 - Türkçe, uydurmayan, fotoğraflı iade önerisi yapabilen asistan.
@@ -18,7 +18,7 @@ Sayılar `RAPOR-EKLENTI.md` ve oradaki kaynak dosyalardandır. Grafikler `tools/
 - WordPress eklentisi ince; imzalı kanalla HelpNest'e bağlanır.
 - Modeller C#'ta çalışır; WooCommerce'e yalnızca okuma ve sipariş notu.
 - İade WooCommerce'te sahibin işlemidir.
-- **Görsel:** `RAPOR-EKLENTI.md` Mermaid diyagramı.
+- **Görsel:** README.md mimari şeması.
 
 ## 4. Kurulum: tek komut, 4,7 dakika
 - `demo-kur.ps1`: WordPress, ürünler, sayfalar, hesaplar, sentetik siparişler, bağlan, öğren, modeller.

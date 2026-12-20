@@ -2,7 +2,7 @@
 
 | Konu | Durum |
 |---|---|
-| Görsellerin kaynağı | Hepsi `tools/wp-dev/demo/gorsel_uret.py` ile bu depoda üretilen sade çizimlerdir (46 PNG, `tools/wp-dev/demo/gorseller/`, toplam yaklaşık 183 KB). |
+| Görsellerin kaynağı | Hepsi `tools/wp-dev/demo/gorsel_uret.py` ile bu depoda üretilen sade çizimlerdir (mağazadaki 10 ürün için 10 PNG, `tools/wp-dev/demo/gorseller/`). |
 | Dış kaynak | Yok. İnternetten indirilmiş, stok site ya da yapay zekâ ile üretilmiş görsel kullanılmadı. |
 | Lisans | Çizimler bu proje için üretildi; proje deposunun lisansıyla dağıtılır. Üçüncü taraf telif sorunu yoktur. |
 | Yazı tipi | Görsellerde yazı yok. Pillow'un yerleşik yazı tipi (Aileron) Türkçe harfleri (Ç Ş Ğ ı İ) içermediği için ürün adı görsele yazılmadı. |
