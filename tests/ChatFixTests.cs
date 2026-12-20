@@ -58,6 +58,9 @@ static class ChatFixTests
         string[] catalog = ["Domates (1 kg)", "Taze soğan (demet)", "Muz (1 kg)"];
         check(KnowledgeRouting.IsPersonal("siparişim nerede") && KnowledgeRouting.IsPersonal("iade etmek istiyorum") && KnowledgeRouting.IsPersonal("adresimi değiştir")
             && !KnowledgeRouting.IsPersonal("adresimi sonradan değiştirebilir miyim") && !KnowledgeRouting.IsPersonal("iade süresi kaç gün"), "own-order requests stay with the order tool, rule questions do not");
+        check(KnowledgeRouting.IsPersonal("elma yenmeyecek halde geldi") && KnowledgeRouting.IsPersonal("elma iade")
+            && !KnowledgeRouting.IsPersonal("iade nasıl yapılır") && !KnowledgeRouting.IsPersonal("elma iade edilebilir mi"),
+            "damage reports and bare 'X iade' go to the return flow; return rule questions do not");
         check(KnowledgeRouting.IsShopping("muz kaç para", catalog) && KnowledgeRouting.IsShopping("domates", catalog) && !KnowledgeRouting.IsShopping("domates nasıl saklanır", catalog)
             && !KnowledgeRouting.IsShopping("ürünler ne kadar taze", catalog), "product price/stock goes to the catalog, knowledge about a product does not");
         check(!KnowledgeRouting.WantsProducts("altın kaç lira", catalog) && !KnowledgeRouting.WantsProducts("bana şiir yaz", catalog) && KnowledgeRouting.WantsProducts("salata için ne alayım", catalog)

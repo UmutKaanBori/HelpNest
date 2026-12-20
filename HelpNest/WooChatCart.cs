@@ -36,6 +36,19 @@ public static class WooChatCart
             foreach (Match m in Regex.Matches(folded, $@"(?<!\w){Regex.Escape(p.ShortFolded)}\w{{0,4}}(?!\w)"))
                 if (!hits.Any(h => m.Index < h.End && h.Start < m.Index + m.Length))
                     hits.Add((m.Index, m.Index + m.Length, p.Id, p.Name, p.Unit));
+        // Yazım hatası ("elme", "domatez", "portakl"): tam eşleşmeyen 4+ harfli kelime, tek kelimelik ürün adına en fazla 1 harf uzaksa
+        // ve tek bir ürüne en yakınsa o ürün sayılır. Kısa adlar (muz) yanlış eşleşmesin diye bu yola girmez.
+        var single = products.Where(p => p.ShortFolded.Length >= 4 && !p.ShortFolded.Contains(' ')).ToList();
+        foreach (Match w in Regex.Matches(folded, @"(?<!\w)[a-z]{4,}(?!\w)"))
+        {
+            if (hits.Any(h => w.Index < h.End && h.Start < w.Index + w.Length)) continue;
+            var near = single.Select(p => (P: p, D: Distance1(w.Value, p.ShortFolded))).Where(x => x.D <= 1).ToList();
+            if (near.Count == 1 || near.Count > 1 && near.Count(x => x.D == near.Min(y => y.D)) == 1)
+            {
+                var best = near.OrderBy(x => x.D).First().P;
+                hits.Add((w.Index, w.Index + w.Length, best.Id, best.Name, best.Unit));
+            }
+        }
         hits.Sort((a, b) => a.Start.CompareTo(b.Start));
         var lines = new List<Line>();
         int prevQty = 0;
@@ -54,6 +67,16 @@ public static class WooChatCart
             else lines.Add(new Line(h.Id, h.Name, Math.Min(q, 50), h.Unit));
         }
         return lines;
+    }
+
+    /// <summary>Levenshtein uzaklığı; 1'den büyükse 2 döner (yalnızca "en fazla 1 harf" sorusu için).</summary>
+    static int Distance1(string a, string b)
+    {
+        if (a == b) return 0;
+        if (Math.Abs(a.Length - b.Length) > 1) return 2;
+        int i = 0; while (i < a.Length && i < b.Length && a[i] == b[i]) i++;
+        int j = 0; while (j < a.Length - i && j < b.Length - i && a[a.Length - 1 - j] == b[b.Length - 1 - j]) j++;
+        return a.Length - i - j <= 1 && b.Length - i - j <= 1 ? 1 : 2;
     }
 
     /// <summary>Yeni kalemleri sepete ekler; aynı ürün yeniden yazılırsa miktarı yeni değerle değişir.</summary>

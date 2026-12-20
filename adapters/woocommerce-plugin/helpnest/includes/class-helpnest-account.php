@@ -114,7 +114,7 @@ class HelpNest_Account {
 			'customer_id' => (string) get_current_user_id(),
 			'order_id'    => (string) $order_id,
 			'line_id'     => (string) $line_id,
-			'quantity'    => isset( $_POST['quantity'] ) ? (string) absint( wp_unslash( $_POST['quantity'] ) ) : '1', // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			'quantity'    => isset( $_POST['quantity'] ) ? (string) absint( wp_unslash( $_POST['quantity'] ) ) : '0', // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			'reason'      => isset( $_POST['reason'] ) ? sanitize_key( wp_unslash( $_POST['reason'] ) ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			'description' => isset( $_POST['description'] ) ? sanitize_textarea_field( wp_unslash( $_POST['description'] ) ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Missing
 		);
@@ -184,13 +184,6 @@ class HelpNest_Account {
 					<?php foreach ( $orders as $o ) : foreach ( $o->get_items() as $item_id => $item ) : ?>
 						<option value="<?php echo esc_attr( $o->get_id() . ':' . $item_id ); ?>"><?php echo esc_html( '#' . $o->get_order_number() . ' · ' . $item->get_name() . ' (' . $item->get_quantity() . ')' ); ?></option>
 					<?php endforeach; endforeach; ?>
-				</select></p>
-			<p class="form-row form-row-first"><label for="hn-qty"><?php esc_html_e( 'Miktar', 'helpnest' ); ?></label><input id="hn-qty" type="number" name="quantity" min="1" value="1" required /></p>
-			<p class="form-row form-row-last"><label for="hn-reason"><?php esc_html_e( 'Neden', 'helpnest' ); ?></label>
-				<select id="hn-reason" name="reason">
-					<option value="curuk"><?php esc_html_e( 'Çürük', 'helpnest' ); ?></option><option value="ezik"><?php esc_html_e( 'Ezik', 'helpnest' ); ?></option>
-					<option value="eksik"><?php esc_html_e( 'Eksik', 'helpnest' ); ?></option><option value="yanlis_urun"><?php esc_html_e( 'Yanlış ürün', 'helpnest' ); ?></option>
-					<option value="diger"><?php esc_html_e( 'Diğer', 'helpnest' ); ?></option>
 				</select></p>
 			<p class="form-row form-row-wide"><label for="hn-desc"><?php esc_html_e( 'Açıklama', 'helpnest' ); ?></label><textarea id="hn-desc" name="description" rows="3" maxlength="1000"></textarea></p>
 			<p class="form-row form-row-wide"><label for="hn-photos"><?php esc_html_e( 'Fotoğraflar (1–3, JPEG/PNG/WebP, en fazla 8 MB)', 'helpnest' ); ?></label><input id="hn-photos" type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple required /></p>

@@ -643,6 +643,8 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
     }
 
+    static readonly Regex DamagedWords = new(@"\b(yenmeye\w*|yenmez|yenmiyor|yenilmeye\w*|yenilmez|kotu geldi|berbat|cope att\w*|cop gibi|kurtlu|eriyik|sulanmis)\b", RegexOptions.Compiled);
+
     public async Task<WooAgentTurn> HandleWooCommerceAsync(
         StoreDb db, long store, string ticket, long uid, string message,
         WooCommerceConnector woo, string root, string storeName, CancellationToken ct)
@@ -713,9 +715,16 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         // "evet" → sipariş (demo bakiye). Kural tabanlıdır: NestLM ve ürün araması çağrılmaz, fiyat/stok tek canlı istekten gelir.
         var chatProducts = catalog.Select(p => (p.Id, Fold(p.Name.Split('(')[0].Trim()), p.Name.Split('(')[0].Trim(), WooChatCart.Unit(p.Name))).ToList();
         var chatLines = WooChatCart.Parse(folded, chatProducts);
+        // "elma yenmeyecek halde geldi", "muz çürük çıktı": ürün adı geçse de sepete eklenmez; sepet açıkken bile iade yoluna gider.
+        if (DamagedWords.IsMatch(folded) || Regex.IsMatch(folded, @"\b(curuk\w*|bozuk\w*|bozulmus|ezik\w*|ezilmis|kuflu|kokmus|hasarli|iade\w*)\b"))
+        {
+            chatLines = [];
+            // Onay bekleyen sepet varken iadeye geçilirse sonradan yazılan "evet" (iade formuna verilmiş olabilir) sipariş açmasın: onay geri alınır.
+            if (state.Intent == "chat_order" && state.Status == "AWAITING_CONFIRMATION") { state.Status = "DRAFT"; state.Missing = "more"; state.ApprovalKey = ""; }
+        }
         bool inCart = state.Intent == "chat_order" && state.Status == "DRAFT";
         bool cartIntent = chatLines.Count > 0 && !askLike
-            && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres", "fiyat", "stok") && !Has(folded, "iade")
+            && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres", "fiyat", "stok") && !Has(folded, "iade") && !DamagedWords.IsMatch(folded)
             && (purchaseCue || Number(folded) > 0 || chatLines.Count > 1 || inCart);
         List<WooChatCart.Line> CartLines() => state.Items
             .Select(i => chatProducts.FirstOrDefault(p => p.Id == i.urun_id) is var p && p.Id == i.urun_id ? new WooChatCart.Line(p.Id, p.Item3, i.adet, p.Item4) : null)
@@ -781,7 +790,11 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             return await ShowCart(CartLines(), "Eklemek istediğiniz başka bir ürün var mı? Yoksa \"yok\" yazın, siparişi tamamlayalım.");
         if (inCart && chatLines.Count == 0 && WooChatCart.WantsMore(folded))
             return Finish("Ne eklemek istersiniz? Ürün adını ve miktarını yazın (ör. \"1 kilo domates\").", "Sipariş");
-        if (inCart && chatLines.Count == 0 && (WooChatCart.Done(folded) || No(folded)))
+        // "Vazgeçtim", "istemiyorum", "sepeti boşalt": sepet silinir. ("hayır" / "yok" burada "başka ürün yok" demektir, sepet onaya geçer.)
+        if (state.Intent == "chat_order" && state.Status == "DRAFT" && chatLines.Count == 0
+            && Regex.IsMatch(folded, @"\b(vazgec\w*|istemiyorum|iptal\w*|sepeti\s+(bosalt|temizle|sil)\w*)\b"))
+        { state.Status = "CANCELLED"; state.Items.Clear(); state.ApprovalKey = ""; state.Missing = ""; return Finish("Tamam, siparişten vazgeçtiniz. Sepetinizi sıfırladım.", "Sipariş"); }
+        if (inCart && chatLines.Count == 0 && (WooChatCart.Done(folded) || No(folded) && !Regex.IsMatch(folded, @"\b(vazgec\w*|istemiyorum)\b")))
         {
             if (state.Items.Count == 0) { state.Status = "CANCELLED"; return Finish("Sepetiniz boş. Almak istediğiniz ürünü ve miktarını yazabilirsiniz.", "Sipariş"); }
             if (uid <= 0) return Finish("Siparişi tamamlamak için önce mağazada giriş yapın; sepetiniz bu sohbette duruyor.", "Sipariş");
@@ -802,7 +815,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         var product = MatchProduct(products, folded, allowTypo: true, out var ambiguousProducts);
         bool fastOrder = product != null && (safePurchaseCue || Number(folded) > 0 && !message.Contains('?') && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres"));
         bool defectReturnCue = !message.Contains('?')
-            && (HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli") || Has(folded, "yanlis urun", "eksik urun", "eksik geldi", "eksik gelmis", "eksik cikti", "eksik gonder", "urun eksik"))
+            && (HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli") || Has(folded, "yanlis urun", "eksik urun", "eksik geldi", "eksik gelmis", "eksik cikti", "eksik gonder", "urun eksik")
+                // "elma yenmeyecek halde geldi", "muz iade": ürün + bozukluk ya da iade kelimesi iade formunu açar (ürün kartı/kural anlatımı değil).
+                || DamagedWords.IsMatch(folded) || product != null && HasWord(folded, "iade") && !askLike)
             && !Has(folded, "politika", "kural", "sart", "kosul", "kac gun", "ne olur", "nasil",
                 // Koşul sorusu ("yanlış ürün gelirse ne yapmalıyım") ya da müşterinin kendi seçimi ("yanlış ürün sipariş ettim") iade formu açmaz.
                 "gelirse", "cikarsa", "olursa", "yapmaliyim", "yapmali", "siparis ettim", "secmisim", "sectim");
@@ -933,9 +948,12 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
 
         if (action == "return" || defectReturnCue)
+        {
             // CustomerOrderAssistant fotoğraflı iade formunu veya giriş bağlantısını açar. Kural ya da NestLM kararı iade niyetini aktarır:
-            // lr niyeti boş kalsa ya da mesajda "adresime" geçse de iade yolu açılır.
+            // lr niyeti boş kalsa ya da mesajda "adresime" geçse de iade yolu açılır. Geri alınan sipariş onayı (yukarıda) kaydedilir.
+            if (state.Intent == "chat_order") Save(db, ticket, uid, store, state);
             return new(false, Tool: "intent:create_return");
+        }
         if (action == "order_status")
             return new(false, Tool: "intent:order_status");   // Sipariş listesi/durumu CustomerOrderAssistant'tan (salt okuma).
 

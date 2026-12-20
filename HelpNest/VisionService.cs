@@ -140,7 +140,8 @@ public sealed class VisionService(string root) : IDisposable, IProductAnalyzer
         if (mean > 225) issues.Add("Fotoğraf aşırı parlak.");
         if (contrast < 18) issues.Add("Kontrast çok düşük; ürün arka plandan ayrışmıyor.");
         if (sharpness < 40) issues.Add("Fotoğraf bulanık görünüyor.");
-        if (Math.Min(source.Width, source.Height) < 160) issues.Add("Çözünürlük çok düşük.");
+        // Model 224 px'e ölçekler; telefondan kırpılmış küçük fotoğraflar (ör. 247×152) da güvenle sınıflanıyor, sınır 120 px.
+        if (Math.Min(source.Width, source.Height) < 120) issues.Add("Çözünürlük çok düşük.");
         return new ImageQuality(Math.Round(mean, 1), Math.Round(contrast, 1), Math.Round(sharpness, 1), issues.ToArray());
     }
 
