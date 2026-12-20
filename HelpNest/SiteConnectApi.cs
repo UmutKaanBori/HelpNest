@@ -200,7 +200,7 @@ public static class SiteConnectApi
             return Results.Ok(new { url = $"{ctx.Request.Scheme}://{ctx.Request.Host}/sso.html#t={token}", expires_in = (int)SiteConnect.SsoLifetime.TotalSeconds });
         });
 
-        // Widget görünümü (konum, renk, karşılama cümlesi): panelden ve eklentiden (vekil) ayarlanır, widget.js okur.
+        // Mağaza düğmesi ve sohbet görünümü aynı mağaza ayarında saklanır.
         app.MapGet("/api/widget-settings", (HttpRequest req) =>
         {
             var who = caller(req) ?? throw new StoreError(401, "Oturum gerekli.");
@@ -215,19 +215,41 @@ public static class SiteConnectApi
             if (!Regex.IsMatch(color, "^#[0-9a-fA-F]{6}$")) color = "#2f6f4f";
             string greeting = CommerceTools.S(body, "greeting").Trim();
             if (greeting.Length > 200) throw new StoreError(400, "Karşılama cümlesi en fazla 200 karakter olabilir.");
+            string? theme = body.TryGetProperty("theme", out _) ? CommerceTools.S(body, "theme") : null;
+            if (theme is not (null or "classic" or "airy" or "night")) throw new StoreError(400, "Geçerli bir sohbet teması seçin.");
+            string? header = OptionalChatColor(body, "chatHeaderColor");
+            string? accent = OptionalChatColor(body, "chatAccentColor");
             using var db = openStoreDb();
             SiteConnect.EnsureSchema(db);
-            db.Execute("INSERT INTO hn.site_widget_settings(store_id,position,color,greeting) VALUES($p0,$p1,$p2,$p3) ON CONFLICT(store_id) DO UPDATE SET position=excluded.position,color=excluded.color,greeting=excluded.greeting",
-                who.StoreId, position, color, greeting);
+            // Eski WordPress eklentisi yeni alanları göndermez. Bu durumda kayıtlı sohbet ayarlarını koru.
+            db.Execute("""
+                INSERT INTO hn.site_widget_settings(store_id,position,color,greeting,theme,chat_header_color,chat_accent_color)
+                VALUES($p0,$p1,$p2,$p3,coalesce($p4,'classic'),coalesce($p5,''),coalesce($p6,''))
+                ON CONFLICT(store_id) DO UPDATE SET position=excluded.position,color=excluded.color,greeting=excluded.greeting,
+                theme=coalesce($p4,theme),chat_header_color=coalesce($p5,chat_header_color),chat_accent_color=coalesce($p6,chat_accent_color)
+                """, who.StoreId, position, color, greeting, theme, header, accent);
             return Results.Ok(WidgetSettings(db, who.StoreId));
         });
     }
 
-    public static object WidgetSettings(StoreDb db, long store)
+    static string? OptionalChatColor(JsonElement body, string field)
+    {
+        if (!body.TryGetProperty(field, out var value)) return null;
+        if (value.ValueKind == JsonValueKind.String && value.GetString() is { } color
+            && (color == "" || Regex.IsMatch(color, @"\A#[0-9a-fA-F]{6}\z"))) return color;
+        throw new StoreError(400, "Sohbet rengini seçin veya tema rengini kullanın.");
+    }
+
+    public sealed record WidgetAppearance(string Position = "right", string Color = "#2f6f4f", string Greeting = "",
+        string Theme = "classic", string ChatHeaderColor = "", string ChatAccentColor = "");
+
+    public static WidgetAppearance WidgetSettings(StoreDb db, long store)
     {
         SiteConnect.EnsureSchema(db);
-        var rows = db.Rows("SELECT position,color,greeting FROM hn.site_widget_settings WHERE store_id=$p0", store);
-        return rows.Count == 0 ? new { position = "right", color = "#2f6f4f", greeting = "" }
-            : new { position = Convert.ToString(rows[0]["position"]), color = Convert.ToString(rows[0]["color"]), greeting = Convert.ToString(rows[0]["greeting"]) };
+        var rows = db.Rows("SELECT position,color,greeting,theme,chat_header_color,chat_accent_color FROM hn.site_widget_settings WHERE store_id=$p0", store);
+        if (rows.Count == 0) return new();
+        var row = rows[0];
+        return new((string)row["position"]!, (string)row["color"]!, (string)row["greeting"]!,
+            (string)row["theme"]!, (string)row["chat_header_color"]!, (string)row["chat_accent_color"]!);
     }
 }

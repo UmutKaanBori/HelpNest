@@ -114,13 +114,6 @@
 
 	// Form işleyicileri beklemeden bağlanır: aksi hâlde veri gelmeden basılan düğme formu tarayıcıyla gönderir.
 	function bindSetupForms() {
-		const wf = $("#helpnest-widget-form");
-		if (wf) wf.onsubmit = async (ev) => {
-			ev.preventDefault();
-			const msg = $(".helpnest-msg", wf);
-			try { await panel("api/widget-settings", { method: "PUT", data: { position: wf.position.value, color: wf.color.value, greeting: wf.greeting.value } }); msg.textContent = "Kaydedildi."; }
-			catch (e) { msg.textContent = errText(e); }
-		};
 		const pf = $("#helpnest-pdf-form");
 		if (pf) pf.onsubmit = async (ev) => {
 			ev.preventDefault();
@@ -129,6 +122,67 @@
 			try { const r = await api("policy-pdf", { method: "POST", body }); msg.textContent = r.detail || "Yüklendi."; setupStatus(); policyContent(); }
 			catch (e) { msg.textContent = errText(e); }
 		};
+	}
+
+	async function setupAppearance() {
+		const form = $("#helpnest-widget-form");
+		if (!form) return;
+		const fields = form.elements;
+		const fieldset = $("fieldset", form), msg = $(".helpnest-msg", form);
+		const preview = $("#hn-widget-preview"), frame = $("iframe", preview), launcher = $(".helpnest-launcher-preview", preview);
+		const url = new URL(frame.dataset.src);
+		url.searchParams.set("preview", "1");
+		url.searchParams.set("po", location.origin);
+		const choices = [
+			[fields.customHeader, fields.chatHeaderColor, "header"],
+			[fields.customAccent, fields.chatAccentColor, "accent"],
+		];
+		const values = () => ({
+			position: fields.position.value, color: fields.color.value, greeting: fields.greeting.value,
+			theme: fields.theme.value,
+			chatHeaderColor: fields.customHeader.checked ? fields.chatHeaderColor.value : "",
+			chatAccentColor: fields.customAccent.checked ? fields.chatAccentColor.value : "",
+		});
+		function refreshPreview() {
+			const theme = fields.theme.selectedOptions[0];
+			for (const [custom, picker, preset] of choices) {
+				picker.disabled = !custom.checked;
+				if (!custom.checked) picker.value = theme.dataset[preset];
+			}
+			const appearance = values();
+			launcher.classList.toggle("is-left", appearance.position === "left");
+			$("span", launcher).style.backgroundColor = appearance.color;
+			frame.contentWindow?.postMessage({ type: "helpnest-theme-preview", appearance, greeting: appearance.greeting }, url.origin);
+		}
+		form.addEventListener("input", refreshPreview);
+		frame.addEventListener("load", refreshPreview);
+		frame.src = url.href;
+		form.onsubmit = async (ev) => {
+			ev.preventDefault();
+			if (fieldset.disabled) return;
+			const data = values();
+			fieldset.disabled = true;
+			msg.textContent = "Kaydediliyor…";
+			try {
+				await panel("api/widget-settings", { method: "PUT", data });
+				msg.textContent = "Görünüm kaydedildi.";
+			} catch (e) { msg.textContent = errText(e); }
+			finally { fieldset.disabled = false; }
+		};
+		try {
+			const settings = await panel("api/widget-settings");
+			fields.position.value = settings.position;
+			fields.color.value = settings.color;
+			fields.greeting.value = settings.greeting || "";
+			fields.theme.value = ["classic", "airy", "night"].includes(settings.theme) ? settings.theme : "classic";
+			for (const [custom, picker] of choices) {
+				const color = settings[picker.name];
+				custom.checked = /^#[0-9a-f]{6}$/i.test(color || "");
+				if (custom.checked) picker.value = color;
+			}
+			refreshPreview();
+			fieldset.disabled = false;
+		} catch (e) { msg.textContent = errText(e); }
 	}
 
 	async function setupStatus() {
@@ -147,10 +201,7 @@
 
 	async function setup() {
 		bindSetupForms();
-		await setupStatus();
-		const w = await panel("api/widget-settings").catch(() => null);
-		const wf = $("#helpnest-widget-form");
-		if (w && wf) { wf.position.value = w.position; wf.color.value = w.color; wf.greeting.value = w.greeting || ""; }
+		await Promise.all([setupStatus(), setupAppearance()]);
 	}
 
 	// ---------- Kurulum: politika içeriği (belge metni, modelin çıkardığı kurallar, uygulanan değerler) ----------

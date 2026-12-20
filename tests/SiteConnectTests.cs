@@ -22,8 +22,17 @@ static class SiteConnectTests
         db.Execute("""
             CREATE TABLE hn.stores(id INTEGER PRIMARY KEY, owner_id INTEGER, widget_key TEXT, store_name TEXT);
             INSERT INTO hn.stores VALUES(1,10,'HN-AAAA-BBBB-CCCC','A'),(2,20,'HN-DDDD-EEEE-FFFF','B');
+            CREATE TABLE hn.site_widget_settings(store_id INTEGER PRIMARY KEY, position TEXT NOT NULL, color TEXT NOT NULL, greeting TEXT NOT NULL);
+            INSERT INTO hn.site_widget_settings VALUES(1,'left','#b45309','Hoş geldiniz!');
             """);
         db.Initialize();
+        check(SiteConnectApi.WidgetSettings(db, 1) == new SiteConnectApi.WidgetAppearance("left", "#b45309", "Hoş geldiniz!")
+              && SiteConnectApi.WidgetSettings(db, 2) == new SiteConnectApi.WidgetAppearance(),
+            "existing widget appearance migrates to Classic without changing the location, launcher color or greeting");
+        db.Execute("UPDATE hn.site_widget_settings SET theme='night',chat_header_color='#112233',chat_accent_color='#fefefe' WHERE store_id=1");
+        check(SiteConnectApi.WidgetSettings(db, 1) is { Theme: "night", ChatHeaderColor: "#112233", ChatAccentColor: "#fefefe", Color: "#b45309" }
+              && SiteConnectApi.WidgetSettings(db, 2) is { Theme: "classic", ChatHeaderColor: "", ChatAccentColor: "" },
+            "chat theme and colors belong to the store and are independent of the launcher color");
         var now = DateTimeOffset.UtcNow;
         const string siteA = "http://127.0.0.1:8090", siteB = "https://b.example";
 

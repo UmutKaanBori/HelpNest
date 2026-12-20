@@ -36,6 +36,8 @@ sealed partial class HelpNestEndpoints
                 .ToList();
 
             int pdfChunkCount = PdfKnowledgeService.CountStoreChunks(db, st.Value.StoreId);
+            using var themeDb = new StoreDb(ManavDbPath(), dbPath);
+            var appearance = SiteConnectApi.WidgetSettings(themeDb, st.Value.StoreId);
 
             return Results.Ok(new
             {
@@ -46,7 +48,8 @@ sealed partial class HelpNestEndpoints
                 modelAccuracy = st.Value.ModelAccuracy,
                 pdfChunkCount,
                 policyTopics = policies,
-                faqs
+                faqs,
+                appearance = new { appearance.Theme, appearance.ChatHeaderColor, appearance.ChatAccentColor }
             });
         });
 
@@ -110,7 +113,7 @@ sealed partial class HelpNestEndpoints
                 welcome.Parameters.AddWithValue("$tid", ticketId);
                 string greeting;
                 using (var gdb = new StoreDb(ManavDbPath(), dbPath))
-                    greeting = JsonSerializer.SerializeToElement(SiteConnectApi.WidgetSettings(gdb, st.Value.StoreId)).GetProperty("greeting").GetString() ?? "";
+                    greeting = SiteConnectApi.WidgetSettings(gdb, st.Value.StoreId).Greeting;
                 welcome.Parameters.AddWithValue("$msg", greeting != "" ? greeting : $"Merhaba! {st.Value.StoreName} destek asistanıyım. {topicLine}");
                 welcome.Parameters.AddWithValue("$now", now);
                 welcome.ExecuteNonQuery();
@@ -760,11 +763,11 @@ sealed partial class HelpNestEndpoints
             using (var wdb = new StoreDb(ManavDbPath(), dbPath))
             {
                 long wStore = wdb.Number("SELECT coalesce((SELECT id FROM hn.stores WHERE widget_key=$p0),0)", key);
-                if (wStore > 0 && SiteConnectApi.WidgetSettings(wdb, wStore) is { } ws)
+                if (wStore > 0)
                 {
-                    var wj = JsonSerializer.SerializeToElement(ws);
-                    side = wj.GetProperty("position").GetString() == "left" ? "left" : "right";
-                    color = wj.GetProperty("color").GetString() ?? color;
+                    var appearance = SiteConnectApi.WidgetSettings(wdb, wStore);
+                    side = appearance.Position == "left" ? "left" : "right";
+                    color = appearance.Color;
                 }
             }
             string js = $$"""

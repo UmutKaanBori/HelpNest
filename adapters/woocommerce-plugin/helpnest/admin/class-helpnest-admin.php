@@ -108,7 +108,7 @@ class HelpNest_Admin {
 		if ( '' === self::current_page() ) {
 			return;
 		}
-		wp_enqueue_style( 'helpnest-admin', HELPNEST_URL . 'admin/admin.css', array(), HELPNEST_VERSION );
+		wp_enqueue_style( 'helpnest-admin', HELPNEST_URL . 'admin/admin.css', array(), HELPNEST_VERSION . '-' . filemtime( __DIR__ . '/admin.css' ) );
 		wp_enqueue_script( 'helpnest-admin', HELPNEST_URL . 'admin/admin.js', array( 'wp-api-fetch' ), HELPNEST_VERSION . '-' . filemtime( __DIR__ . '/admin.js' ), true ); // güncellemede tarayıcı eski betiği kullanmasın
 		wp_localize_script(
 			'helpnest-admin',
@@ -244,15 +244,38 @@ return;
 </div>
 
 <div class="card helpnest-card">
-<h2><?php esc_html_e( 'Widget görünümü', 'helpnest' ); ?></h2>
+<h2><?php esc_html_e( 'Sohbet görünümü', 'helpnest' ); ?></h2>
+<div class="helpnest-widget-editor">
 <form id="helpnest-widget-form">
+<fieldset disabled>
 <table class="form-table" role="presentation">
-<tr><th scope="row"><?php esc_html_e( 'Konum', 'helpnest' ); ?></th><td><select name="position"><option value="right"><?php esc_html_e( 'Sağ alt', 'helpnest' ); ?></option><option value="left"><?php esc_html_e( 'Sol alt', 'helpnest' ); ?></option></select></td></tr>
-<tr><th scope="row"><?php esc_html_e( 'Renk', 'helpnest' ); ?></th><td><input type="color" name="color" value="#2f6f4f" /></td></tr>
-<tr><th scope="row"><?php esc_html_e( 'Karşılama cümlesi', 'helpnest' ); ?></th><td><input type="text" name="greeting" class="regular-text" maxlength="200" placeholder="<?php esc_attr_e( 'Boş bırakılırsa mağaza adıyla varsayılan cümle', 'helpnest' ); ?>" /></td></tr>
+<tr><th scope="row"><label for="hn-widget-position"><?php esc_html_e( 'Destek düğmesinin konumu', 'helpnest' ); ?></label></th><td><select id="hn-widget-position" name="position"><option value="right"><?php esc_html_e( 'Sağ alt', 'helpnest' ); ?></option><option value="left"><?php esc_html_e( 'Sol alt', 'helpnest' ); ?></option></select></td></tr>
+<tr><th scope="row"><label for="hn-widget-color"><?php esc_html_e( 'Destek düğmesinin rengi', 'helpnest' ); ?></label></th><td><input id="hn-widget-color" type="color" name="color" value="#2f6f4f" /></td></tr>
+<tr><th scope="row"><label for="hn-chat-theme"><?php esc_html_e( 'Sohbet teması', 'helpnest' ); ?></label></th><td><select id="hn-chat-theme" name="theme">
+	<option value="classic" data-header="#1e1b4b" data-accent="#4338ca"><?php esc_html_e( 'Klasik', 'helpnest' ); ?></option>
+	<option value="airy" data-header="#d8ede0" data-accent="#166554"><?php esc_html_e( 'Ferah', 'helpnest' ); ?></option>
+	<option value="night" data-header="#24263b" data-accent="#c4b5fd"><?php esc_html_e( 'Gece', 'helpnest' ); ?></option>
+</select></td></tr>
+<tr><th scope="row"><label for="hn-chat-header"><?php esc_html_e( 'Sohbet başlığı', 'helpnest' ); ?></label></th><td><div class="helpnest-color-control">
+	<input id="hn-chat-header" type="color" name="chatHeaderColor" value="#1e1b4b" disabled />
+	<label><input type="checkbox" name="customHeader" /> <?php esc_html_e( 'Özel renk', 'helpnest' ); ?></label>
+</div></td></tr>
+<tr><th scope="row"><label for="hn-chat-accent"><?php esc_html_e( 'Mesaj balonu ve gönder düğmesi', 'helpnest' ); ?></label></th><td><div class="helpnest-color-control">
+	<input id="hn-chat-accent" type="color" name="chatAccentColor" value="#4338ca" disabled />
+	<label><input type="checkbox" name="customAccent" /> <?php esc_html_e( 'Özel renk', 'helpnest' ); ?></label>
+</div></td></tr>
+<tr><th scope="row"><label for="hn-widget-greeting"><?php esc_html_e( 'Karşılama cümlesi', 'helpnest' ); ?></label></th><td><input id="hn-widget-greeting" type="text" name="greeting" class="regular-text" maxlength="200" placeholder="<?php esc_attr_e( 'Boş bırakılırsa mağaza adıyla varsayılan cümle', 'helpnest' ); ?>" /></td></tr>
 </table>
-<button class="button" type="submit"><?php esc_html_e( 'Görünümü kaydet', 'helpnest' ); ?></button> <span class="helpnest-msg"></span>
+<button class="button button-primary" type="submit"><?php esc_html_e( 'Görünümü kaydet', 'helpnest' ); ?></button>
+</fieldset>
+<p class="helpnest-msg" role="status"></p>
 </form>
+<figure class="helpnest-widget-preview" id="hn-widget-preview">
+	<figcaption><?php esc_html_e( 'Canlı önizleme', 'helpnest' ); ?></figcaption>
+	<iframe title="<?php esc_attr_e( 'Sohbet teması önizlemesi', 'helpnest' ); ?>" data-src="<?php echo esc_url( trailingslashit( $s['server_url'] ) . 'embed.html' ); ?>"></iframe>
+	<div class="helpnest-launcher-preview"><span><?php esc_html_e( 'Destek', 'helpnest' ); ?></span></div>
+</figure>
+</div>
 <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="helpnest-inline">
 <input type="hidden" name="action" value="helpnest_display" />
 <?php wp_nonce_field( 'helpnest_display' ); ?>

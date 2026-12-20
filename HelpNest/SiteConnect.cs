@@ -71,7 +71,9 @@ public static class SiteConnect
     public static readonly TimeSpan RequestWindow = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan SsoLifetime = TimeSpan.FromSeconds(60);
 
-    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "SiteConnect", () => db.Execute("""
+    public static void EnsureSchema(StoreDb db) => SchemaOnce.Run(db, "SiteConnect", () =>
+    {
+        db.Execute("""
         CREATE TABLE IF NOT EXISTS hn.site_connect_codes(
             code_hash TEXT PRIMARY KEY, store_id INTEGER NOT NULL, user_id INTEGER NOT NULL, site_url TEXT NOT NULL,
             action_level TEXT NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER);
@@ -80,8 +82,15 @@ public static class SiteConnect
             rest_credentials_enc TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')));
         CREATE TABLE IF NOT EXISTS hn.site_request_nonces(nonce TEXT PRIMARY KEY, site_id INTEGER NOT NULL, expires_at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS hn.sso_tokens(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, store_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER);
-        CREATE TABLE IF NOT EXISTS hn.site_widget_settings(store_id INTEGER PRIMARY KEY, position TEXT NOT NULL DEFAULT 'right', color TEXT NOT NULL DEFAULT '#2f6f4f', greeting TEXT NOT NULL DEFAULT '');
-        """));
+        CREATE TABLE IF NOT EXISTS hn.site_widget_settings(
+            store_id INTEGER PRIMARY KEY, position TEXT NOT NULL DEFAULT 'right', color TEXT NOT NULL DEFAULT '#2f6f4f', greeting TEXT NOT NULL DEFAULT '',
+            theme TEXT NOT NULL DEFAULT 'classic', chat_header_color TEXT NOT NULL DEFAULT '', chat_accent_color TEXT NOT NULL DEFAULT '');
+        """);
+        var columns = db.Rows("PRAGMA hn.table_info(site_widget_settings)").Select(c => Convert.ToString(c["name"])).ToHashSet();
+        if (!columns.Contains("theme")) db.Execute("ALTER TABLE hn.site_widget_settings ADD COLUMN theme TEXT NOT NULL DEFAULT 'classic'");
+        if (!columns.Contains("chat_header_color")) db.Execute("ALTER TABLE hn.site_widget_settings ADD COLUMN chat_header_color TEXT NOT NULL DEFAULT ''");
+        if (!columns.Contains("chat_accent_color")) db.Execute("ALTER TABLE hn.site_widget_settings ADD COLUMN chat_accent_color TEXT NOT NULL DEFAULT ''");
+    });
 
     static string Hash(string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s))).ToLowerInvariant();
     static string Random32() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
