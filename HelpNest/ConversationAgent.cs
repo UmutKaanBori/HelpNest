@@ -657,6 +657,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         EnsureSchema(db);
         var state = Load(db, ticket, uid, store);
         string folded = Fold(message);
+        // Sohbet sepetinin bu mesajdan önceki hâli: mesaj sonunda değişen ürünler mağazanın gerçek sepetine "hedef miktar" olarak aktarılır.
+        var cartBefore = state.Intent == "chat_order" && state.Status is "DRAFT" or "AWAITING_CONFIRMATION"
+            ? state.Items.ToDictionary(i => (long)i.urun_id, i => i.adet) : [];
 
         WooAgentTurn Finish(string answer, string category = "NestAI", string tool = "",
             List<ShopAssistant.ProductCard>? cards = null, bool escalate = false, string? reason = null,
@@ -665,7 +668,21 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             state.Summary = state.Summary + " | Müşteri: " + message + " | Yanıt: " + answer;
             if (state.Summary.Length > 700) state.Summary = state.Summary[^700..];
             Save(db, ticket, uid, store, state);
-            return new(true, answer, category, tool, cards, escalate, reason, cartSync);
+            return new(true, answer, category, tool, cards, escalate, reason, cartSync ?? StoreCartSync());
+        }
+
+        // Eklenen, miktarı değişen, çıkarılan ürünler ve "vazgeçtim"/sipariş tamamlanınca boşalan sepet: her ürün için imzalı "şu miktar olsun"
+        // belirteci (0 = mağaza sepetinden çıkar). Böylece mağaza sepeti sohbet sepetiyle aynı kalır, sipariş verilince iki kez ödenmez.
+        List<string>? StoreCartSync()
+        {
+            var after = state.Intent == "chat_order" && state.Status is "DRAFT" or "AWAITING_CONFIRMATION"
+                ? state.Items.ToDictionary(i => (long)i.urun_id, i => i.adet) : [];
+            var changed = cartBefore.Keys.Union(after.Keys)
+                .Select(id => (Id: id, Qty: after.GetValueOrDefault(id)))
+                .Where(x => cartBefore.GetValueOrDefault(x.Id) != x.Qty).ToList();
+            if (changed.Count == 0 || WooCustomerAuth.Secret(db, store, "link_secret") is not { } secret) return null;
+            var exp = DateTimeOffset.UtcNow.AddMinutes(30);
+            return changed.Select(x => Recommend.CartToken(secret, x.Id, x.Qty, ticket, exp, set: true)).ToList();
         }
 
         if (state.Intent == "handoff" && state.Status == "AWAITING_CONFIRMATION")
@@ -754,15 +771,8 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             string miss = q.Missing.Count > 0 ? $"\n{string.Join(", ", q.Missing)} şu an stokta yok, sepete eklemedim." : "";
             if (ok.Count == 0)
             { state.Status = "CANCELLED"; state.Items.Clear(); return Finish($"{string.Join(", ", q.Missing)} şu an stokta yok.", "Sipariş"); }
-            // Sohbetten eklenen ürünleri WooCommerce'in gerçek sepetine de aktaracak imzalı belirteçler (widget kapansa da sepette görünür).
-            List<string>? syncTokens = null;
-            if (syncAdded is { Count: > 0 } && WooCustomerAuth.Secret(db, store, "link_secret") is { } secret)
-            {
-                var exp = DateTimeOffset.UtcNow.AddMinutes(30);
-                syncTokens = syncAdded.Where(l => !q.Missing.Contains(l.Name) && l.Quantity > 0)
-                    .Select(l => Recommend.CartToken(secret, l.ProductId, l.Quantity, ticket, exp)).ToList();
-            }
-            return Finish(q.Text + miss + "\n\n" + tail, "Sipariş", cartSync: syncTokens);
+            // Mağaza sepetine aktarım Finish'te yapılır (StoreCartSync): değişen her ürün için hedef miktar.
+            return Finish(q.Text + miss + "\n\n" + tail, "Sipariş");
         }
         // "Muzu çıkar": ürün sepetten düşer (miktar yazıldıysa o kadar azalır); aynı mesajdaki yeni ürünler eklenir.
         if (state.Intent == "chat_order" && state.Status is "DRAFT" or "AWAITING_CONFIRMATION" && removeLines.Count > 0 && !complaint
@@ -836,7 +846,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             { state.Status = "DRAFT"; state.Missing = "more"; state.ApprovalKey = ""; Save(db, ticket, uid, store, state); return new(false); }
         }
         // Miktarı yazılmış ama mağazada olmayan ürün ("2 kilo salata") sessizce atlanmaz; sepet değişmeden sorulur.
-        var unknown = askLike || Has(folded, "iade") || DamagedWords.IsMatch(folded) ? [] : WooChatCart.Unknown(folded, chatProducts);
+        var unknown = askLike || Has(folded, "iade") || DamagedWords.IsMatch(folded) ? [] : WooChatCart.Unknown(cartText, chatProducts);
         string unknownNote = unknown.Count > 0 ? WooChatCart.UnknownText(unknown, message) : "";
         if (unknownNote != "" && chatLines.Count == 0 && (idle || inCart))
             return Finish(unknownNote + (inCart && state.Items.Count > 0 ? "\nSepetiniz duruyor. Başka ürün yoksa \"yok\" yazın, siparişi tamamlayalım." : "\nÜrün adını ve miktarını yeniden yazabilirsiniz."), "Sipariş");

@@ -233,6 +233,22 @@ sealed partial class HelpNestEndpoints
             if (string.IsNullOrEmpty(ticketId))
                 return Results.BadRequest(new { detail = "Geçerli bir destek oturumu (ticketId) gerekli." });
 
+            // Sayfa yenilenince eklenti yeni bir imzalı müşteri anahtarı verir; süren görüşme bu anahtarla yeniden bağlanır (bağ 2 saatte dolar,
+            // aksi hâlde giriş yapmış müşteriye "giriş yapın" denirdi). Yalnızca bağı olmayan ya da aynı müşteriye bağlı görüşme yenilenir.
+            if (!rehearsal && StrProp(body, "customerToken").Trim() is { Length: > 0 } freshToken)
+            {
+                using var linkDb = new StoreDb(ManavDbPath(), dbPath);
+                bool ownTicket = linkDb.Number("SELECT count(*) FROM hn.tickets WHERE id=$p0 AND store_id=$p1", ticketId, st.Value.StoreId) > 0;
+                if (ownTicket && new StoreConnectorResolver(() => new StoreDb(ManavDbPath(), dbPath), dbPath).GetConnectionInfo(st.Value.StoreId).ConnectorType == "woocommerce")
+                {
+                    var check = WooCustomerAuth.Verify(linkDb, st.Value.StoreId, key, freshToken, DateTimeOffset.UtcNow);
+                    if (check.Ok && WooCustomerAuth.Rebind(linkDb, st.Value.StoreId, ticketId, check.CustomerId, check.EmailHash, DateTimeOffset.UtcNow))
+                        AuditLog.Write(linkDb, st.Value.StoreId, "customer", "woo:" + check.CustomerId, "rebind_customer", "ticket:" + ticketId, "ok");
+                    else
+                        AuditLog.Write(linkDb, st.Value.StoreId, "customer", "misafir", "rebind_customer", "", "denied", check.Ok ? "başka müşteriye bağlı görüşme" : check.Error);
+                }
+            }
+
             string state = "";
             string escalationReason = "";
             int? rating = null;

@@ -64,12 +64,13 @@ function helpnest_verify_cart_token( $secret, $token, $now ) {
 	if ( (int) $json['x'] < (int) $now ) {
 		return 'süresi dolmuş';
 	}
-	$q = (int) $json['q'];
-	if ( (int) $json['p'] <= 0 || $q < 1 || $q > 20 || ! preg_match( '/^[0-9a-f]{16,64}$/', (string) $json['n'] ) ) {
+	$q   = (int) $json['q'];
+	$set = isset( $json['s'] ) && 1 === (int) $json['s']; // sohbet sepeti eşitlemesi: q hedef miktar, 0 = sepetten çıkar
+	if ( (int) $json['p'] <= 0 || $q < ( $set ? 0 : 1 ) || $q > 50 || ! preg_match( '/^[0-9a-f]{16,64}$/', (string) $json['n'] ) ) {
 		return 'biçim';
 	}
 	$t = isset( $json['t'] ) && is_string( $json['t'] ) && preg_match( '/^[A-Za-z0-9_-]{16,64}$/', $json['t'] ) ? $json['t'] : '';
-	return array( 'p' => (int) $json['p'], 'q' => $q, 'n' => (string) $json['n'], 'x' => (int) $json['x'], 't' => $t );
+	return array( 'p' => (int) $json['p'], 'q' => $q, 'n' => (string) $json['n'], 'x' => (int) $json['x'], 't' => $t, 's' => $set );
 }
 
 /**

@@ -182,7 +182,10 @@
           sessionStorage.setItem("hn_embed_" + key, ticketId);
           sessionStorage.setItem("hn_embed_cust_" + key, s.customer ? "1" : "0");
         }
-        const d = await post("/api/widget/chat", { key, ticketId, ...extra });
+        // Sayfa yenilendiyse süren görüşme taze müşteri anahtarıyla yeniden bağlanır (bağ süresi dolmuş olabilir).
+        const chatBody = { key, ticketId, ...extra };
+        if (customerToken && !tokenUsed) { chatBody.customerToken = customerToken; tokenUsed = true; }
+        const d = await post("/api/widget/chat", chatBody);
         if (extra.message !== undefined) shopCards(d.products || []);
         if (Array.isArray(d.cartSync) && d.cartSync.length > 0) syncStoreCart(d.cartSync);
         document.getElementById("st-sub").textContent = d.state === "TEMSILCI" ? "Müşteri temsilcisi bağlı" : d.state === "AI" ? "NestAI çevrimiçi" : "Görüşme tamamlandı";

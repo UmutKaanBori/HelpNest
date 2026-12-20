@@ -12,7 +12,7 @@ public static class KnowledgeRouting
     static readonly Regex OrderNo = new(@"#\s*\d+|\b\d{2,10}\s*(numarali|nolu|no\s?lu)\b", RegexOptions.Compiled);
     static readonly Regex Action = new(@"\b(iade|iptal|siparis|degisim)\w*\s+(\w+\s+)?(istiyorum|edin|et|edecegim|verecegim|vermek|var|olustur\w*|baslat\w*)\s*$|\biade\s+(talebi|etmek|yapmak)\b.*\bistiyorum\b|\b(yeni|hizli)\s+siparis\b|\bsiparis\w*\s+(vermek|olusturmak|iptal\s+etmek)\s+istiyorum\b", RegexOptions.Compiled);
     static readonly Regex Recommend = new(@"\b(oner\w*|tavsiye\w*|ne\s+al\w*|alsam|alayim|alalim|yanina|ne\s+gider|ne\s+(yapsam|pisir\w*|hazirla\w*|ikram\w*)|en\s+(ucuz|pahali)\w*)\b", RegexOptions.Compiled);
-    static readonly Regex Shop = new(@"\b(fiyat\w*|stok\w*|kac\s+(tl|para|lira)\w*|ne\s+kadar|var\s+mi\w*|kaldi\s+mi|satiyor\w*|satilir\w*|bulunur\w*|satin|almak|istiyorum|ekle\w*|sepet\w*|olsun|taze\w*|\d+\s*(kilo|kg|gram|adet|tane|demet|paket|kasa))\b", RegexOptions.Compiled);
+    static readonly Regex Shop = new(@"\b(fiyat\w*|stok\w*|kac\s+(tl|para|lira)\w*|ne\s+kadar|var\s+mi\w*|kaldi\s+mi|satiyor\w*|satilir\w*|bulunur\w*|satin|almak|alabilir\w*|alayim|alacagim|istiyorum|ekle\w*|sepet\w*|olsun|taze\w*|\d{1,3}(\s*(kilo|kg|gram|adet|tane|demet|paket|kasa))?|\d{1,3}(kg|ser|sar))\b", RegexOptions.Compiled);
     static readonly Regex Topic = new(@"\b(nasil|sakla\w*|dayan\w*|tarif\w*|mevsim\w*|kesil\w*|organik\w*|iade\w*|kargo\w*|teslim\w*)\b", RegexOptions.Compiled);
     static readonly Regex Question = new(@"\?|\b(mi|mu|miyim|miyiz|misiniz|musunuz|nasil|nedir|ne|neden|kac|hangi|nerede|nereye|kim)\b", RegexOptions.Compiled);
 
