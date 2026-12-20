@@ -61,4 +61,49 @@ public static class KnowledgeRouting
         return productNames.Any(n => Regex.Split(IntentRouter.Fold(n.Split('(')[0]), "[^a-z0-9]+").Where(w => w.Length >= 3 && !Qualifier.Contains(w)).Any(p =>
             words.Any(w => w == p || p.Length >= 4 && w.StartsWith(p, StringComparison.Ordinal) || w.Length <= p.Length + 3 && p.Length == 3 && w.StartsWith(p, StringComparison.Ordinal) && Regex.IsMatch(w[3..], "^(un|u|lar|lari|larin|in|i|a|e|ler|da|de)$"))));
     }
+
+    // Manavda sık sorulan ama bu mağazanın kataloğunda olmayabilecek ürünler (katlanmış yazım → gösterim adı).
+    static readonly (string Root, string Name)[] Produce =
+    [
+        ("kudret", "Kudret narı"), ("bamya", "Bamya"), ("mandalina", "Mandalina"), ("kivi", "Kivi"), ("nar", "Nar"), ("uzum", "Üzüm"), ("karpuz", "Karpuz"), ("kavun", "Kavun"), ("seftali", "Şeftali"),
+        ("armut", "Armut"), ("limon", "Limon"), ("greyfurt", "Greyfurt"), ("kiraz", "Kiraz"), ("visne", "Vişne"), ("erik", "Erik"), ("incir", "İncir"), ("ayva", "Ayva"),
+        ("avokado", "Avokado"), ("ananas", "Ananas"), ("kayisi", "Kayısı"), ("sogan", "Soğan"), ("sarimsak", "Sarımsak"), ("patlican", "Patlıcan"), ("kabak", "Kabak"),
+        ("brokoli", "Brokoli"), ("karnabahar", "Karnabahar"), ("lahana", "Lahana"), ("ispanak", "Ispanak"), ("pirasa", "Pırasa"), ("mantar", "Mantar"),
+        ("maydanoz", "Maydanoz"), ("dereotu", "Dereotu"), ("roka", "Roka"), ("marul", "Marul"), ("nane", "Nane"), ("fasulye", "Fasulye"), ("bezelye", "Bezelye"),
+        ("enginar", "Enginar"), ("kereviz", "Kereviz"), ("turp", "Turp"), ("pancar", "Pancar"), ("mercimek", "Mercimek"), ("bulgur", "Bulgur"), ("pirinc", "Pirinç"),
+        ("nohut", "Nohut"), ("ceviz", "Ceviz"), ("findik", "Fındık"), ("badem", "Badem"), ("zeytin", "Zeytin"), ("bal", "Bal"), ("yumurta", "Yumurta"),
+    ];
+    static readonly Regex Suffix = new(@"^(lar|ler)?(i|u|in|un|iniz|unuz|ni|nin|niz|yi|yu|ya|ye|a|e)?$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// "Soğan var mı", "nar ne kadar": fiyat/stok sorusu katalogda olmayan bir ürünü soruyorsa ürünün adı (yoksa null).
+    /// Site yazıları (tarif, mevsim yazısı) satılmayan ürünü anlatabilir; bu soruya "var" denmemesi için cevap katalogdan verilir.
+    /// </summary>
+    public static string? NotSold(string message, IReadOnlyCollection<string> productNames)
+    {
+        if (productNames.Count == 0) return null;
+        string f = IntentRouter.Fold(message);
+        if (!Shop.IsMatch(f) || Recommend.IsMatch(f) || Topic.IsMatch(f) || MentionsProduct(message, productNames)) return null;
+        var words = Regex.Split(f, "[^a-z0-9]+").Where(w => w.Length >= 3).ToList();
+        foreach (var (root, name) in Produce)
+            if (words.Any(w => w.StartsWith(root, StringComparison.Ordinal) && Suffix.IsMatch(w[root.Length..]))) return name;
+        return null;
+    }
+
+    static readonly Regex CatalogAsk = new(@"\b(hangi|neler|ne)\s+(urun|meyve|sebze)\w*\b|\b(urun|meyve|sebze)\w*\s+(neler|hangileri|listesi\w*)\b|\bneler\s+(sat\w*|var)\b|\bne\s+satiyor\w*\b|\b(tum|butun)\s+urun\w*\b", RegexOptions.Compiled);
+
+    /// <summary>"Hangi ürünleriniz var", "neler satıyorsunuz": katalog listesi isteği (kargo, paketleme gibi kural sorusu değil).</summary>
+    public static bool WantsCatalog(string message)
+    {
+        string f = IntentRouter.Fold(message);
+        return CatalogAsk.IsMatch(f) && !Topic.IsMatch(f) && !Regex.IsMatch(f, @"\b(paket\w*|ambalaj\w*|iade\w*|kargo\w*|tazelik|garanti\w*)\b");
+    }
+
+    /// <summary>Katalog listesi cevabı: satıştaki ürün adları (birim bilgisi atılır).</summary>
+    public static string CatalogReply(IEnumerable<string> productNames) =>
+        "Satıştaki ürünlerimiz: " + string.Join(", ", productNames.Select(n => n.Split('(')[0].Trim())) + ". Fiyatını merak ettiğiniz ürünü yazabilirsiniz.";
+
+    /// <summary>Satılmayan ürün cevabı: katalogdaki ürünler adlarıyla (birim bilgisi atılır) listelenir.</summary>
+    public static string NotSoldReply(string name, IEnumerable<string> productNames) =>
+        $"{name} şu an mağazamızda satılmıyor. Satıştaki ürünlerimiz: " + string.Join(", ", productNames.Select(n => n.Split('(')[0].Trim())) + ".";
 }

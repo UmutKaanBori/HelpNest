@@ -3,7 +3,7 @@
  * Plugin Name: HelpNest demo – Manavınız mağaza deneyimi
  * Description: baslat.bat ile açılan eski "Manavınız" mağazasının (frontend_web/) müşteri deneyimini demo WooCommerce sitesine taşır:
  *              demo bakiye ile ödeme (yeni hesaba 1.000 TL), iptal ve iadede tutarın bakiyeye dönmesi, üst barda bakiye,
- *              "Çürük çıkarsa sepetin tamamı bizden" reklam bandı ve 3 adımlı alışveriş şeridi.
+ *              "Gram hesabı yapmıyoruz. Biri çürükse, hepsi bizden!" reklam bandı ve 3 adımlı alışveriş şeridi.
  *              Gerçek para hareketi yoktur; bakiye yalnızca kullanıcı meta verisinde tutulan sanal tutardır. Sunum internetsiz
  *              yapıldığı için dış kaynak (yazı tipi, betik, görsel) yüklenmez.
  *              tools/wp-dev/wp-kur.php demo-manav adımı bu dosyayı wp-content/mu-plugins klasörüne kopyalar. Yalnızca demo içindir.
@@ -151,6 +151,29 @@ add_action( 'woocommerce_order_status_cancelled', function ( $order_id, $order =
 }, 10, 2 );
 
 /**
+ * Mağaza sahibinin HelpNest iade ekranından elle onayladığı iade: eklenti WooCommerce'te para hareketi olmadan iade kaydı açar
+ * (gerçek mağazada parayı sahibi öder). Demo bakiyeyle ödenmiş siparişte bu tutar müşterinin bakiyesine eklenir; kayıt başına bir kez.
+ */
+add_action( 'woocommerce_refund_created', function ( $refund_id, $args ) {
+	if ( ! empty( $args['refund_payment'] ) || false === strpos( (string) ( $args['reason'] ?? '' ), 'HelpNest iade talebi #' ) ) {
+		return;
+	}
+	$refund = wc_get_order( $refund_id );
+	$order  = $refund ? wc_get_order( $refund->get_parent_id() ) : false;
+	if ( ! $order || HELPNEST_DEMO_BAKIYE_GATEWAY !== $order->get_payment_method() || ! $order->get_customer_id() || $refund->get_meta( '_helpnest_bakiye_eklendi' ) ) {
+		return;
+	}
+	$amount = round( (float) $refund->get_amount(), 2 );
+	if ( $amount <= 0 ) {
+		return;
+	}
+	$left = helpnest_demo_bakiye_ekle( $order->get_customer_id(), $amount );
+	$refund->update_meta_data( '_helpnest_bakiye_eklendi', '1' );
+	$refund->save();
+	$order->add_order_note( sprintf( 'Elle onaylanan iade: %s demo bakiyeye eklendi. Yeni bakiye: %s.', wp_strip_all_tags( wc_price( $amount ) ), wp_strip_all_tags( wc_price( $left ) ) ) );
+}, 10, 2 );
+
+/**
  * Yapay zekânın onayladığı iade: HelpNest siparişe "talep:kalem:miktar" yazar (REST, mağaza anahtarıyla), tutarı burası hesaplar ve demo bakiyeye
  * iade eder. Yalnızca demo bakiyeyle ödenmiş siparişlerde, talep başına bir kez çalışır; başka ödeme yöntemlerinde iadeyi mağaza sahibi yapar.
  */
@@ -167,9 +190,10 @@ add_action( 'woocommerce_rest_insert_shop_order_object', function ( $order, $req
 	if ( ! $item instanceof WC_Order_Item_Product || $order->get_meta( $done ) ) {
 		return;
 	}
-	$qty    = min( (int) $p[3], $item->get_quantity() );
-	$left   = (float) $item->get_total() - (float) $order->get_total_refunded_for_item( $item->get_id() );
-	$amount = round( min( $left, (float) $item->get_total() * $qty / max( 1, $item->get_quantity() ) ), 2 );
+	// Mağaza kuralı: bir ürünün tek parçası bile çürük çıkarsa o ürünün siparişteki tamamı iade edilir (gram hesabı yok);
+	// siparişteki diğer ürünler iade edilmez. Daha önce iade edilen kısım düşülür.
+	$qty    = $item->get_quantity() - absint( $order->get_qty_refunded_for_item( $item->get_id() ) );
+	$amount = round( (float) $item->get_total() - (float) $order->get_total_refunded_for_item( $item->get_id() ), 2 );
 	if ( $qty < 1 || $amount <= 0 ) {
 		return;
 	}
@@ -189,6 +213,29 @@ add_action( 'woocommerce_rest_insert_shop_order_object', function ( $order, $req
 		$order->add_order_note( 'Otomatik iade yapılamadı: ' . $refund->get_error_message() );
 	}
 }, 10, 2 );
+
+// İade formu: çürük/ezik talebinde miktar sorulmaz, ürünün siparişteki miktarının tamamı talep edilir (HelpNest eklentisi
+// formu template_redirect'te işler; bu kanca ondan önce çalışır). Sipariş oturumdaki müşterinin değilse dokunulmaz.
+add_action( 'template_redirect', function () {
+	if ( empty( $_POST['helpnest_return'] ) || ! in_array( $_POST['reason'] ?? '', array( 'curuk', 'ezik' ), true ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		return;
+	}
+	$parts = explode( ':', sanitize_text_field( wp_unslash( $_POST['line'] ?? '' ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+	$order = 2 === count( $parts ) ? wc_get_order( (int) $parts[0] ) : false;
+	$item  = $order ? $order->get_item( (int) $parts[1] ) : false;
+	if ( $order && $item instanceof WC_Order_Item_Product && (int) $order->get_customer_id() === get_current_user_id() ) {
+		$_POST['quantity'] = (string) $item->get_quantity();
+	}
+}, 1 );
+add_action( 'woocommerce_account_iade-taleplerim_endpoint', function () {
+	?>
+	<p class="hn-iade-kural" id="hn-iade-kural">Bir parçası bile çürük ya da ezik çıkan ürünün <strong>siparişteki tamamı</strong> iade edilir; miktar girmenize gerek yok.</p>
+	<script>
+	document.addEventListener("DOMContentLoaded",function(){var r=document.getElementById("hn-reason"),q=document.getElementById("hn-qty"),n=document.getElementById("hn-iade-kural");if(!r||!q)return;var box=q.closest("p");
+	var rb=r.closest("p");function t(){var tam=r.value==="curuk"||r.value==="ezik";if(box)box.style.display=tam?"none":"";if(rb){rb.classList.toggle("form-row-wide",tam);rb.classList.toggle("form-row-last",!tam);}if(n)n.style.display=tam?"":"none";}r.addEventListener("change",t);t();});
+	</script>
+	<?php
+}, 5 );
 
 // Sepet ve ödeme blokları: ödeme yöntemi derleme adımı olmadan, düz JavaScript ile kaydedilir.
 add_action( 'woocommerce_blocks_payment_method_type_registration', function ( $registry ) {
@@ -314,16 +361,17 @@ function helpnest_demo_manav_bant() {
 	ob_start();
 	?>
 	<div class="hn-manav">
-		<div class="promo-banner" role="region" aria-label="Kampanyalar">
-			<div class="promo-main">
-				<span class="promo-badge">KARGO BEDAVA</span>
-				<h2 class="promo-headline">250 TL ve üzeri siparişlerde kargo ücretsiz</h2>
+		<div class="promo-banner" role="region" aria-label="Tazelik garantisi">
+			<span class="promo-badge">TAZELİK GARANTİSİ</span>
+			<h2 class="promo-headline">Gram hesabı yapmıyoruz. Biri çürükse, hepsi bizden!</h2>
+			<p class="promo-sub">Fotoğrafını yükleyin, yapay zekâ incelesin, tutar dakikalar içinde bakiyenize dönsün.</p>
+			<div class="promo-bottom">
+				<ul class="promo-chips">
+					<li>250 TL üzeri <strong>kargo bedava</strong></li>
+					<li>Yeni üyelere <strong>HOSGELDIN25</strong></li>
+				</ul>
+				<a href="<?php echo esc_url( $iade ); ?>" class="promo-cta">Fotoğrafla iade →</a>
 			</div>
-			<ul class="promo-chips">
-				<li>Yeni üyelere <strong>HOSGELDIN25</strong> ile 25 TL indirim</li>
-				<li>Her sabah halden, aynı gün paketleme</li>
-				<li>Bozuk gelen ürüne <a href="<?php echo esc_url( $iade ); ?>">fotoğrafla iade</a></li>
-			</ul>
 		</div>
 		<ol class="steps-strip">
 			<li><b>1</b><span><strong>Ürünü seçin</strong>Miktarı kilo olarak ayarlayıp sepete ekleyin.</span></li>
@@ -353,23 +401,43 @@ add_action( 'wp_head', function () {
 	?>
 	<style id="helpnest-demo-manav">
 	.hn-manav{margin:0 auto 22px;max-width:var(--wp--style--global--wide-size,1340px)}
-	.hn-manav .promo-banner{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;padding:14px 20px;margin-bottom:14px;border-radius:14px;background:linear-gradient(110deg,#0d3523 0%,#15633c 60%,#1f8a4c 100%);color:#fff}
-	.hn-manav .promo-main{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-	.hn-manav .promo-badge{background:#ffd447;color:#142d1f;font-size:.74rem;font-weight:800;letter-spacing:.08em;padding:5px 10px;border-radius:999px}
-	.hn-manav .promo-headline{margin:0;font-size:clamp(1.05rem,2vw,1.35rem);line-height:1.25;font-weight:800;color:#fff}
-	.hn-manav .promo-chips{display:flex;gap:8px 18px;flex-wrap:wrap;margin:0;padding:0;list-style:none;font-size:.9rem;color:#e5f7ec}
+	.hn-manav .promo-banner{display:grid;gap:12px;padding:30px 32px;margin-bottom:16px;border-radius:20px;background:radial-gradient(circle at 88% 18%,rgba(255,214,68,.3),transparent 42%),linear-gradient(125deg,#0d3523 0%,#15633c 55%,#1f8a4c 100%);color:#fff;border:2px solid #f5c542;box-shadow:0 14px 34px rgba(13,53,35,.24)}
+	.hn-manav .promo-badge{justify-self:start;background:#ffd447;color:#142d1f;font-size:.8rem;font-weight:900;letter-spacing:.1em;padding:6px 13px;border-radius:999px}
+	.hn-manav .promo-headline{margin:0;font-size:clamp(2rem,5vw,3.6rem);line-height:1.04;font-weight:900;letter-spacing:-.025em;color:#fff;text-shadow:0 4px 18px rgba(0,0,0,.28)}
+	.hn-manav .promo-sub{margin:0;font-size:clamp(1rem,1.6vw,1.15rem);color:#e5f7ec}
+	.hn-manav .promo-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap}
+	.hn-manav .promo-chips{display:flex;gap:8px 18px;flex-wrap:wrap;margin:0;padding:0;list-style:none;font-size:.95rem;color:#e5f7ec}
 	.hn-manav .promo-chips li::before{content:"✓ ";color:#ffd447;font-weight:800}
-	.hn-manav .promo-chips strong{color:#ffd447;letter-spacing:.03em}
-	.hn-manav .promo-chips a{color:#fff;text-decoration:underline}
+	.hn-manav .promo-chips strong{color:#ffd447}
+	.hn-manav .promo-cta{white-space:nowrap;padding:12px 22px;background:#ffd447;color:#142d1f;text-decoration:none;font-weight:800;border-radius:12px}
+	.hn-manav .promo-cta:hover{background:#ffc400}
+	@media(max-width:600px){.hn-manav .promo-banner{padding:20px}.hn-manav .promo-cta{width:100%;text-align:center}}
 	.hn-manav .steps-strip{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 	.hn-manav .steps-strip li{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;background:#fff;border:1px solid #e4e1d8;border-radius:14px}
 	.hn-manav .steps-strip b{flex-shrink:0;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#e3f3e8;color:#15633c;font-size:.9rem}
 	.hn-manav .steps-strip span{font-size:.88rem;color:#6b6b63}
 	.hn-manav .steps-strip strong{display:block;color:#1d1d1b;font-size:.95rem;font-weight:600}
 	@media(min-width:600px) and (max-width:1439px){header .wp-block-navigation{font-size:.88rem;--wp--style--block-gap:.85em;gap:.85em}header .wp-block-navigation .wp-block-navigation-item__content{white-space:nowrap}header .wp-block-site-title{white-space:nowrap;font-size:1.05rem}}
+	footer.wp-block-template-part .wp-block-navigation{display:none}
+	body.woocommerce-shop .wp-block-query-title,body.woocommerce-shop .woocommerce-products-header__title{display:none}
 	.hn-bakiye-rozet{margin-left:6px;padding:3px 8px;border-radius:999px;background:#e3f3e8;color:#15633c;font-size:.78rem;font-weight:600;text-decoration:none;white-space:nowrap}
 	.hn-bakiye-not{font-size:.9rem;color:#15633c}
 	@media(max-width:760px){.hn-manav .steps-strip{grid-template-columns:1fr}}
 	</style>
+	<?php
+} );
+
+// HelpNest eklentisi elle onaylanan iadede "parayı siz ödersiniz" der (gerçek mağaza için doğru). Demo bakiyeyle ödenen siparişte tutar
+// kendiliğinden bakiyeye geçtiği için (woocommerce_refund_created kancası) yönetim ekranındaki yazılar buna göre değiştirilir.
+add_filter( 'gettext_helpnest', function ( $t ) {
+	return str_replace( 'para otomatik gönderilmez, ödemeyi siz yaparsınız.', 'demo bakiyeyle ödenen siparişte tutar müşterinin bakiyesine kendiliğinden eklenir.', $t );
+} );
+add_action( 'admin_footer', function () {
+	?>
+	<script>
+	(function(){var p=[["Para otomatik gönderilmez ve stok değişmez; müşteriye ödemeyi siz yaparsınız.","Stok değişmez; demo bakiyeyle ödenen siparişte tutar müşterinin bakiyesine kendiliğinden eklenir."],["Para iadesini müşteriye siz yapın.","Demo bakiyeyle ödenen siparişte tutar müşterinin bakiyesine eklendi."]];
+	function fix(){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())){var v=n.nodeValue,o=v;p.forEach(function(x){if(v.indexOf(x[0])>=0)v=v.split(x[0]).join(x[1]);});if(v!==o)n.nodeValue=v;}}
+	fix();new MutationObserver(fix).observe(document.body,{childList:true,subtree:true});})();
+	</script>
 	<?php
 } );

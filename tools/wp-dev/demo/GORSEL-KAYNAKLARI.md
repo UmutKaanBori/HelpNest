@@ -6,7 +6,7 @@
 | Dış kaynak | Yok. İnternetten indirilmiş, stok site ya da yapay zekâ ile üretilmiş görsel kullanılmadı. |
 | Lisans | Çizimler bu proje için üretildi; proje deposunun lisansıyla dağıtılır. Üçüncü taraf telif sorunu yoktur. |
 | Yazı tipi | Görsellerde yazı yok. Pillow'un yerleşik yazı tipi (Aileron) Türkçe harfleri (Ç Ş Ğ ı İ) içermediği için ürün adı görsele yazılmadı. |
-| Fotoğraf | Gerçek meyve ve sebze fotoğrafı yok. |
+| Fotoğraf | Mağazadaki ürünlerin gerçek fotoğrafları `frontend_web/img` içinde; kaynak ve lisans: `frontend_web/img/KAYNAKLAR.md`. Bu çizimler yalnızca fotoğrafı olmayan ürünlerde kullanılır. |
 
 ## Beklemede
 - Ekip kendi çektiği ya da açık lisanslı gerçek fotoğrafları kullanmak isterse görselin kaynağı ve lisansı bu tabloya eklenmeli. Lisansı belirsiz görsel eklenmez.

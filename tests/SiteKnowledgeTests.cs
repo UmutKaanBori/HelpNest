@@ -36,6 +36,23 @@ static class SiteKnowledgeTests
         check(sec.Count == 3 && sec[0].Heading == "Kargo" && sec[1].Heading == "Teslimat günleri" && sec[1].Text.Contains("Pazar günü") && sec[1].Text.Contains("Bir\nİki")
               && sec[2].Heading == "Saatler" && !string.Join(" ", sec.Select(s => s.Text)).Contains("alert"), "pages are split by headings; scripts are dropped; list items stay separate lines");
 
+        // 1b) Katalogda olmayan ürün: "soğan var mı" sorusuna site yazısındaki geçişle "var" denmez.
+        {
+            string[] cat = ["Elma (kg)", "Domates (kg)", "Kudret narı (adet)", "Dolmalık biber (kg)", "Çilek (250 g)"];
+            check(KnowledgeRouting.NotSold("soğan var mı", cat) == "Soğan" && KnowledgeRouting.NotSold("nar ne kadar", cat) == "Nar"
+                  && KnowledgeRouting.NotSold("mercimek fiyatı ne", cat) == "Mercimek",
+                "a price/stock question about a product missing from the catalogue is answered as not sold");
+            check(KnowledgeRouting.NotSold("domates var mı", cat) == null && KnowledgeRouting.NotSold("kudret narı ne kadar", cat) == null
+                  && KnowledgeRouting.NotSold("kargo ne kadar", cat) == null && KnowledgeRouting.NotSold("mercimek çorbası tarifi", cat) == null
+                  && KnowledgeRouting.NotSold("balık var mı", cat) == null && KnowledgeRouting.NotSold("soğan var mı", []) == null,
+                "catalogue products, policy questions, recipes and unknown words are not treated as unsold products");
+            check(KnowledgeRouting.WantsCatalog("hangi ürünleriniz var") && KnowledgeRouting.WantsCatalog("neler satıyorsunuz") && KnowledgeRouting.WantsCatalog("meyveleriniz neler")
+                  && !KnowledgeRouting.WantsCatalog("ürünleri nasıl paketliyorsunuz") && !KnowledgeRouting.WantsCatalog("hangi ürünler iade edilir") && !KnowledgeRouting.WantsCatalog("kargo ne kadar"),
+                "a catalogue question lists products; packaging, return and shipping questions do not");
+            check(KnowledgeRouting.NotSoldReply("Soğan", cat).StartsWith("Soğan şu an mağazamızda satılmıyor. Satıştaki ürünlerimiz: Elma, Domates, Kudret narı"),
+                "the not-sold reply lists catalogue products without unit text");
+        }
+
         // 2) Kurallar
         check(SiteKnowledge.IsPriceOrStock("Bu hafta domatesin kilosu 24,90 TL, stoklar sınırlıdır.") && SiteKnowledge.IsPriceOrStock("Mandalinada yüzde 20 indirim var.")
               && !SiteKnowledge.IsPriceOrStock("250 TL ve üzeri siparişlerde kargo ücretsizdir.") && !SiteKnowledge.IsPriceOrStock("En az sipariş tutarımız 100 TL'dir.")

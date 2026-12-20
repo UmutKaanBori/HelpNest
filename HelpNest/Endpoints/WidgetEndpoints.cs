@@ -370,7 +370,10 @@ sealed partial class HelpNestEndpoints
                             names = [];
                             try { if (widgetResolver.Resolve(st.Value.StoreId) is WooCommerceConnector nameWoo) names = (await ShopAssistant.CatalogAsync(kbDb, st.Value.StoreId, nameWoo, ct)).Select(p => p.Name).ToList(); }
                             catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
-                            if (!KnowledgeRouting.IsShopping(cleanMsg, names))
+                            // "Soğan var mı": katalogda olmayan ürün için site yazısındaki (tarif vb.) geçişe bakılıp "var" denmez.
+                            if (KnowledgeRouting.NotSold(cleanMsg, names) is { } notSold) quick = KnowledgeRouting.NotSoldReply(notSold, names);
+                            else if (names.Count > 0 && KnowledgeRouting.WantsCatalog(cleanMsg)) quick = KnowledgeRouting.CatalogReply(names);
+                            else if (!KnowledgeRouting.IsShopping(cleanMsg, names))
                             {
                                 siteResult = PolicyAnswerer.Answer(kbDb, db, st.Value.StoreId, 0, cleanMsg, projectRoot, WidgetAnswerability.Value, KnowledgeService.ModeFromEnv(), []);
                                 sitePred = await SitePrediction(kbDb, siteResult);
