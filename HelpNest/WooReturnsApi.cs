@@ -35,7 +35,9 @@ public static class WooReturnsApi
                 using var ms = new MemoryStream(); await f.CopyToAsync(ms); photos.Add(ms.ToArray());
             }
             long L(string k) => long.TryParse(form[k], out var v) ? v : 0;
-            return new(store, customer, L("order_id"), L("line_id"), (int)Math.Max(1, L("quantity")), form["reason"].ToString(), form["description"].ToString(), photos, source, ticket);
+            return new(store, customer, L("order_id"), L("line_id"), (int)Math.Max(0, L("quantity")),
+                // Formda miktar ve neden sorulmaz: kural "biri çürükse o ürünün tamamı" (miktar 0 = kalemin tamamı), neden varsayılan çürük.
+                form["reason"].ToString() is { Length: > 0 } reason ? reason : "curuk", form["description"].ToString(), photos, source, ticket);
         }
 
         // ---------- Hesabım (WordPress vekil, site imzalı) ----------
@@ -50,7 +52,7 @@ public static class WooReturnsApi
             var woo = Woo(site.StoreId);
             long id = await WooReturns.CreateAsync(db, input, new WooConnectorOrderSource(woo), b => vision().Analyze(b), files, ReturnDays(db, site.StoreId), DateTimeOffset.UtcNow, ctx.RequestAborted);
             string status = await AutoDecide(db, site.StoreId, id, woo, ctx.RequestAborted);
-            return Results.Ok(new { id, status, detail = WooReturns.CustomerMessage(status) });
+            return Results.Ok(new { id, status, detail = WooReturns.CustomerMessage(WooReturns.WithQuality(db, site.StoreId, id, status)) });
         });
         app.MapGet("/api/site/v1/returns", (HttpContext ctx, long customer_id) =>
         {
@@ -101,7 +103,7 @@ public static class WooReturnsApi
             long id = await WooReturns.CreateAsync(db, input, new WooConnectorOrderSource(Woo(store)), b => vision().Analyze(b), files, ReturnDays(db, store), DateTimeOffset.UtcNow, ct);
             string status = await AutoDecide(db, store, id, Woo(store), ct);
             db.Execute("INSERT INTO hn.ticket_messages(ticket_id,sender,message,category,confidence,created_at) VALUES($p0,'NestAI',$p1,'İade Talebi',1.0,$p2)",
-                ticket, $"{WooReturns.CustomerMessage(status)} (Talep no {id})",
+                ticket, $"{WooReturns.CustomerMessage(WooReturns.WithQuality(db, store, id, status))} (Talep no {id})",
                 DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
             return Results.Ok(new { id, status });
         });

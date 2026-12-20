@@ -61,9 +61,9 @@ public static class WooChatCart
     static readonly Regex RemoveCue = new(@"\b(cikar(t|tir|tin|in|ir|alim|sana)?|sil(in|er|elim|sene)?|kaldir(in|ir|alim|sana)?|istemiyorum|istemem|olmasin|almayayim|almayacagim|vazgec\w*|iptal)\b", RegexOptions.Compiled);
     static readonly Regex AddCue = new(@"\b(ekle\w*|istiyorum|istiyom|olsun|alayim|alacagim|alcam|koy\w*)\b", RegexOptions.Compiled);
 
-    /// <summary>"Vazgeçtim", "sepeti boşalt": açık sepetin tamamından vazgeçme ("hayır istemiyorum" değil; o "başka ürün yok" demektir).</summary>
+    /// <summary>"Vazgeçtim", "istemiyorum", "sepeti boşalt": açık sepetin tamamından vazgeçme. Numaralı eski siparişin iptali ("6730'u iptal et") sayılmaz.</summary>
     public static bool Abandon(string folded) =>
-        Regex.IsMatch(folded, @"\bvazgec(tim|iyorum|tik)?\b|^(iptal|iptal et|iptal olsun|iptal edelim)$|\bsepeti?\w*\s+(iptal|bosalt|temizle|sil)\w*");
+        Regex.IsMatch(folded, @"\b(vazgec\w*|istemiyorum|iptal\w*|sepeti?\w*\s+(bosalt|temizle|sil)\w*)\b") && !Regex.IsMatch(folded, @"\d{3,}");
 
     /// <summary>Çıkarılacak kalemler: Quantity 0 ise ürün tamamen çıkar ("muzu çıkar"), değilse o kadar azalır ("1 kilo muzu çıkar").</summary>
     public static (List<Line> Add, List<Line> Remove, bool Rounded) Actions(string folded, IEnumerable<(long Id, string ShortFolded, string Name, string Unit)> products)
@@ -114,6 +114,19 @@ public static class WooChatCart
             foreach (Match m in Regex.Matches(folded, $@"(?<!\w){Root(p.ShortFolded)}\w{{0,4}}(?!\w)"))
                 if (!hits.Any(h => m.Index < h.End && h.Start < m.Index + m.Length))
                     hits.Add((m.Index, m.Index + m.Length, p.Id, p.Name, p.Unit));
+        // Yazım hatası ("elme", "domatez", "portakl"): tam eşleşmeyen 4+ harfli kelime, tek kelimelik ürün adına en fazla 1 harf uzaksa
+        // ve tek bir ürüne en yakınsa o ürün sayılır. Kısa adlar (muz) yanlış eşleşmesin diye bu yola girmez.
+        var single = products.Where(p => p.ShortFolded.Length >= 4 && !p.ShortFolded.Contains(' ')).ToList();
+        foreach (Match w in Regex.Matches(folded, @"(?<!\w)[a-z]{4,}(?!\w)"))
+        {
+            if (hits.Any(h => w.Index < h.End && h.Start < w.Index + w.Length)) continue;
+            var near = single.Select(p => (P: p, D: Distance1(w.Value, p.ShortFolded))).Where(x => x.D <= 1).ToList();
+            if (near.Count == 1 || near.Count > 1 && near.Count(x => x.D == near.Min(y => y.D)) == 1)
+            {
+                var best = near.OrderBy(x => x.D).First().P;
+                hits.Add((w.Index, w.Index + w.Length, best.Id, best.Name, best.Unit));
+            }
+        }
         hits.Sort((a, b) => a.Start.CompareTo(b.Start));
         // Ünsüz yumuşaması: "çileği", "salatalığı".
         static string Root(string name) => name.EndsWith('k') ? Regex.Escape(name[..^1]) + "[kg]" : Regex.Escape(name);
@@ -135,6 +148,16 @@ public static class WooChatCart
             lines.Add((new Line(h.Id, h.Name, q, h.Unit), g.Success || b.Count > 0 || a.Success, after, rounded));
         }
         return lines;
+    }
+
+    /// <summary>Levenshtein uzaklığı; 1'den büyükse 2 döner (yalnızca "en fazla 1 harf" sorusu için).</summary>
+    static int Distance1(string a, string b)
+    {
+        if (a == b) return 0;
+        if (Math.Abs(a.Length - b.Length) > 1) return 2;
+        int i = 0; while (i < a.Length && i < b.Length && a[i] == b[i]) i++;
+        int j = 0; while (j < a.Length - i && j < b.Length - i && a[a.Length - 1 - j] == b[b.Length - 1 - j]) j++;
+        return a.Length - i - j <= 1 && b.Length - i - j <= 1 ? 1 : 2;
     }
 
     /// <summary>Yeni kalemleri sepete ekler; aynı ürün yeniden yazılırsa miktarı yeni değerle değişir.</summary>

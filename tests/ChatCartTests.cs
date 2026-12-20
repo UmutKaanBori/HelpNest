@@ -88,7 +88,13 @@ static class ChatCartTests
         var soft = await Talk("2 kilo çilek ve 1 kilo elma", "çileği sil");
         check(soft.Answer.Contains("Elma") && !soft.Answer.Contains("Çilek"), "softened product names (çileği) are recognised");
         var gaveUp = await Talk("1 kilo muz", "vazgeçtim");
-        check(gaveUp.Answer.Contains("vazgeçtik") && !gaveUp.Answer.Contains("adres"), "\"vazgeçtim\" cancels an open cart instead of asking for an address");
+        check(gaveUp.Answer.Contains("vazgeçtiniz") && !gaveUp.Answer.Contains("adres"), "\"vazgeçtim\" cancels an open cart instead of asking for an address");
+
+        var other = await Talk("1 kilo muz", "elma istemiyorum", "sepetim");
+        check(other.Answer.Contains("1 kg Muz"), $"refusing a product that is not in the cart keeps the cart ({other.Answer.Replace("\n", " / ")})");
+        int before = shop.Orders.Count;
+        await Talk("1 kilo muz", "yok", address, "muz çürük çıktı", "evet");
+        check(shop.Orders.Count == before, "an \"evet\" after switching to a return never places the waiting order");
 
         // 3) Fiyat ve şikâyet sipariş değildir; miktar sessizce değişmez
         foreach (var m in new[] { "domates 24,90 değil miydi", "çilekler küflü çıktı paramı geri istiyorum", "elma için para iadesi istiyorum" })

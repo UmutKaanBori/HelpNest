@@ -647,6 +647,8 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
     }
 
+    static readonly Regex DamagedWords = new(@"\b(yenmeye\w*|yenmez|yenmiyor|yenilmeye\w*|yenilmez|kotu geldi|berbat|cope att\w*|cop gibi|kurtlu|eriyik|sulanmis)\b", RegexOptions.Compiled);
+
     public async Task<WooAgentTurn> HandleWooCommerceAsync(
         StoreDb db, long store, string ticket, long uid, string message,
         WooCommerceConnector woo, string root, string storeName, CancellationToken ct)
@@ -707,7 +709,8 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         // Fiyat ("24,90") miktar sayılmaz; yarım/ondalık miktar tama yuvarlanır ve müşteriye söylenir.
         string cartText = Fold(WooChatCart.Clean(message, out bool roundedQty));
         long cartNumber = Regex.IsMatch(cartText, @"\b\d{2,5}gr\b") ? 1 : Number(cartText);
-        bool complaint = ShopAssistant.HasComplaint(message) || Regex.IsMatch(folded, @"\b(param(i|in|izi)?|ucret\w*)\s+(geri|iade)\w*");
+        bool complaint = ShopAssistant.HasComplaint(message) || DamagedWords.IsMatch(folded) || Regex.IsMatch(folded, @"\b(kokmus|iade\w*)\b")
+            || Regex.IsMatch(folded, @"\b(param(i|in|izi)?|ucret\w*)\s+(geri|iade)\w*");
         bool purchaseCue = Has(folded, "istiyorum", "istiyom", "almak", "alacagim", "alcam", "ekle", "siparis", "sepet", "olsun")
             || HasWord(folded, "istiyorum", "alacagim", "siparis", "sepet")
             || cartNumber > 0 && Has(folded, "kilo", "kg", "adet", "paket", "demet") && !message.Contains('?');
@@ -725,6 +728,13 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         chatLines = chatLines.Select(l => l with { Quantity = Math.Min(l.Quantity, WooChatCart.MaxQuantity) }).ToList();
         string cartNote = ((roundedQty || gramsRounded) && chatLines.Count > 0 ? "Ürünler tam kilo ya da paket satıldığı için miktarı yukarı yuvarladım.\n" : "")
             + (limited.Count > 0 ? $"Sohbetten bir üründen en çok {WooChatCart.MaxQuantity} birim ekleyebiliyorum ({string.Join(", ", limited)}); daha fazlası için \"temsilci\" yazabilirsiniz.\n" : "");
+        // "elma yenmeyecek halde geldi", "muz çürük çıktı": ürün adı geçse de sepet değişmez; sepet açıkken bile iade yoluna gider.
+        if (complaint)
+        {
+            chatLines = []; removeLines = [];
+            // Onay bekleyen sepet varken iadeye geçilirse sonradan yazılan "evet" (iade formuna verilmiş olabilir) sipariş açmasın: onay geri alınır.
+            if (state.Intent == "chat_order" && state.Status == "AWAITING_CONFIRMATION") { state.Status = "DRAFT"; state.Missing = "more"; state.ApprovalKey = ""; }
+        }
         bool inCart = state.Intent == "chat_order" && state.Status == "DRAFT";
         bool cartIntent = chatLines.Count > 0 && !askLike && !complaint
             && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres", "fiyat", "stok") && !Has(folded, "iade")
@@ -755,8 +765,12 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             state.Status = "DRAFT"; state.Missing = "more";
             return await ShowCart(left, cartNote + "Eklemek istediğiniz başka bir ürün var mı? Yoksa \"yok\" yazın, siparişi tamamlayalım.");
         }
-        if (inCart && chatLines.Count == 0 && removeLines.Count == 0 && WooChatCart.Abandon(folded))
-        { state.Status = "CANCELLED"; state.Missing = ""; state.Items.Clear(); state.ApprovalKey = ""; return Finish("Tamam, siparişten vazgeçtik. Sepetinizi sıfırladım.", "Sipariş"); }
+        // "Elma istemiyorum", ama sepette elma yok: sepet olduğu gibi kalır.
+        if (inCart && !askLike && chatLines.Count == 0 && removeLines.Count > 0)
+            return await ShowCart(CartLines(), $"Sepetinizde {string.Join(", ", removeLines.Select(l => l.Name).Distinct())} yoktu. Eklemek istediğiniz başka bir ürün var mı? Yoksa \"yok\" yazın, siparişi tamamlayalım.");
+        // "Vazgeçtim", "istemiyorum", "sepeti boşalt": sepet silinir. ("hayır" / "yok" burada "başka ürün yok" demektir, sepet onaya geçer.)
+        if (inCart && !complaint && chatLines.Count == 0 && removeLines.Count == 0 && WooChatCart.Abandon(folded))
+        { state.Status = "CANCELLED"; state.Missing = ""; state.Items.Clear(); state.ApprovalKey = ""; return Finish("Tamam, siparişten vazgeçtiniz. Sepetinizi sıfırladım.", "Sipariş"); }
         if (state.Intent == "chat_order" && state.Status == "AWAITING_CONFIRMATION")
         {
             if (Yes(folded) || Regex.IsMatch(folded, @"^(evet|onay\w*|tamam|olur)\b"))
@@ -832,7 +846,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         var product = MatchProduct(products, folded, allowTypo: true, out var ambiguousProducts);
         bool fastOrder = product != null && !complaint && !askLike && (safePurchaseCue || cartNumber > 0 && !message.Contains('?') && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres"));
         bool defectReturnCue = !message.Contains('?')
-            && (HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli") || Has(folded, "yanlis urun", "eksik urun", "eksik geldi", "eksik gelmis", "eksik cikti", "eksik gonder", "urun eksik"))
+            && (HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli") || Has(folded, "yanlis urun", "eksik urun", "eksik geldi", "eksik gelmis", "eksik cikti", "eksik gonder", "urun eksik")
+                // "elma yenmeyecek halde geldi", "muz iade": ürün + bozukluk ya da iade kelimesi iade formunu açar (ürün kartı/kural anlatımı değil).
+                || DamagedWords.IsMatch(folded) || product != null && HasWord(folded, "iade") && !askLike)
             && !Has(folded, "politika", "kural", "sart", "kosul", "kac gun", "ne olur", "nasil",
                 // Koşul sorusu ("yanlış ürün gelirse ne yapmalıyım") ya da müşterinin kendi seçimi ("yanlış ürün sipariş ettim") iade formu açmaz.
                 "gelirse", "cikarsa", "olursa", "yapmaliyim", "yapmali", "siparis ettim", "secmisim", "sectim");
@@ -963,9 +979,12 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
 
         if (action == "return" || defectReturnCue)
+        {
             // CustomerOrderAssistant fotoğraflı iade formunu veya giriş bağlantısını açar. Kural ya da NestLM kararı iade niyetini aktarır:
-            // lr niyeti boş kalsa ya da mesajda "adresime" geçse de iade yolu açılır.
+            // lr niyeti boş kalsa ya da mesajda "adresime" geçse de iade yolu açılır. Geri alınan sipariş onayı (yukarıda) kaydedilir.
+            if (state.Intent == "chat_order") Save(db, ticket, uid, store, state);
             return new(false, Tool: "intent:create_return");
+        }
         if (action == "order_status")
             return new(false, Tool: "intent:order_status");   // Sipariş listesi/durumu CustomerOrderAssistant'tan (salt okuma).
 

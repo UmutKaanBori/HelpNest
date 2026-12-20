@@ -61,6 +61,10 @@ static class SiteKnowledgeTests
                   && c.Count == 2 && c[0] is { ProductId: 1, Quantity: 4 } && c[1] is { ProductId: 4, Quantity: 2 }
                   && WooChatCart.Parse("kargo ne kadar", prods).Count == 0,
                 "chat order parses several products with their quantities");
+            var typo = WooChatCart.Parse("2 kilo elme istiyorum", prods);
+            check(typo.Count == 1 && typo[0] is { ProductId: 2, Quantity: 2 } && WooChatCart.Parse("2 kilo mux", prods).Count == 0
+                  && WooChatCart.Parse("bugun kilo verdim", prods).Count == 0,
+                "a one-letter typo in a 4+ letter product name (elme -> elma) is still found; short names and other words are not");
             var live = new Dictionary<long, LiveProduct> { [1] = new(1, "Muz", 7990, true, 40), [2] = new(2, "Elma", 4490, true, 60) };
             var q = WooChatCart.Quote(a, live, new CommercePolicy(2, 0.8, 25000, 4990, true));
             check(q.Subtotal == 24960 && q.Shipping == 4990 && q.Text.Contains("2 kg Muz: 159,80 TL") && q.Text.Contains("Toplam: 299,50 TL")
