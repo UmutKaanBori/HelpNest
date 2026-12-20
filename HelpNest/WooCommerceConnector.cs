@@ -413,6 +413,13 @@ public sealed class WooCommerceConnector : IStoreConnector
     public async Task MarkAutoApprovedAsync(long orderId, long returnId, long lineId, int quantity, CancellationToken ct = default) =>
         await SendAsync(HttpMethod.Put, $"orders/{orderId}", new { meta_data = new[] { new { key = "_helpnest_auto_return", value = $"{returnId}:{lineId}:{quantity}" } } }, ct);
 
+    static readonly Dictionary<string, string> TrProvinces = new()
+    {
+        ["TR01"] = "Adana", ["TR06"] = "Ankara", ["TR07"] = "Antalya", ["TR16"] = "Bursa", ["TR21"] = "Diyarbakır", ["TR26"] = "Eskişehir",
+        ["TR27"] = "Gaziantep", ["TR34"] = "İstanbul", ["TR35"] = "İzmir", ["TR38"] = "Kayseri", ["TR41"] = "Kocaeli", ["TR42"] = "Konya",
+        ["TR55"] = "Samsun", ["TR61"] = "Trabzon",
+    };
+
     /// <summary>Sohbetten sipariş: müşterinin kayıtlı teslimat adresi (yoksa fatura adresi). Boşsa "" döner.</summary>
     public async Task<(string Address, JsonElement Shipping, JsonElement Billing)> GetCustomerAddressAsync(long customerId, CancellationToken ct = default)
     {
@@ -423,7 +430,10 @@ public sealed class WooCommerceConnector : IStoreConnector
         {
             if (a.ValueKind != JsonValueKind.Object) return "";
             string F(string k) => a.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
-            return string.Join(", ", new[] { F("address_1"), F("address_2"), F("postcode"), F("city"), F("state") }.Where(x => x != ""));
+            // WooCommerce il kodunu ("TR34") saklar; adres okunur olsun diye il adına çevrilir, bilinmeyen kod gösterilmez.
+            string st = F("state");
+            st = TrProvinces.TryGetValue(st, out var il) ? il : System.Text.RegularExpressions.Regex.IsMatch(st, @"^[A-Z]{2}\d{2}$") ? "" : st;
+            return string.Join(", ", new[] { F("address_1"), F("address_2"), F("postcode"), F("city"), st }.Where(x => x != ""));
         }
         var ship = c.TryGetProperty("shipping", out var sh) ? sh : default;
         var bill = c.TryGetProperty("billing", out var bi) ? bi : default;

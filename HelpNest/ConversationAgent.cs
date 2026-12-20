@@ -738,7 +738,15 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
                         return Finish($"Demo bakiyeniz bu sipariş için yetmiyor (toplam {CommerceTools.Tl(q.Subtotal + q.Shipping)} TL). Sepeti küçültüp yeniden deneyebilirsiniz.", "Sipariş");
                     return Finish($"Siparişiniz alındı. Sipariş no: #{order.Number}. Toplam {CommerceTools.Tl(order.TotalKurus)} TL demo bakiyenizden düşüldü. Durumunu \"siparişim nerede\" yazarak sorabilirsiniz.", "Sipariş");
                 }
-                catch (StoreError err) { state.Status = "FAILED"; state.ApprovalKey = ""; return Finish("Sipariş oluşturulamadı: " + err.Message, "Sipariş"); }
+                catch (StoreError err)
+                {
+                    // Bağlantı hatası müşteriye teknik kodla gösterilmez; sepet korunur, müşteri "evet" ile yeniden deneyebilir.
+                    state.Status = "AWAITING_CONFIRMATION";
+                    bool denied = err.Message.Contains("HTTP 401") || err.Message.Contains("HTTP 403");
+                    return Finish(denied
+                        ? "Şu an sohbetten sipariş oluşturamıyorum: mağazanın bağlantısı sipariş açmaya izin vermiyor. Ürünleri mağaza sayfasından sepete ekleyerek siparişinizi verebilirsiniz; sorunu mağazaya ilettim."
+                        : "Sipariş şu an oluşturulamadı, mağazaya ulaşılamıyor. Birazdan \"evet\" yazarak yeniden deneyebilirsiniz; sepetiniz duruyor.", "Sipariş");
+                }
             }
             if (No(folded) || folded is "yok" or "hayir" || Has(folded, "vazgectim", "iptal"))
             { state.Status = "CANCELLED"; state.Items.Clear(); state.ApprovalKey = ""; return Finish("Tamam, siparişi oluşturmadım. Sepetinizi sıfırladım.", "Sipariş"); }
