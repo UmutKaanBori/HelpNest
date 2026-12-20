@@ -24,7 +24,7 @@
 
 Yerel Studio sitesi HTTP kullandığında C# bağlayıcı WooCommerce isteklerini OAuth 1.0a/HMAC-SHA256 ile imzalar. Uzak mağazalarda HTTPS ve Basic kimlik doğrulaması kullanılır. API anahtarı widget'a veya WordPress eklenti ayarlarına girilmez.
 
-Windows yerel demosunda `baslat.bat`, varsa Git tarafından yok sayılan `.test-runs/woocommerce-local-secret.txt` dosyasındaki `ck_...:cs_...` çiftini yalnızca HelpNest sürecine yükler. Bağlantıdaki kimlik bilgisi referansı `HELPNEST_WOO_CREDENTIALS` olmalıdır. Bu dosyayı her ekip üyesi kendi Studio mağazası için oluşturur; anahtar dosyasını paylaşmayın.
+Windows yerel demosunda REST anahtarı elle girilmez: eklentinin tek tıkla bağlanma akışı anahtarı ve webhook'u kendisi oluşturur ve yalnızca HelpNest'e iletir. Anahtar dosyalarını paylaşmayın.
 
 ## İşlev sınırı
 

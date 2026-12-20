@@ -24,9 +24,7 @@ Drive'daki `nestlm-base-Q4_K_M.gguf` ve `nestlm-adapter-f16.gguf` dosyalarını 
 
 ```powershell
 llama-server.exe -m C:\model\nestlm-base-Q4_K_M.gguf --lora C:\model\nestlm-adapter-f16.gguf --alias helpnest --host 127.0.0.1 --port 8080 --ctx-size 2048 -ngl 0
-$env:HELPNEST_LLM_BACKEND = 'llamacpp'
-$env:HELPNEST_LLM_URL = 'http://127.0.0.1:8080'
-.\baslat.bat
+powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo\helpnest-baslat.ps1   # HelpNest'i 8080'deki NestLM'e bağlı başlatır
 ```
 
 Bu iki dosyanın üretilmesi yerel hız veya araç yönlendirme doğruluğunu tek başına kanıtlamaz. Sunum bilgisayarında GGUF + LoRA ile ayrı bir gecikme ve güvenli işlem testi gerekir.

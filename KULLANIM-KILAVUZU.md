@@ -3,24 +3,17 @@
 HelpNest, WooCommerce mağazasına eklenen Türkçe destek asistanıdır. Müşterinin sorularını mağazanın kendi sayfalarından cevaplar, ürün önerir, fotoğraflı iadeyi yönetir. Mağaza sahibine iade, içgörü ve model ekranları sunar.
 
 ## Dil modeli (NestLM) olmadan çalışır mı?
-**Evet.** Sohbet, arama, öneri ve iade küçük ML modelleriyle çalışır; NestLM kapalıysa HelpNest dil modelsiz cevap verir. Demo başlatıcısı (`helpnest-baslat.ps1`) NestLM'i varsayılan olarak açar (`cascade+rephrase`): NestLM politika cevaplarının başına kısa bir giriş cümlesi yazar (bilgiler kelimesi kelimesine korunur) ve kurallar ile niyet modeli bir işlem bulamazsa iade/sipariş/adres adımını **yedek olarak** önerir; işlem yine müşteri onayıyla başlar. `baslat.bat` yalnızca doğallaştırmayı (`rephrase`) açar.
+**Evet.** Sohbet, arama, öneri ve iade küçük ML modelleriyle çalışır; NestLM kapalıysa HelpNest dil modelsiz cevap verir. Demo başlatıcısı (`helpnest-baslat.ps1`) NestLM'i varsayılan olarak açar (`cascade+rephrase`): NestLM politika cevaplarının başına kısa bir giriş cümlesi yazar (bilgiler kelimesi kelimesine korunur) ve kurallar ile niyet modeli bir işlem bulamazsa iade/sipariş/adres adımını **yedek olarak** önerir; işlem yine müşteri onayıyla başlar. `baslat.bat` bu başlatıcıyı kullanır.
 
 **NestLM ölçümü (19 Aralık, RTX 5070):** kademeli mod (lr + NestLM) niyet doğruluğunu %91,2'den %93,1'e çıkarıyor; tek başına NestLM %71,5'te kalıyor. Bu yüzden ilk karar her zaman hızlı niyet modelindedir.
 
 Ayrıntı: `ml/nestlm/RAPOR.md`. NestLM'i başlatmak için `pencere-2-yerel-model.bat` (ilk açılışta temel modeli indirir, ~2,3 GB).
 
 ## Başlatma (demo, bu bilgisayar)
-1. Veritabanı ve WordPress:
-   ```powershell
-   . .\tools\wp-dev\ortak.ps1; Start-Db; Start-Web
-   ```
-2. HelpNest:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo\helpnest-baslat.ps1
-   ```
-3. Kontrol: http://127.0.0.1:5095/health → `"durum":"hazir"`
+1. Proje klasöründe `baslat.bat`'a çift tıklayın: NestLM (8080), WordPress (8090) ve HelpNest (5095) sırayla açılır, mağaza ve panel tarayıcıda açılır.
+2. Kontrol: http://127.0.0.1:5095/health → `"durum":"hazir"`
 
-Siteyi sıfırdan kurmak için `tools\wp-dev\demo-kur.ps1 -Sifirla` (yaklaşık 5 dk). Kapatmak için `helpnest-baslat.ps1 -Durdur`.
+Siteyi sıfırdan kurmak için `tools\wp-dev\demo-kur.ps1 -Sifirla` (yaklaşık 5 dk). Kapatmak için `baslat.bat durdur`.
 
 | Ne | Adres |
 |---|---|
