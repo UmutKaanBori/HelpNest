@@ -717,7 +717,11 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         var chatLines = WooChatCart.Parse(folded, chatProducts);
         // "elma yenmeyecek halde geldi", "muz çürük çıktı": ürün adı geçse de sepete eklenmez; sepet açıkken bile iade yoluna gider.
         if (DamagedWords.IsMatch(folded) || Regex.IsMatch(folded, @"\b(curuk\w*|bozuk\w*|bozulmus|ezik\w*|ezilmis|kuflu|kokmus|hasarli|iade\w*)\b"))
+        {
             chatLines = [];
+            // Onay bekleyen sepet varken iadeye geçilirse sonradan yazılan "evet" (iade formuna verilmiş olabilir) sipariş açmasın: onay geri alınır.
+            if (state.Intent == "chat_order" && state.Status == "AWAITING_CONFIRMATION") { state.Status = "DRAFT"; state.Missing = "more"; state.ApprovalKey = ""; }
+        }
         bool inCart = state.Intent == "chat_order" && state.Status == "DRAFT";
         bool cartIntent = chatLines.Count > 0 && !askLike
             && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres", "fiyat", "stok") && !Has(folded, "iade") && !DamagedWords.IsMatch(folded)
@@ -944,9 +948,12 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
 
         if (action == "return" || defectReturnCue)
+        {
             // CustomerOrderAssistant fotoğraflı iade formunu veya giriş bağlantısını açar. Kural ya da NestLM kararı iade niyetini aktarır:
-            // lr niyeti boş kalsa ya da mesajda "adresime" geçse de iade yolu açılır.
+            // lr niyeti boş kalsa ya da mesajda "adresime" geçse de iade yolu açılır. Geri alınan sipariş onayı (yukarıda) kaydedilir.
+            if (state.Intent == "chat_order") Save(db, ticket, uid, store, state);
             return new(false, Tool: "intent:create_return");
+        }
         if (action == "order_status")
             return new(false, Tool: "intent:order_status");   // Sipariş listesi/durumu CustomerOrderAssistant'tan (salt okuma).
 
