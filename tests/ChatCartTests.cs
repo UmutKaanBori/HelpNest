@@ -41,6 +41,14 @@ static class ChatCartTests
         public async IAsyncEnumerable<string> StreamAsync(string system, string user, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct) { await Task.CompletedTask; yield break; }
     }
 
+    /// <summary>NestLM her mesajı iptal sanıyor: kapanmış sepetin özeti dolaylı mesajı iptale çevirmemeli.</summary>
+    sealed class CancelLlm : ILLMProvider
+    {
+        public Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken ct) =>
+            Task.FromResult<LlmReply?>(new LlmReply("", new LlmToolCall("route_message", JsonSerializer.SerializeToElement(new { action = "cancel_order" }))));
+        public async IAsyncEnumerable<string> StreamAsync(string system, string user, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct) { await Task.CompletedTask; yield break; }
+    }
+
     public static async Task Run(string root, Action<bool, string> check)
     {
         string dir = Path.Combine(root, ".test-runs", "chatcart-" + Guid.NewGuid().ToString("N")[..8]);
@@ -162,6 +170,20 @@ static class ChatCartTests
         check(WooCustomerAuth.Rebind(db, 1, "tk-bind", 7, "h7", t0) && WooCustomerAuth.BoundCustomer(db, 1, "tk-bind", t0) == 7, "the same customer's fresh key renews the conversation binding");
         check(!WooCustomerAuth.Rebind(db, 1, "tk-bind", 8, "h8", t0) && WooCustomerAuth.BoundCustomer(db, 1, "tk-bind", t0) == 7, "another customer cannot take over a bound conversation");
         check(WooCustomerAuth.Rebind(db, 1, "tk-guest", 7, "h7", t0) && WooCustomerAuth.BoundCustomer(db, 1, "tk-guest", t0) == 7, "a guest conversation is bound after the customer logs in");
+
+        // 2e) NestLM'in iptal kararı, mesajda iptal/vazgeçme yoksa uygulanmaz ("paketim hâlâ ortada yok" sipariş durumudur)
+        var prevMode = Environment.GetEnvironmentVariable("HELPNEST_LLM_MODE");
+        Environment.SetEnvironmentVariable("HELPNEST_LLM_MODE", "cascade");
+        try
+        {
+            var llmAgent = new ConversationAgent(Open, new CancelLlm());
+            await llmAgent.HandleWooCommerceAsync(db, 1, "tk-nestlm", 7, "1 kilo muz", woo, root, "Manavınız", CancellationToken.None);
+            await llmAgent.HandleWooCommerceAsync(db, 1, "tk-nestlm", 7, "vazgeçtim", woo, root, "Manavınız", CancellationToken.None);
+            var lost = await llmAgent.HandleWooCommerceAsync(db, 1, "tk-nestlm", 7, "paketim hâlâ ortada yok", woo, root, "Manavınız", CancellationToken.None);
+            check(!(lost.Answer ?? "").Contains("iptal etmek") && lost.Tool != "intent:cancel_order",
+                $"an indirect \"where is my package\" never becomes a cancellation, even after an earlier \"vazgeçtim\" ({lost.Answer} / {lost.Tool})");
+        }
+        finally { Environment.SetEnvironmentVariable("HELPNEST_LLM_MODE", prevMode); }
 
         // 3) Fiyat ve şikâyet sipariş değildir; miktar sessizce değişmez
         foreach (var m in new[] { "domates 24,90 değil miydi", "çilekler küflü çıktı paramı geri istiyorum", "elma için para iadesi istiyorum" })

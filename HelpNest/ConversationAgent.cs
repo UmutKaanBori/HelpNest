@@ -350,7 +350,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             // Hız: yönlendirme kararı PDF bağlamı gerektirmez (politika soruları zaten ayrı yanıtlayıcıya gider).
             // Değişmeyen kısım (ürünler) başta tutulur ki llama.cpp/Ollama prompt önbelleği yeniden kullanılsın;
             // değişken kısım (durum, mesaj) sona konur. Özet kısaltılarak ön-doldurma (prefill) süresi düşürülür.
-            string summary = state.Summary.Length > 240 ? state.Summary[^240..] : state.Summary;
+            // Önceki konuşma özeti yalnızca süren bir adım (sepet, adres, iptal taslağı) varken gönderilir: kapanmış bir sepetin
+            // "siparişten vazgeçtiniz" cümlesi yeni mesajı ("paketim hâlâ ortada yok") iptal isteği gibi gösteriyordu.
+            string summary = idle ? "" : state.Summary.Length > 240 ? state.Summary[^240..] : state.Summary;
             var prompt = JsonSerializer.Serialize(new
             {
                 products = products.Select(p => Convert.ToString(p["ad"])).ToArray(),
@@ -986,7 +988,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             // ("şehri yanlış girmişim" = adres, "siparişim hâlâ gelmedi" = sipariş durumu, "yenmeyecek halde" = iade). NestLM işlem yapmaz:
             // yalnızca adımı (iade formu, sipariş durumu, adres taslağı) açar; para/sipariş değişikliği her zaman müşteri onayı ister.
             var system = RouteSystem;
-            string summary = state.Summary.Length > 240 ? state.Summary[^240..] : state.Summary;
+            // Önceki konuşma özeti yalnızca süren bir adım (sepet, adres, iptal taslağı) varken gönderilir: kapanmış bir sepetin
+            // "siparişten vazgeçtiniz" cümlesi yeni mesajı ("paketim hâlâ ortada yok") iptal isteği gibi gösteriyordu.
+            string summary = idle ? "" : state.Summary.Length > 240 ? state.Summary[^240..] : state.Summary;
             var prompt = JsonSerializer.Serialize(new
             {
                 state = new { state.Intent, state.Status, items = state.Items.Count, state.Missing, summary },
@@ -1005,6 +1009,8 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             }
         }
 
+        // NestLM'in iptal kararı, mesajda iptal/vazgeçme sözcüğü yoksa uygulanmaz (dolaylı mesaj iptal sayılmaz; sipariş durumu gösterilir).
+        if (action == "cancel_order" && !Regex.IsMatch(folded, @"\b(iptal\w*|vazgec\w*|istemiyorum|gerek\s+yok)\b")) action = Regex.IsMatch(folded, @"\b(siparis\w*|paket\w*|kargo\w*|koli\w*|gelmedi|ulasmadi|nerede)\b") ? "order_status" : "";
         // NestLM'in "order" / "cart_change" kararı tek başına sipariş taslağı açmaz: mesajda satın alma ipucu (miktar ya da "istiyorum/ekle") olmalı.
         if (action is "order" or "cart_change" && !safePurchaseCue && !(Number(folded) > 0 && !askLike)) action = "";
         if (ambiguousProducts.Length > 0 && safePurchaseCue)
