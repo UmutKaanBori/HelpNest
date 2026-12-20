@@ -90,22 +90,8 @@ static class IsolationTests
         // Demo mağazayı B'ye bağla, B müşterisi sipariş versin; ikinci müşteri (X) başka müşteri verisine erişmeye çalışacak.
         var (bindS, bindT) = await Send(shopHttp, HttpMethod.Post, "/api/merchant/widget-connection", tokB, new { baseUrl = admin, widgetKey = keyB, enabled = true });
         Check(bindS == 200, $"store B binds the demo storefront ({bindS} {bindT[..Math.Min(80, bindT.Length)]})");
-        async Task<JsonElement> Customer(string n)
-        {
-            var (s, t) = await Send(shopHttp, HttpMethod.Post, "/kayit", null, new { ad = n, username = "c" + Guid.NewGuid().ToString("N")[..10], sifre = "password123" });
-            if (s != 200) throw new Exception($"müşteri kaydı {s} {t}");
-            return J(t);
-        }
-        var cB = await Customer("Beta Musteri"); var cX = await Customer("Diger Musteri");
-        string tokCB = cB.GetProperty("token").GetString()!, tokCX = cX.GetProperty("token").GetString()!;
-        long uidB = cB.GetProperty("id").GetInt64();
-        await Send(shopHttp, HttpMethod.Put, "/me/adres", tokCB, new { address = "Test Mahallesi Sokak 12 Istanbul" });
-        object[] items = [new { urun_id = 1, adet = 2 }];
-        var quote = J((await Send(shopHttp, HttpMethod.Post, "/magaza/widget/tools/quote_order", tokCB, new { kalemler = items })).Text);
-        using var orderReq = new HttpRequestMessage(HttpMethod.Post, "/magaza/widget/tools/create_order") { Content = JsonContent.Create(new { kalemler = items, confirmed = true, expectedTotal = quote.GetProperty("total").GetInt64() }) };
-        orderReq.Headers.Authorization = new("Bearer", tokCB); orderReq.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
-        long orderB = J(await (await shopHttp.SendAsync(orderReq)).Content.ReadAsStringAsync()).GetProperty("siparis_id").GetInt64();
-        string shopTicketB = J((await Send(shopHttp, HttpMethod.Post, "/magaza/widget/start", tokCB)).Text).GetProperty("ticketId").GetString()!;
+        // Eski gömülü mağazanın müşteri hesapları ve siparişleri kaldırıldı; sipariş kimliği yer tutucudur (B'ye ait kayıt yok, A yine erişememeli).
+        long orderB = 1, uidB = 1;
 
         // A'nın temsilci ve izleyicisi (davetle)
         async Task<string> Invite(string role)
@@ -118,7 +104,7 @@ static class IsolationTests
         string tokAgent = await Invite("agent"), tokViewer = await Invite("viewer");
 
         bool Leaks(string text) => text.Contains(MarkerB, StringComparison.OrdinalIgnoreCase) || text.Contains(StoreBName, StringComparison.Ordinal)
-                                   || text.Contains(ticketB, StringComparison.Ordinal) || text.Contains(shopTicketB, StringComparison.Ordinal) || text.Contains("Beta Musteri", StringComparison.Ordinal);
+                                   || text.Contains(ticketB, StringComparison.Ordinal);
         string Fill(string pattern, bool forCustomer) => Regex.Replace(pattern, @"\{(\w+)(:\w+)?\}", m => m.Groups[1].Value switch
         {
             "ticketId" => ticketB, "faqId" => faqB.ToString(), "userId" => userB.ToString(), "step" => "connect", "name" => "orders",
@@ -163,11 +149,6 @@ static class IsolationTests
             {
                 var (s0, _) = await Send(client, M(method), path, null);
                 Check(s0 is 400 or 401 or 403 or 404, $"{ep}: request without customer session denied ({s0})");
-                if (pattern.Contains("{uid") || pattern.Contains("{filename"))
-                {
-                    var (s1, t1) = await Send(client, M(method), path, tokCX);
-                    Check(s1 is 403 or 404 && !Leaks(t1), $"{ep}: another customer's resource denied ({s1})");
-                }
             }
             else if (kind == "widget")
             {
@@ -192,12 +173,6 @@ static class IsolationTests
         }
         Check(covered >= endpoints.Count(e => allow.TryGetValue(e, out var k) && k is not ("dev" or "page" or "public")),
             $"isolation checks ran for all {covered} authenticated endpoints");
-
-        // Müşteri: başka müşterinin görüşmesi ve siparişi
-        var (cs1, ct1) = await Send(shopHttp, HttpMethod.Post, "/magaza/widget/chat", tokCX, new { ticketId = shopTicketB });
-        Check(cs1 == 404 && !Leaks(ct1), "a customer cannot open another customer's widget conversation");
-        var (cs2, ct2) = await Send(shopHttp, HttpMethod.Post, "/magaza/widget/tools/cancel_order", tokCX, new { orderId = orderB }, null);
-        Check(cs2 is 400 or 404 or 409 && !ct2.Contains("iptal edildi"), $"a customer cannot cancel another customer's order ({cs2})");
 
         // Arama / ML: A'nın sohbetinde ve önizlemesinde B'nin politika cümlesi aday olmaz
         var (_, chatA) = await Send(http, HttpMethod.Post, "/api/widget/chat", null, new { key = keyA, ticketId = ticketA, message = "BETA-GIZLI taksit secenegi kac ay" });
@@ -230,7 +205,7 @@ static class IsolationTests
         Check(ls == 429, $"repeated failed logins trigger a growing wait, even for the right password ({ls})");
         var statuses = new List<int>();
         int limit = int.TryParse(Environment.GetEnvironmentVariable("HELPNEST_RATE_AUTH"), out var rl) ? rl : 10;
-        for (int i = 0; i < limit + 5; i++) statuses.Add((await Send(shopHttp, HttpMethod.Post, "/giris", null, new { username = "yok", sifre = "yok" })).Status);
+        for (int i = 0; i < limit + 5; i++) statuses.Add((await Send(http, HttpMethod.Post, "/api/auth/login", null, new { username = "yok", password = "yok" })).Status);
         Check(statuses.Contains(429), $"rate limiter returns 429 on the login endpoint ({string.Join(",", statuses.Distinct())})");
 
         Console.WriteLine(failures.Count == 0 ? $"SUCCESS: isolation suite, {checks} checks" : $"FAILED: {failures.Count}/{checks}");

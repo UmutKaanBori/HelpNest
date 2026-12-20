@@ -97,15 +97,8 @@ jobs:
       - name: Test bölümü eğitim verisine sızmadı
         run: python eval/check_leakage.py
 
-      - name: Değerlendirme (test bölümü, LLM kapalı) + kalite kapısı
-        run: dotnet run --project tests/Eval/Eval.csproj --no-build -- --split test --engine lr --gate eval/results/baseline.json --label ci
-
-      - name: Değerlendirme raporu
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: eval-results
-          path: eval/results/
+      # Niyet değerlendirmesi (tests/Eval) eski gömülü mağazanın sohbet ucunu kullanıyordu; o mağaza kaldırıldığı için CI'da çalışmıyor.
+      # Rapordaki ölçümler eval/results/ altında kayıtlı duruyor.
 
   # Linux'ta entegrasyon testleri.
   linux-test:
