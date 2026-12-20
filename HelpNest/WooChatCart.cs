@@ -12,7 +12,7 @@ public static class WooChatCart
 {
     public sealed record Line(long ProductId, string Name, int Quantity, string Unit);
 
-    const string Num = @"\d{1,3}|on\s+(?:bir|iki|uc|dort|bes)|bir|bi|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on|yarim";
+    const string Num = @"\d{1,4}|on\s+(?:bir|iki|uc|dort|bes)|bir|bi|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on|yarim";
     static readonly Dictionary<string, int> Words = new()
     {
         ["bir"] = 1, ["bi"] = 1, ["iki"] = 2, ["uc"] = 3, ["dort"] = 4, ["bes"] = 5, ["alti"] = 6, ["yedi"] = 7, ["sekiz"] = 8, ["dokuz"] = 9, ["on"] = 10
@@ -25,15 +25,93 @@ public static class WooChatCart
         return Words.GetValueOrDefault(v, 0);
     }
 
+    /// <summary>Sohbetten bir üründen en çok bu kadar eklenir; fazlası mağazayla görüşülür.</summary>
+    public const int MaxQuantity = 50;
+
+    /// <summary>
+    /// Ham mesajı miktar ayrıştırmaya hazırlar: fiyatlar ("24,90", "35 tl") miktar sanılmasın diye atılır; ondalık, yarım ve buçuklu miktar tama
+    /// yuvarlanır (ürünler tam kilo/adet satılır), gram "500gr" biçimine getirilir. rounded: müşteriye yuvarlama söylenmeli.
+    /// </summary>
+    public static string Clean(string message, out bool rounded)
+    {
+        const string unit = @"(?=\s*(?:kilo|kg|adet|tane|paket|demet))";
+        bool r = false;
+        string Up(string v) { r = true; return v; }
+        string s = Regex.Replace(message, @"\d+(?:[.,]\d+)?\s*(?:tl|lira|₺)\p{L}*", " ", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"(\d{1,3})\s*(?:buçuk|bucuk)\b", m => Up((int.Parse(m.Groups[1].Value) + 1).ToString()), RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"\b(bir|bi|iki|üç|uc|dört|dort|beş|bes)\s+(?:buçuk|bucuk)\b",
+            m => Up((ToInt(IntentRouter.Fold(m.Groups[1].Value)) + 1).ToString()), RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"\b(?:yarım|yarim)\b" + unit, _ => Up("1"), RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"(\d{1,3})[.,](\d{1,2})" + unit, m => m.Groups[2].Value.Trim('0') == "" ? m.Groups[1].Value : Up((int.Parse(m.Groups[1].Value) + 1).ToString()), RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"\d+[.,]\d+", " ");
+        s = Regex.Replace(s, @"(\d{2,5})\s*(?:gram|gr|g)\b", m => m.Groups[1].Value + "gr", RegexOptions.IgnoreCase);
+        rounded = r;
+        return s;
+    }
+
+    /// <summary>Gramı satış birimine çevirir: "250 g" paketlerde paket sayısı, kiloyla satılanda yukarı yuvarlanmış kilo.</summary>
+    static int FromGrams(int grams, string unit, out bool rounded)
+    {
+        var pack = Regex.Match(unit, @"^(\d+)\s*g");
+        int size = pack.Success ? Math.Max(1, int.Parse(pack.Groups[1].Value)) : 1000;
+        rounded = grams % size != 0;
+        return Math.Max(1, (grams + size - 1) / size);
+    }
+
+    static readonly Regex RemoveCue = new(@"\b(cikar(t|tir|tin|in|ir|alim|sana)?|sil(in|er|elim|sene)?|kaldir(in|ir|alim|sana)?|istemiyorum|istemem|olmasin|almayayim|almayacagim|vazgec\w*|iptal)\b", RegexOptions.Compiled);
+    static readonly Regex AddCue = new(@"\b(ekle\w*|istiyorum|istiyom|olsun|alayim|alacagim|alcam|koy\w*)\b", RegexOptions.Compiled);
+
+    /// <summary>"Vazgeçtim", "istemiyorum", "sepeti boşalt": açık sepetin tamamından vazgeçme. Numaralı eski siparişin iptali ("6730'u iptal et") sayılmaz.</summary>
+    public static bool Abandon(string folded) =>
+        Regex.IsMatch(folded, @"\b(vazgec\w*|istemiyorum|iptal\w*|sepeti?\w*\s+(bosalt|temizle|sil)\w*)\b") && !Regex.IsMatch(folded, @"\d{3,}");
+
+    /// <summary>Çıkarılacak kalemler: Quantity 0 ise ürün tamamen çıkar ("muzu çıkar"), değilse o kadar azalır ("1 kilo muzu çıkar").</summary>
+    public static (List<Line> Add, List<Line> Remove, bool Rounded) Actions(string folded, IEnumerable<(long Id, string ShortFolded, string Name, string Unit)> products)
+    {
+        var all = Hits(folded, products);
+        var add = new List<Line>(); var remove = new List<Line>();
+        bool removing = false;
+        // Fiil Türkçede sonda: "muz ve elmayı çıkar" ikisini de kapsar, "muzu çıkar 2 kilo elma ekle" her ürünü kendi fiiliyle okur.
+        for (int i = all.Count - 1; i >= 0; i--)
+        {
+            string after = all[i].After;
+            if (RemoveCue.IsMatch(after)) removing = true; else if (AddCue.IsMatch(after)) removing = false;
+            if (removing) remove.Insert(0, all[i].Line with { Quantity = all[i].Own ? all[i].Line.Quantity : 0 }); else add.Insert(0, all[i].Line);
+        }
+        return (Unique(add), remove, all.Any(h => h.Rounded));
+    }
+
+    public static List<Line> Remove(List<Line> cart, List<Line> remove)
+    {
+        var result = cart.ToList();
+        foreach (var l in remove)
+        {
+            int i = result.FindIndex(x => x.ProductId == l.ProductId);
+            if (i < 0) continue;
+            if (l.Quantity == 0 || result[i].Quantity <= l.Quantity) result.RemoveAt(i); else result[i] = result[i] with { Quantity = result[i].Quantity - l.Quantity };
+        }
+        return result;
+    }
+
+    static List<Line> Unique(List<Line> lines)
+    {
+        var res = new List<Line>();
+        foreach (var l in lines) { int i = res.FindIndex(x => x.ProductId == l.ProductId); if (i >= 0) res[i] = l; else res.Add(l); }
+        return res;
+    }
+
     /// <summary>
     /// Mesajdaki ürünleri ve miktarlarını bulur. Miktar ürün adından önceki en yakın sayıdır ("2 kilo muz ve 3 kilo elma"); yoksa addan sonraki
     /// ("muz 2 kilo"), o da yoksa bir önceki ürünün miktarı ("2 kilo muz ve elma"), hiç yoksa 1. folded: Türkçe karakterleri sadeleştirilmiş metin.
     /// </summary>
-    public static List<Line> Parse(string folded, IEnumerable<(long Id, string ShortFolded, string Name, string Unit)> products)
+    public static List<Line> Parse(string folded, IEnumerable<(long Id, string ShortFolded, string Name, string Unit)> products) =>
+        Unique(Hits(folded, products).Select(h => h.Line).ToList());
+
+    static List<(Line Line, bool Own, string After, bool Rounded)> Hits(string folded, IEnumerable<(long Id, string ShortFolded, string Name, string Unit)> products)
     {
         var hits = new List<(int Start, int End, long Id, string Name, string Unit)>();
         foreach (var p in products.Where(p => p.ShortFolded.Length >= 3).OrderByDescending(p => p.ShortFolded.Length))
-            foreach (Match m in Regex.Matches(folded, $@"(?<!\w){Regex.Escape(p.ShortFolded)}\w{{0,4}}(?!\w)"))
+            foreach (Match m in Regex.Matches(folded, $@"(?<!\w){Root(p.ShortFolded)}\w{{0,4}}(?!\w)"))
                 if (!hits.Any(h => m.Index < h.End && h.Start < m.Index + m.Length))
                     hits.Add((m.Index, m.Index + m.Length, p.Id, p.Name, p.Unit));
         // Yazım hatası ("elme", "domatez", "portakl"): tam eşleşmeyen 4+ harfli kelime, tek kelimelik ürün adına en fazla 1 harf uzaksa
@@ -50,7 +128,9 @@ public static class WooChatCart
             }
         }
         hits.Sort((a, b) => a.Start.CompareTo(b.Start));
-        var lines = new List<Line>();
+        // Ünsüz yumuşaması: "çileği", "salatalığı".
+        static string Root(string name) => name.EndsWith('k') ? Regex.Escape(name[..^1]) + "[kg]" : Regex.Escape(name);
+        var lines = new List<(Line, bool, string, bool)>();
         int prevQty = 0;
         for (int i = 0; i < hits.Count; i++)
         {
@@ -59,12 +139,13 @@ public static class WooChatCart
             string after = folded[h.End..(i + 1 < hits.Count ? hits[i + 1].Start : folded.Length)];
             var b = Regex.Matches(before, $@"(?<!\w)({Num})(?!\w)");
             var a = Regex.Match(after, $@"^\s*({Num})(?!\w)");
-            int q = b.Count > 0 ? ToInt(b[^1].Groups[1].Value) : a.Success ? ToInt(a.Groups[1].Value) : prevQty > 0 ? prevQty : 1;
+            var g = Regex.Match(before, @"(?<!\w)(\d{2,5})gr(?!\w)", RegexOptions.RightToLeft);
+            if (!g.Success) g = Regex.Match(after, @"^\s*(\d{2,5})gr(?!\w)");
+            bool rounded = false;
+            int q = g.Success ? FromGrams(int.Parse(g.Groups[1].Value), h.Unit, out rounded) : b.Count > 0 ? ToInt(b[^1].Groups[1].Value) : a.Success ? ToInt(a.Groups[1].Value) : prevQty > 0 ? prevQty : 1;
             if (q <= 0) q = 1;
             prevQty = q;
-            int existing = lines.FindIndex(l => l.ProductId == h.Id);
-            if (existing >= 0) lines[existing] = lines[existing] with { Quantity = q };
-            else lines.Add(new Line(h.Id, h.Name, Math.Min(q, 50), h.Unit));
+            lines.Add((new Line(h.Id, h.Name, q, h.Unit), g.Success || b.Count > 0 || a.Success, after, rounded));
         }
         return lines;
     }

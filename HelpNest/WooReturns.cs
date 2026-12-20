@@ -17,6 +17,8 @@ public interface IWooOrderSource
     Task<(int Customer, int Store)> CountOrdersAsync(long customerId, CancellationToken ct = default);
     /// <summary>Otomatik onaylanan talebi siparişe işaretler. Para iadesi kararı mağazanındır (demo mağazada bakiye eklentisi yapar).</summary>
     Task MarkAutoApprovedAsync(long orderId, long returnId, long lineId, int quantity, CancellationToken ct = default);
+    /// <summary>Ürünün mağazadaki görseli; yoksa null.</summary>
+    Task<byte[]?> ProductImageAsync(long productId, CancellationToken ct = default) => Task.FromResult<byte[]?>(null);
 }
 
 public sealed class WooConnectorOrderSource(WooCommerceConnector c) : IWooOrderSource
@@ -25,6 +27,7 @@ public sealed class WooConnectorOrderSource(WooCommerceConnector c) : IWooOrderS
     public Task AddOrderNoteAsync(long orderId, string note, bool customerNote, CancellationToken ct = default) => c.AddOrderNoteAsync(orderId, note, customerNote, ct);
     public Task<(int Customer, int Store)> CountOrdersAsync(long customerId, CancellationToken ct = default) => c.CountOrdersAsync(customerId, ct);
     public Task MarkAutoApprovedAsync(long orderId, long returnId, long lineId, int quantity, CancellationToken ct = default) => c.MarkAutoApprovedAsync(orderId, returnId, lineId, quantity, ct);
+    public Task<byte[]?> ProductImageAsync(long productId, CancellationToken ct = default) => c.ProductImageAsync(productId, ct);
 }
 
 /// <summary>Model önerisi (para kararı değil). Status: kapsam_disi | model_yok | oneri.</summary>
@@ -240,6 +243,29 @@ public static class WooReturns
     public const string AutoActor = "ai";
     static readonly string[] AutoReasons = ["curuk", "ezik"];
 
+    /// <summary>
+    /// Para iadesinden önceki denetim: müşteri mağazanın kendi ürün görselini yüklediyse ya da model bu ürünün (sağlam) mağaza görselini de
+    /// bozuk görüyorsa modelin kararına güvenilmez. Dönen metin insana bırakma nedenidir; sorun yoksa (ya da ürünün görseli yoksa) null.
+    /// </summary>
+    static async Task<string?> CatalogImageDoubtAsync(StoreDb db, long store, long id, IWooOrderSource orders, Func<byte[], VisionAnalysis> analyze, CancellationToken ct)
+    {
+        var r = db.Rows("SELECT product_id, class_key FROM hn.woo_returns WHERE id=$p0 AND store_id=$p1", id, store)[0];
+        try
+        {
+            if (await orders.ProductImageAsync(Convert.ToInt64(r["product_id"]), ct) is not { } image) return null;
+            var catalog = PhotoHash.Compute(image);
+            if (db.Rows("SELECT phash FROM hn.woo_return_photo_hashes WHERE store_id=$p0 AND return_id=$p1", store, id)
+                .Any(h => PhotoHash.Distance(catalog, unchecked((ulong)Convert.ToInt64(h["phash"]))) <= WooReturnAlerts.MaxHamming))
+                return "fotoğraf mağazanın ürün görseliyle aynı";
+            return Suggest(analyze, Convert.ToString(r["class_key"])!, [image]) is { Status: "oneri", RotProbability: >= 0.5 }
+                ? "model bu ürünün mağaza görselini de bozuk görüyor" : null;
+        }
+        catch (Exception e) when (e is StoreError or HttpRequestException or SixLabors.ImageSharp.ImageFormatException || e is TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return "ürün görseli okunamadı";
+        }
+    }
+
     /// <summary>HELPNEST_RETURN_AUTO_APPROVE=off otomatik onayı kapatır; her talep sahibin incelemesine düşer.</summary>
     public static bool AutoApproveEnabled => !string.Equals(Environment.GetEnvironmentVariable("HELPNEST_RETURN_AUTO_APPROVE"), "off", StringComparison.OrdinalIgnoreCase);
 
@@ -247,7 +273,8 @@ public static class WooReturns
     /// Model ürünü eşleştirip mağazanın güven eşiğinin üstünde bozulma gördüyse çürük/ezik talebini onaylar ve siparişi işaretler. Fotoğraf başka bir siparişin iadesinde
     /// kullanılmışsa onaylamaz. Dönen değer talebin son durumudur. WooCommerce'e ulaşılamazsa onay kalır, para iadesini sahip yapar.
     /// </summary>
-    public static async Task<string> TryAutoApproveAsync(StoreDb db, long store, long id, IWooOrderSource orders, CancellationToken ct = default)
+    public static async Task<string> TryAutoApproveAsync(StoreDb db, long store, long id, IWooOrderSource orders, CancellationToken ct = default,
+        Func<byte[], VisionAnalysis>? analyze = null)
     {
         WooReturnAlerts.EnsureSchema(db);
         string Status() => db.Text("SELECT status FROM hn.woo_returns WHERE id=$p0 AND store_id=$p1", id, store);
@@ -262,6 +289,11 @@ public static class WooReturns
         // Uyarı incelemesi tamamlanmadıysa (özet yok) fotoğraf tekrarı bilinemez: insana bırakılır.
         if (db.Number("SELECT count(*) FROM hn.woo_return_photo_hashes WHERE store_id=$p0 AND return_id=$p1", store, id) == 0
             || db.Number("SELECT count(*) FROM hn.woo_return_alerts WHERE store_id=$p0 AND return_id=$p1 AND kind='foto_tekrari'", store, id) > 0) return Status();
+        if (analyze != null && await CatalogImageDoubtAsync(db, store, id, orders, analyze, ct) is { } doubt)
+        {
+            AuditLog.Write(db, store, "system", AutoActor, "woo_return_approve", "return:" + id, "denied", doubt);
+            return Status();
+        }
         if (db.Execute("UPDATE hn.woo_returns SET status='onaylandi', decided_by=$p2, decided_at=datetime('now') WHERE id=$p0 AND store_id=$p1 AND status='inceleniyor'",
                 id, store, AutoActor) == 0) return Status();
         AuditLog.Write(db, store, "system", AutoActor, "woo_return_approve", "return:" + id, "ok", $"bozulma {s.RotProbability}, ürün {s.ProductProbability}, model {s.ModelVersion}");

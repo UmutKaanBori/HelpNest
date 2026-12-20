@@ -22,7 +22,7 @@ public static class WooReturnsApi
         int ReturnDays(StoreDb db, long store) => CommerceTools.Policy(db, store).ReturnDays;
         (long UserId, long StoreId) Owner(HttpRequest r) => caller(r) ?? throw new StoreError(401, "Mağaza oturumu gerekli.");
         async Task<string> AutoDecide(StoreDb db, long store, long id, WooCommerceConnector woo, CancellationToken ct) =>
-            WooReturns.AutoApproveEnabled ? await WooReturns.TryAutoApproveAsync(db, store, id, new WooConnectorOrderSource(woo), ct) : "inceleniyor";
+            WooReturns.AutoApproveEnabled ? await WooReturns.TryAutoApproveAsync(db, store, id, new WooConnectorOrderSource(woo), ct, b => vision().Analyze(b)) : "inceleniyor";
         SiteLink Site(HttpContext ctx) => ctx.Items["helpnest.site"] as SiteLink ?? throw new StoreError(401, "İmzalı site isteği gerekli.");
 
         async Task<WooReturns.CreateInput> ReadForm(HttpRequest req, long store, long customer, string source, string ticket)
