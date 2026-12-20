@@ -16,6 +16,12 @@ class HelpNest_Connect {
 		add_action( 'admin_post_helpnest_connect', array( __CLASS__, 'start' ) );
 		add_action( 'admin_post_helpnest_disconnect', array( __CLASS__, 'disconnect' ) );
 		add_action( 'admin_init', array( __CLASS__, 'maybe_callback' ) );
+		add_filter( 'http_allowed_safe_ports', array( __CLASS__, 'allow_server_port' ), 10, 2 );
+	}
+
+	/** Sipariş webhook'u HelpNest'in portuna (ör. 5095) teslim edilebilsin; bkz. helpnest_allowed_safe_ports. */
+	public static function allow_server_port( $ports, $host = '' ) {
+		return helpnest_allowed_safe_ports( $ports, $host, HelpNest_Settings::get()['server_url'] );
 	}
 
 	private static function require_cap() {
@@ -169,7 +175,20 @@ HelpNest_Settings::update( array( 'webhook_id' => (int) $webhook->get_id() ) );
 }
 
 public static function ensure_webhook() {
-if ( HelpNest_Settings::is_connected() && 0 === (int) HelpNest_Settings::get()['webhook_id'] ) {
+if ( ! HelpNest_Settings::is_connected() ) {
+return;
+}
+$id = (int) HelpNest_Settings::get()['webhook_id'];
+if ( $id > 0 && class_exists( 'WC_Webhook' ) ) {
+$webhook = new WC_Webhook( $id );
+if ( $webhook->get_id() && 'disabled' === $webhook->get_status() ) {
+// Eski sürümde port engeli yüzünden devre dışı kalmış webhook yeniden açılır (sayaç sıfırlanır).
+$webhook->set_failure_count( 0 );
+$webhook->set_status( 'active' );
+$webhook->save();
+}
+}
+if ( 0 === $id ) {
 self::create_webhook();
 }
 }

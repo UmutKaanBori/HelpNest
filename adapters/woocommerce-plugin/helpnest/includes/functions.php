@@ -126,3 +126,25 @@ function helpnest_rest_permission_for_level( $level ) {
 function helpnest_valid_proxy_path( $path ) {
 	return is_string( $path ) && 1 === preg_match( '#^[A-Za-z0-9_\-/]{1,200}$#', $path ) && false === strpos( $path, '..' ) && false === strpos( $path, '//' );
 }
+
+/**
+ * WooCommerce webhook'ları wp_safe_remote_request ile gönderilir; WordPress bu yolla yalnızca 80, 443, 8080 ve sitenin
+ * kendi portuna izin verir. HelpNest başka bir portta (ör. http://127.0.0.1:5095) çalışıyorsa her teslimat reddedilir ve
+ * WooCommerce 5 başarısız denemeden sonra webhook'u "devre dışı" yapar. Yalnızca bağlı HelpNest sunucusunun portu eklenir.
+ */
+function helpnest_allowed_safe_ports( $ports, $host, $server_url ) {
+	$ports  = is_array( $ports ) ? $ports : array();
+	$server = parse_url( (string) $server_url );
+	if ( ! is_array( $server ) || empty( $server['host'] ) || empty( $server['port'] ) ) {
+		return $ports;
+	}
+	if ( strtolower( (string) $host ) !== strtolower( $server['host'] ) ) {
+		return $ports;
+	}
+	$port = (int) $server['port'];
+	if ( ! in_array( $port, $ports, true ) ) {
+		$ports[] = $port;
+	}
+	return $ports;
+}
+

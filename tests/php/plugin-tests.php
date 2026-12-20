@@ -40,6 +40,11 @@ $tok = helpnest_customer_token( 's', 'HN-AAAA-BBBB-CCCC', 7, ' A@B.c ', 20000000
 $p   = json_decode( base64_decode( strtr( explode( '.', $tok )[1], '-_', '+/' ) ), true );
 check( 'v1' === explode( '.', $tok )[0] && $p['e'] === hash( 'sha256', 'a@b.c' ) && false === strpos( $tok, 'A@B' ), 'customer key carries only the e-mail hash' );
 
+check( array( 80, 443, 8080, 5095 ) === helpnest_allowed_safe_ports( array( 80, 443, 8080 ), '127.0.0.1', 'http://127.0.0.1:5095' )
+	&& array( 80, 443 ) === helpnest_allowed_safe_ports( array( 80, 443 ), 'evil.example', 'http://127.0.0.1:5095' )
+	&& array( 443 ) === helpnest_allowed_safe_ports( array( 443 ), 'app.helpnest.example', 'https://app.helpnest.example' ),
+	'webhook delivery is allowed only to the connected HelpNest server port' );
+
 // 0.2.0 → 1.0 geçişi
 $GLOBALS['hn_options'] = array(
 	'helpnest_connector_settings'        => array( 'base_url' => 'http://127.0.0.1:5090', 'widget_key' => 'HN-1234-ABCD-5678', 'enabled' => true ),
