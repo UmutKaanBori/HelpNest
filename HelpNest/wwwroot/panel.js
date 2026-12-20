@@ -230,7 +230,7 @@ document.addEventListener("submit", async (ev) => {
   if (form.id === "pn-preview-form") return runPreview(ev);
   if (form.id === "pn-level-form") {
     ev.preventDefault();
-    try { await hnApi("/api/integrations/action-level", { method: "PUT", json: { level: $("#pn-level").value } }); toast("İşlem seviyesi kaydedildi."); await loadWoo(); }
+    try { await hnApi("/api/integrations/action-level", { method: "PUT", json: { level: $("#pn-level").value } }); toast($("#pn-level").value === "return_request" ? "İşlem seviyesi kaydedildi. Mağaza katalog seviyesinde bağlandıysa WooCommerce anahtarı salt okunurdur: WordPress → HelpNest → Kurulum ekranından bağlantıyı kesip yeniden bağlanın." : "İşlem seviyesi kaydedildi."); await loadWoo(); }
     catch (e) { toast(e.message, true); }
   }
   if (form.id === "pn-reply-form") {

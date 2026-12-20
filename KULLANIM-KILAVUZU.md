@@ -3,7 +3,7 @@
 HelpNest, WooCommerce mağazasına eklenen Türkçe destek asistanıdır. Müşterinin sorularını mağazanın kendi sayfalarından cevaplar, ürün önerir, fotoğraflı iadeyi yönetir. Mağaza sahibine iade, içgörü ve model ekranları sunar.
 
 ## Dil modeli (NestLM) olmadan çalışır mı?
-**Evet.** Sohbet, arama, öneri ve iade küçük ML modelleriyle çalışır; NestLM kapalıysa HelpNest dil modelsiz cevap verir. Demo başlatıcısı (`helpnest-baslat.ps1`) NestLM'i varsayılan olarak açar (`cascade+rephrase`): NestLM politika cevaplarının başına kısa bir giriş cümlesi yazar (bilgiler kelimesi kelimesine korunur) ve kurallar ile niyet modeli bir işlem bulamazsa iade/sipariş/adres adımını **yedek olarak** önerir; işlem yine müşteri onayıyla başlar. `baslat.bat` bu başlatıcıyı kullanır.
+**Evet.** Sohbet, arama, öneri ve iade küçük ML modelleriyle çalışır; NestLM kapalıysa HelpNest dil modelsiz cevap verir. Demo başlatıcısı NestLM'i açar (`cascade`): kurallar ve niyet modeli bir işlem bulamazsa NestLM dolaylı mesajı ("şehri yanlış girmişim", "yenmeyecek halde geldi") anlayıp adres/iade/sipariş adımını **yedek olarak** önerir; işlem yine müşteri onayıyla başlar. Kargo, iade, kupon gibi hazır cevaplar NestLM beklenmeden anında gelir (giriş cümlesi `HELPNEST_POLICY_REPHRASE=1` ile açılabilir). `baslat.bat` bu başlatıcıyı kullanır.
 
 **NestLM ölçümü (19 Aralık, RTX 5070):** kademeli mod (lr + NestLM) niyet doğruluğunu %91,2'den %93,1'e çıkarıyor; tek başına NestLM %71,5'te kalıyor. Bu yüzden ilk karar her zaman hızlı niyet modelindedir.
 
@@ -52,6 +52,7 @@ Sunum için giriş bilgileri basit ve sabittir (yalnızca bu bilgisayardaki inte
 ## Müşteri olarak
 - Sağ alttaki **Destek** düğmesi sohbeti açar.
 - **Soru:** "kargo hangi günler geliyor". Cevap, kaynak sayfa bağlantısıyla gelir.
+- **Sipariş:** "2 kilo muz ve 2 kilo elma istiyorum". Fiyatlı sepet ve "başka eklemek istediğiniz var mı" gelir; "yok" yazınca kayıtlı teslimat adresi gösterilip onay istenir, "evet" ile sipariş demo bakiyeden ödenerek oluşur.
 - **Ürün:** "salata için ne alayım". Ürün kartları ve **Sepete ekle** düğmeleri çıkar; ekledikten sonra "yanına ne gider" önerisi gelir.
 - **İade:** "domatesler ezik geldi". Fotoğraf yükleme formu açılır. Durum **Hesabım → İade taleplerim** altında görünür.
 - Sipariş ve iade bilgisi için giriş gerekir. Ürün ve genel sorular girişsiz çalışır.

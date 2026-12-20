@@ -1,0 +1,105 @@
+using System.Text.RegularExpressions;
+
+namespace HelpNestApp;
+
+
+/// <summary>
+/// WooCommerce sohbetinden sipariş (eski Manavınız akışı): "2 kilo muz ve 2 kilo elma" → fiyatlı sepet ve "başka eklemek ister misiniz",
+/// "yok" → kayıtlı teslimat adresi ve onay sorusu, "evet" → sipariş. Ürün ve miktar kuralla ayrıştırılır (dil modeli ve ürün araması çağrılmaz);
+/// fiyat ve stok tek bir canlı WooCommerce isteğinden gelir.
+/// </summary>
+public static class WooChatCart
+{
+    public sealed record Line(long ProductId, string Name, int Quantity, string Unit);
+
+    const string Num = @"\d{1,3}|on\s+(?:bir|iki|uc|dort|bes)|bir|bi|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on|yarim";
+    static readonly Dictionary<string, int> Words = new()
+    {
+        ["bir"] = 1, ["bi"] = 1, ["iki"] = 2, ["uc"] = 3, ["dort"] = 4, ["bes"] = 5, ["alti"] = 6, ["yedi"] = 7, ["sekiz"] = 8, ["dokuz"] = 9, ["on"] = 10
+    };
+    static int ToInt(string v)
+    {
+        if (int.TryParse(v, out var d)) return d;
+        var w = v.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (w.Length == 2 && w[0] == "on" && Words.TryGetValue(w[1], out var u)) return 10 + u;
+        return Words.GetValueOrDefault(v, 0);
+    }
+
+    /// <summary>
+    /// Mesajdaki ürünleri ve miktarlarını bulur. Miktar ürün adından önceki en yakın sayıdır ("2 kilo muz ve 3 kilo elma"); yoksa addan sonraki
+    /// ("muz 2 kilo"), o da yoksa bir önceki ürünün miktarı ("2 kilo muz ve elma"), hiç yoksa 1. folded: Türkçe karakterleri sadeleştirilmiş metin.
+    /// </summary>
+    public static List<Line> Parse(string folded, IEnumerable<(long Id, string ShortFolded, string Name, string Unit)> products)
+    {
+        var hits = new List<(int Start, int End, long Id, string Name, string Unit)>();
+        foreach (var p in products.Where(p => p.ShortFolded.Length >= 3).OrderByDescending(p => p.ShortFolded.Length))
+            foreach (Match m in Regex.Matches(folded, $@"(?<!\w){Regex.Escape(p.ShortFolded)}\w{{0,4}}(?!\w)"))
+                if (!hits.Any(h => m.Index < h.End && h.Start < m.Index + m.Length))
+                    hits.Add((m.Index, m.Index + m.Length, p.Id, p.Name, p.Unit));
+        hits.Sort((a, b) => a.Start.CompareTo(b.Start));
+        var lines = new List<Line>();
+        int prevQty = 0;
+        for (int i = 0; i < hits.Count; i++)
+        {
+            var h = hits[i];
+            string before = folded[(i == 0 ? 0 : hits[i - 1].End)..h.Start];
+            string after = folded[h.End..(i + 1 < hits.Count ? hits[i + 1].Start : folded.Length)];
+            var b = Regex.Matches(before, $@"(?<!\w)({Num})(?!\w)");
+            var a = Regex.Match(after, $@"^\s*({Num})(?!\w)");
+            int q = b.Count > 0 ? ToInt(b[^1].Groups[1].Value) : a.Success ? ToInt(a.Groups[1].Value) : prevQty > 0 ? prevQty : 1;
+            if (q <= 0) q = 1;
+            prevQty = q;
+            int existing = lines.FindIndex(l => l.ProductId == h.Id);
+            if (existing >= 0) lines[existing] = lines[existing] with { Quantity = q };
+            else lines.Add(new Line(h.Id, h.Name, Math.Min(q, 50), h.Unit));
+        }
+        return lines;
+    }
+
+    /// <summary>Yeni kalemleri sepete ekler; aynı ürün yeniden yazılırsa miktarı yeni değerle değişir.</summary>
+    public static List<Line> Merge(List<Line> cart, List<Line> add)
+    {
+        var result = cart.ToList();
+        foreach (var l in add)
+        {
+            int i = result.FindIndex(x => x.ProductId == l.ProductId);
+            if (i >= 0) result[i] = l; else result.Add(l);
+        }
+        return result;
+    }
+
+    public static string Unit(string fullName)
+    {
+        var m = Regex.Match(fullName, @"\(([^)]+)\)\s*$");
+        return m.Success ? m.Groups[1].Value.Trim() : "adet";
+    }
+
+    public static bool Done(string folded) =>
+        Regex.IsMatch(folded, @"^(yok|hayir|yok tesekkur\w*|hayir tesekkur\w*|bu kadar|bukadar|yeterli|yeter|bitti|baska yok|baska bir sey yok|o kadar|tamam bu kadar|hepsi bu|siparisi tamamla|tamamla|siparis ver|siparisi ver|sepeti onayla|siparisi onayla|onayla|sepet tamam)\b");
+
+    public static bool ShowCartAsk(string folded) => Regex.IsMatch(folded, @"\bsepet(im|imi|imde|te|teki|tekiler|imdeki|i)?\b.*\b(ne\s+var|neler|goster\w*|listele\w*)\b|^sepet(im)?$");
+
+    public static bool WantsMore(string folded) => Regex.IsMatch(folded, @"^(evet|var|olur|ekle|eklemek istiyorum)$");
+
+    /// <summary>Sepet metni: kalemler, ara toplam, kargo (kural: ücretsiz kargo sınırı ve ücret mağaza politikasından) ve toplam.</summary>
+    public static (string Text, long Subtotal, long Shipping, List<string> Missing) Quote(List<Line> cart, IReadOnlyDictionary<long, LiveProduct> live, CommercePolicy policy)
+    {
+        var rows = new List<string>();
+        var missing = new List<string>();
+        long subtotal = 0;
+        foreach (var l in cart)
+        {
+            if (!live.TryGetValue(l.ProductId, out var p) || !p.InStock || p.Stock is { } s && s < l.Quantity)
+            { missing.Add(l.Name); continue; }
+            long sum = p.PriceKurus * l.Quantity;
+            subtotal += sum;
+            rows.Add($"• {l.Quantity} {l.Unit} {l.Name}: {CommerceTools.Tl(sum)} TL");
+        }
+        long shipping = subtotal == 0 || subtotal >= policy.FreeShipping ? 0 : policy.Shipping;
+        string ship = shipping == 0 ? "Kargo: ücretsiz"
+            : $"Kargo: {CommerceTools.Tl(shipping)} TL ({CommerceTools.Tl(policy.FreeShipping)} TL üzeri ücretsiz, {CommerceTools.Tl(policy.FreeShipping - subtotal)} TL kaldı)";
+        string text = "Sepetiniz:\n" + string.Join("\n", rows)
+            + $"\nAra toplam: {CommerceTools.Tl(subtotal)} TL\n{ship}\nToplam: {CommerceTools.Tl(subtotal + shipping)} TL";
+        return (text, subtotal, shipping, missing);
+    }
+}

@@ -413,6 +413,70 @@ public sealed class WooCommerceConnector : IStoreConnector
     public async Task MarkAutoApprovedAsync(long orderId, long returnId, long lineId, int quantity, CancellationToken ct = default) =>
         await SendAsync(HttpMethod.Put, $"orders/{orderId}", new { meta_data = new[] { new { key = "_helpnest_auto_return", value = $"{returnId}:{lineId}:{quantity}" } } }, ct);
 
+    static readonly Dictionary<string, string> TrProvinces = new()
+    {
+        ["TR01"] = "Adana", ["TR06"] = "Ankara", ["TR07"] = "Antalya", ["TR16"] = "Bursa", ["TR21"] = "Diyarbakır", ["TR26"] = "Eskişehir",
+        ["TR27"] = "Gaziantep", ["TR34"] = "İstanbul", ["TR35"] = "İzmir", ["TR38"] = "Kayseri", ["TR41"] = "Kocaeli", ["TR42"] = "Konya",
+        ["TR55"] = "Samsun", ["TR61"] = "Trabzon",
+    };
+
+    /// <summary>Sohbetten sipariş: müşterinin kayıtlı teslimat adresi (yoksa fatura adresi). Boşsa "" döner.</summary>
+    public async Task<(string Address, JsonElement Shipping, JsonElement Billing)> GetCustomerAddressAsync(long customerId, CancellationToken ct = default)
+    {
+        if (customerId <= 0) throw new StoreError(400, "Doğrulanmış müşteri gerekli.");
+        var c = await GetAsync($"customers/{customerId}", ct);
+        if (c.ValueKind != JsonValueKind.Object) throw new StoreError(502, "WooCommerce müşteri yanıtı geçersiz.");
+        static string Line(JsonElement a)
+        {
+            if (a.ValueKind != JsonValueKind.Object) return "";
+            string F(string k) => a.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
+            // WooCommerce il kodunu ("TR34") saklar; adres okunur olsun diye il adına çevrilir, bilinmeyen kod gösterilmez.
+            string st = F("state");
+            st = TrProvinces.TryGetValue(st, out var il) ? il : System.Text.RegularExpressions.Regex.IsMatch(st, @"^[A-Z]{2}\d{2}$") ? "" : st;
+            return string.Join(", ", new[] { F("address_1"), F("address_2"), F("postcode"), F("city"), st }.Where(x => x != ""));
+        }
+        var ship = c.TryGetProperty("shipping", out var sh) ? sh : default;
+        var bill = c.TryGetProperty("billing", out var bi) ? bi : default;
+        string addr = Line(ship);
+        if (addr == "") addr = Line(bill);
+        return (addr, ship, bill);
+    }
+
+    /// <summary>
+    /// Sohbetten sipariş: müşterinin onayından sonra "beklemede" bir sipariş açılır ve "_helpnest_sohbet_siparisi" meta verisiyle işaretlenir.
+    /// Ödeme HelpNest'te yapılmaz: demo mağazada bakiye eklentisi bu işareti görüp tutarı bakiyeden düşer ve siparişi "hazırlanıyor" yapar
+    /// (bakiye yetmezse "başarısız"). Fiyatı WooCommerce ürün fiyatından kendisi hesaplar; HelpNest yalnızca ürün, miktar ve kargo ücretini yollar.
+    /// </summary>
+    public async Task<CustomerOrder> CreateChatOrderAsync(long customerId, IReadOnlyList<(long ProductId, int Quantity)> items, long shippingKurus,
+        string address, string idempotencyKey, CancellationToken ct = default)
+    {
+        if (customerId <= 0) throw new StoreError(400, "Doğrulanmış müşteri gerekli.");
+        if (items.Count == 0 || items.Any(i => i.Quantity <= 0 || i.Quantity > 100)) throw new StoreError(400, "Sepet geçersiz.");
+        var (saved, ship, bill) = await GetCustomerAddressAsync(customerId, ct);
+        object Addr(JsonElement a) => a.ValueKind == JsonValueKind.Object ? a : new { };
+        var body = new Dictionary<string, object?>
+        {
+            ["customer_id"] = customerId,
+            ["status"] = "pending",
+            ["payment_method"] = "helpnest_bakiye",
+            ["payment_method_title"] = "Demo bakiye",
+            ["set_paid"] = false,
+            ["billing"] = Addr(bill),
+            ["shipping"] = address != "" && address != saved ? new { address_1 = address } : Addr(ship),
+            ["line_items"] = items.Select(i => new { product_id = i.ProductId, quantity = i.Quantity }).ToArray(),
+            ["shipping_lines"] = shippingKurus > 0
+                ? new[] { new { method_id = "flat_rate", method_title = "Kargo", total = (shippingKurus / 100m).ToString("0.00", CultureInfo.InvariantCulture) } }
+                : Array.Empty<object>(),
+            ["meta_data"] = new[] { new { key = "_helpnest_sohbet_siparisi", value = idempotencyKey } },
+        };
+        var created = await SendAsync(HttpMethod.Post, "orders", body, ct);
+        if (created.ValueKind != JsonValueKind.Object || !created.TryGetProperty("id", out _)) throw new StoreError(502, "Sipariş oluşturulamadı.");
+        // Bakiye eklentisi durumu kayıttan hemen sonra günceller; güncel durum yeniden okunur.
+        long id = created.GetProperty("id").GetInt64();
+        var fresh = await GetAsync($"orders/{id}", ct);
+        return Order(fresh.ValueKind == JsonValueKind.Object ? fresh : created);
+    }
+
     public async Task<IReadOnlyList<(long Id, string Name)>> ListProductsAsync(CancellationToken ct = default)
     {
         var products = await GetAsync("products?status=publish&per_page=100", ct);

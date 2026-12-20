@@ -339,7 +339,10 @@ sealed partial class HelpNestEndpoints
                     LlmMode storeLlm;
                     using (var llmDb = new StoreDb(ManavDbPath(), dbPath)) storeLlm = LlmSettings.ForStore(llmDb, st.Value.StoreId);
                     // Selamlama, "neler yapabilirsin", teşekkür, sepet içeriği ve para/injection talepleri: sabit, kaynaksız cevap (hiçbir araç çalışmaz).
-                    string? quick = humanRequested || pendingReason != "" ? null : WidgetSmallTalk.Reply(cleanMsg);
+                    // Sohbetten sipariş sürerken ("yok", "evet", adres) kısa cevaplar sabit cevaba ve bilgi tabanına gitmez; doğrudan sipariş akışına gider.
+                    bool chatOrder;
+                    using (var coDb = new StoreDb(ManavDbPath(), dbPath)) chatOrder = ConversationAgent.ActiveChatOrder(coDb, ticketId, st.Value.StoreId);
+                    string? quick = humanRequested || pendingReason != "" || chatOrder ? null : WidgetSmallTalk.Reply(cleanMsg);
                     string? productMiss = null;
                     // Prompt 10: WooCommerce mağazasında sipariş/iade sorusu. Müşteri kimliği yalnızca bağlı imzalı anahtardan gelir;
                     // misafir ve catalog_only mağazada kişisel araç çalışmaz. Bağlayıcı yanıt vermezse uydurulmaz, aktarım önerilir.
@@ -360,7 +363,7 @@ sealed partial class HelpNestEndpoints
                     bool hasSite = false;
                     List<string>? names = null;   // katalogdaki ürün adları (öğrenmiş mağazada ürün listesinin gösterilip gösterilmeyeceği buna bakar)
                     bool listProducts() => !hasSite || names is not { Count: > 0 } || KnowledgeRouting.WantsProducts(cleanMsg, names);
-                    if (!humanRequested && !isGreeting && !isThanks && pendingReason == "" && quick == null)
+                    if (!humanRequested && !isGreeting && !isThanks && pendingReason == "" && quick == null && !chatOrder)
                     {
                         using var kbDb = new StoreDb(ManavDbPath(), dbPath);
                         hasSite = SiteKnowledge.HasContent(kbDb, st.Value.StoreId);
@@ -371,7 +374,9 @@ sealed partial class HelpNestEndpoints
                             try { if (widgetResolver.Resolve(st.Value.StoreId) is WooCommerceConnector nameWoo) names = (await ShopAssistant.CatalogAsync(kbDb, st.Value.StoreId, nameWoo, ct)).Select(p => p.Name).ToList(); }
                             catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
                             // "Soğan var mı": katalogda olmayan ürün için site yazısındaki (tarif vb.) geçişe bakılıp "var" denmez.
-                            if (KnowledgeRouting.NotSold(cleanMsg, names) is { } notSold) quick = KnowledgeRouting.NotSoldReply(notSold, names);
+                            // Tarif istekleri: mağaza tarif paylaşmaz (blog yazıları öğrenilmez); ürün önerisine ya da başka sayfaya düşülmez.
+                            if (System.Text.RegularExpressions.Regex.IsMatch(folded, @"\btarif\w*")) quick = "Mağaza sayfalarımızda tarif bulamadım; tarif paylaşmıyoruz. Ürünlerimiz, fiyatlar, sipariş, kargo ve iade konularında yardımcı olabilirim.";
+                            else if (KnowledgeRouting.NotSold(cleanMsg, names) is { } notSold) quick = KnowledgeRouting.NotSoldReply(notSold, names);
                             else if (names.Count > 0 && KnowledgeRouting.WantsCatalog(cleanMsg)) quick = KnowledgeRouting.CatalogReply(names);
                             else if (!KnowledgeRouting.IsShopping(cleanMsg, names))
                             {
@@ -389,13 +394,16 @@ sealed partial class HelpNestEndpoints
                         // NestLM (HELPNEST_LLM_MODE içinde rephrase): yalnızca kaynak cümleden oluşan cevap doğallaştırılır; Rephraser.Check
                         // yeni sayı/olgu ya da ters anlam bulursa özgün cümle kalır. Bu yolda NestLM işlem aracı (sipariş/iade/iptal) seçmez.
                         string okText = ok.Text;
-                        if (storeLlm.HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && ok.Sources.Count > 0 && !okText.Contains('\n') && !Rephraser.ScopeSensitive(okText)
+                        // Hazır (kaynaklı) cevaplar beklemeden gider: NestLM bu bilgisayarda işlemcide 1,5-4 sn sürüyordu (kullanıcı kararı, 20 Aralık).
+                        // Doğallaştırma ve giriş cümlesi yalnızca HELPNEST_POLICY_REPHRASE=1 ile açılır; NestLM dolaylı mesajlarda kullanılmaya devam eder.
+                        bool policyRephrase = Environment.GetEnvironmentVariable("HELPNEST_POLICY_REPHRASE") == "1" && storeLlm.HasFlag(LlmMode.Rephrase);
+                        if (policyRephrase && ok.Kind == "policy_question" && ok.Sources.Count > 0 && !okText.Contains('\n') && !Rephraser.ScopeSensitive(okText)
                             && okText == string.Join(' ', ok.Sources.Select(s => s.Quote)))
                             okText = await Rephraser.ApplyAsync(llmProvider, okText, cleanMsg, ct);
                         // Koşul/tutar içeren cevap NestLM'e yeniden yazdırılmaz; bunun yerine NestLM yalnızca kısa bir giriş cümlesi yazar,
                         // kaynak cümleler aynen kalır (Rephraser.IntroAsync denetimi: sayı, olumsuzluk, vaat, soru yok).
                         string label = PolicyAnswerer.SourceLabel(ok);
-                        if (storeLlm.HasFlag(LlmMode.Rephrase) && ok.Kind == "policy_question" && okText == ok.Text && !System.Text.RegularExpressions.Regex.IsMatch(cleanMsg, @"\w*\d\w*"))
+                        if (policyRephrase && ok.Kind == "policy_question" && okText == ok.Text && !System.Text.RegularExpressions.Regex.IsMatch(cleanMsg, @"\w*\d\w*"))
                         {
                             string? intro = await Rephraser.IntroAsync(llmProvider, okText, cleanMsg, ct);
                             if (intro != null) { okText = intro + " " + okText; label += " · NestLM"; }
