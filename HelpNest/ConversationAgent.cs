@@ -120,6 +120,18 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             && !Regex.IsMatch(f, @"\b(mi|mu|miyim|misiniz|musunuz|nasil|nedir|ne|neden|kac|hangi|nerede|istiyorum|ucret\w*|fiyat\w*|iade\w*|iptal\w*)\b");
     }
 
+    /// <summary>
+    /// Adres açıkça sorulduktan sonra gelen cevap: "Ankara Polatlı" gibi mahalle/sokak sözcüğü içermeyen kısa adresler de kabul edilir
+    /// (soru, iptal ve tek sözcüklü cevaplar hariç). Kendiliğinden gelen mesajlarda katı LooksLikeAddress kullanılır.
+    /// </summary>
+    public static bool LooksLikeRequestedAddress(string message)
+    {
+        string f = Fold(message.Trim());
+        return LooksLikeAddress(message) || f.Length >= 10 && f.Length <= 1000 && !message.Contains('?') && f.Contains(' ')
+            && Regex.IsMatch(f, @"[a-z]{3,}") && !Yes(f) && !No(f)
+            && !Regex.IsMatch(f, @"\b(mi|mu|miyim|misiniz|musunuz|nasil|nedir|neden|kac|hangi|nerede|ucret\w*|fiyat\w*|iade\w*|iptal\w*|vazgec\w*|temsilci)\b");
+    }
+
     private static string Fold(string text) => PolicyMlEngine.FoldTurkishAscii(PolicyMlEngine.NormalizeTurkish(text));
     private static bool Has(string text, params string[] words) => words.Any(text.Contains);
     // Türkçe ekler ve 1-2 harflik yazım hatalarına dayanıklı kelime eşleştirici.
@@ -306,7 +318,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
                 "siparis vermek", "siparis olusturmak", "urun almak")
             || state.Status == "AWAITING_CONFIRMATION" && Yes(folded)
             || state.Status is "DRAFT" or "AWAITING_CONFIRMATION" && Has(folded, "vazgectim", "istemiyorum") && !Has(folded, "iade", "siparis")
-            || state.Intent == "create_order" && state.Status == "DRAFT" && state.Missing == "address" && LooksLikeAddress(message)
+            || state.Intent == "create_order" && state.Status == "DRAFT" && state.Missing == "address" && LooksLikeRequestedAddress(message)
             || state.Intent == "create_order" && state.Status == "DRAFT" && state.Missing == "quantity" && Number(folded) > 0;
         // Aktif taslak yoksa ve mesajda işlem ipucu yoksa (selam, genel soru vb.) LLM'e gerek yok;
         // mesaj doğrudan politika/katalog yanıtlayıcısına düşer.
@@ -528,7 +540,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
 
         if (state.Intent == "create_order" && state.Status == "DRAFT" && state.Missing == "address"
-            && LooksLikeAddress(message) && action is not ("cancel_draft" or "cancel_order" or "return" or "human"))
+            && LooksLikeRequestedAddress(message) && action is not ("cancel_draft" or "cancel_order" or "return" or "human"))
         {
             state.PendingAddress = message.Trim();
             state.Status = "AWAITING_CONFIRMATION"; state.ApprovalKey = Guid.NewGuid().ToString("N");
@@ -753,7 +765,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             if (chatLines.Count > 0)
             { state.Status = "DRAFT"; state.Missing = "more"; return await ShowCart(WooChatCart.Merge(CartLines(), chatLines), "Eklemek istediğiniz başka bir ürün var mı? Yoksa \"yok\" yazın."); }
         }
-        if (state.Intent == "chat_order" && state.Status == "DRAFT" && state.Missing == "address" && LooksLikeAddress(message))
+        if (state.Intent == "chat_order" && state.Status == "DRAFT" && state.Missing == "address" && LooksLikeRequestedAddress(message))
         {
             state.PendingAddress = message.Trim(); state.Missing = ""; state.Status = "AWAITING_CONFIRMATION"; state.ApprovalKey = Guid.NewGuid().ToString("N");
             return Finish($"Teslimat adresi: {state.PendingAddress}\nToplam {CommerceTools.Tl(state.QuotedTotal)} TL demo bakiyenizden ödenecek. Siparişi onaylıyor musunuz? (evet / hayır)", "Sipariş");
@@ -931,7 +943,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         {
             if (uid <= 0) return new(false, Tool: "intent:address_info"); // Misafire giriş / Hesabım bağlantısı verilir ("şehri yanlış girmişim": mesajda "adres" geçmese de).
             bool awaitingAddr = state.Intent == "change_address" && state.Status == "DRAFT" && state.Missing == "address";
-            string addr = modelAddress.Length >= 10 ? modelAddress : (awaitingAddr && !addressCue && LooksLikeAddress(message) ? message.Trim() : "");
+            string addr = modelAddress.Length >= 10 ? modelAddress : (awaitingAddr && !addressCue && LooksLikeRequestedAddress(message) ? message.Trim() : "");
             state.Intent = "change_address"; state.Status = "DRAFT";
             if (addr.Length < 10)
             { state.Missing = "address"; return Finish("Yeni teslimat adresinizi yazın (en az 10 karakter). Belirli bir sipariş içinse sipariş numarasını da belirtebilirsiniz.", "Adres Güncelleme"); }

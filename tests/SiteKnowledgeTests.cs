@@ -52,6 +52,10 @@ static class SiteKnowledgeTests
             check(q.Subtotal == 24960 && q.Shipping == 4990 && q.Text.Contains("2 kg Muz: 159,80 TL") && q.Text.Contains("Toplam: 299,50 TL")
                   && WooChatCart.Quote(WooChatCart.Merge(a, [new(1, "Muz", 3, "kg")]), live, new CommercePolicy(2, 0.8, 25000, 4990, true)).Shipping == 0,
                 "chat order quote shows line totals, shipping until the free-shipping limit and the total");
+            check(ConversationAgent.LooksLikeRequestedAddress("Ankara polatlı") && ConversationAgent.LooksLikeRequestedAddress("Kadıköy Moda caddesi 12")
+                  && !ConversationAgent.LooksLikeRequestedAddress("evet") && !ConversationAgent.LooksLikeRequestedAddress("kargo ücreti ne kadar")
+                  && !ConversationAgent.LooksLikeRequestedAddress("ankara") && !ConversationAgent.LooksLikeRequestedAddress("vazgeçtim siparişi"),
+                "an asked-for delivery address may be short (\"Ankara polatlı\"); questions, yes/no and single words are not addresses");
             check(WooChatCart.Done("yok") && WooChatCart.Done("bu kadar") && WooChatCart.Done("sepeti onayla") && !WooChatCart.Done("yoksa iade")
                   && WooChatCart.ShowCartAsk("sepette ne var") && WooChatCart.ShowCartAsk("sepetimi goster") && !WooChatCart.ShowCartAsk("sepete ekle"),
                 "chat order understands done, confirm and show-cart replies");
