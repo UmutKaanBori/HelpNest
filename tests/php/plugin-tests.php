@@ -77,6 +77,10 @@ check( 'imza' === helpnest_verify_cart_token( 'gizli', substr( $good, 0, -1 ) . 
 check( 'süresi dolmuş' === helpnest_verify_cart_token( 'gizli', $good, 2000000001 ), 'expired cart token is rejected' );
 check( 'biçim' === helpnest_verify_cart_token( 'gizli', 'merhaba', 1 ) && 'biçim' === helpnest_verify_cart_token( 'gizli', hn_cart_token( 'gizli', 42, 500, 2000000000, 'abcdef0123456789' ), 1 ), 'unsigned or out-of-range cart token is rejected' );
 check( '' === $ok['t'], 'malformed conversation id in a cart token is dropped (short "tk")' );
+$setBody = 'c1.' . helpnest_base64url( json_encode( array( 'p' => 42, 'q' => 0, 't' => 'tk', 'x' => 2000000000, 'n' => 'abcdef0123456789', 's' => 1 ) ) );
+$setOk   = helpnest_verify_cart_token( 'gizli', $setBody . '.' . hash_hmac( 'sha256', 'cart|' . $setBody, 'gizli' ), 1900000000 );
+check( is_array( $setOk ) && true === $setOk['s'] && 0 === $setOk['q'] && false === $ok['s'], 'chat cart sync token may set quantity 0 (remove); a plain add token is not a sync' );
+check( 'biçim' === helpnest_verify_cart_token( 'gizli', hn_cart_token( 'gizli', 42, 0, 2000000000, 'abcdef0123456789' ), 1900000000 ), 'a plain add token with quantity 0 is rejected' );
 $tb   = 'c1.' . helpnest_base64url( json_encode( array( 'p' => 42, 'q' => 1, 't' => 'abcdef0123456789abcd', 'x' => 2000000000, 'n' => 'abcdef0123456789' ) ) );
 $tok  = helpnest_verify_cart_token( 'gizli', $tb . '.' . hash_hmac( 'sha256', 'cart|' . $tb, 'gizli' ), 1900000000 );
 check( is_array( $tok ) && 'abcdef0123456789abcd' === $tok['t'], 'cart token carries the conversation id for sales attribution' );

@@ -224,6 +224,19 @@ public static class WooCustomerAuth
     }
 
     /// <summary>
+    /// Süren görüşmeyi taze imzalı anahtarla yeniden bağlar (sayfa yenilendi, 2 saatlik bağ doldu). Görüşme hiç bağlanmamışsa ya da aynı müşteriye
+    /// bağlıysa bağ yenilenir; başka bir müşteriye bağlı görüşme devralınamaz.
+    /// </summary>
+    public static bool Rebind(StoreDb db, long store, string ticketId, long customerId, string emailHash, DateTimeOffset now)
+    {
+        EnsureSchema(db);
+        long existing = db.Number("SELECT coalesce((SELECT customer_id FROM hn.widget_customer_bindings WHERE ticket_id=$p0),0)", ticketId);
+        if (existing != 0 && existing != customerId) return false;
+        Bind(db, store, ticketId, customerId, emailHash, now);
+        return true;
+    }
+
+    /// <summary>
     /// "Yeni" görüşme: imzalı müşteri anahtarı tek kullanımlık olduğu için yeni görüşme önceki görüşmenin bağını devralır. Yalnızca aynı mağazada,
     /// bağ süresi dolmamışsa ve aynı bitiş zamanıyla (süre uzatılmaz). Önceki görüşme kimliği (24 baytlık rastgele değer) bilinmeden devralınamaz.
     /// </summary>

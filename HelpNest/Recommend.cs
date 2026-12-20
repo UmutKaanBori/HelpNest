@@ -215,9 +215,13 @@ public static class Recommend
 
     // ---------- Sepet belirteci (widget → vitrin betiği → WordPress) ----------
     /// <summary>c1.{base64url(json: p ürün, q miktar, t görüşme, x son kullanma, n nonce)}.{hex HMAC-SHA256(link_secret, "cart|" + gövde)}. Fiyat taşınmaz.</summary>
-    public static string CartToken(string linkSecret, long productId, int qty, string ticket, DateTimeOffset expires)
+    /// set: sohbet sepeti eşitlemesi; q ürünün mağaza sepetindeki hedef miktarıdır (0 = çıkar), eklenmez.
+    public static string CartToken(string linkSecret, long productId, int qty, string ticket, DateTimeOffset expires, bool set = false)
     {
-        string payload = JsonSerializer.Serialize(new { p = productId, q = qty, t = ticket, x = expires.ToUnixTimeSeconds(), n = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant() });
+        string n = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+        string payload = set
+            ? JsonSerializer.Serialize(new { p = productId, q = qty, t = ticket, x = expires.ToUnixTimeSeconds(), n, s = 1 })
+            : JsonSerializer.Serialize(new { p = productId, q = qty, t = ticket, x = expires.ToUnixTimeSeconds(), n });
         string body = "c1." + Convert.ToBase64String(Encoding.UTF8.GetBytes(payload)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         string mac = Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(linkSecret), Encoding.UTF8.GetBytes("cart|" + body))).ToLowerInvariant();
         return body + "." + mac;

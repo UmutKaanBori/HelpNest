@@ -6,7 +6,7 @@ Tested up to: 7.2
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.3
-Stable tag: 1.1.0
+Stable tag: 1.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,12 @@ HelpNest kullanım koşulları ve gizlilik politikası: barındırma kararı ver
 4. Politika PDF'inizi yükleyin ve "Widget'ı mağazada göster" seçeneğini açın.
 
 == Changelog ==
+
+= 1.1.2 =
+* Mağazada eklenen ürünler sohbet sepetinde de görünür; sayfa uzun süre açık kalsa da müşteri girişi sohbette korunur.
+
+= 1.1.1 =
+* Sohbet sepeti mağaza sepetiyle eşitlenir: çıkarılan ürün, değişen miktar ve vazgeçilen sepet mağaza sepetine de yansır.
 
 = 1.1.0 =
 * Genel bakış: satış özeti (ciro, sipariş, ortalama sepet, günlük grafik, en çok satanlar) ve asistanın satışa katkısı.

@@ -38,6 +38,13 @@ public static class WooChatCart
         bool r = false;
         string Up(string v) { r = true; return v; }
         string s = Regex.Replace(message, @"\d+(?:[.,]\d+)?\s*(?:tl|lira|₺)\p{L}*", " ", RegexOptions.IgnoreCase);
+        // Bitişik birim ("2kg muz", "3kilo elma") ve üleştirme ("2şer kilo", "ikişer kilo muz ve elma"): sayı ayrı kelime olur.
+        s = Regex.Replace(s, @"(\d{1,3})(kg|kilo\p{L}*|adet|tane|paket|demet)\b", "$1 $2", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"(\d{1,3})\s*'?\s*(?:şer|şar|ser|sar|er|ar)\b", "$1", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"\b(birer|ikişer|ikiser|üçer|ucer|dörder|dorder|beşer|beser|altışar|altisar)\b", m => IntentRouter.Fold(m.Value) switch
+        {
+            "birer" => "1", "ikiser" => "2", "ucer" => "3", "dorder" => "4", "beser" => "5", _ => "6",
+        }, RegexOptions.IgnoreCase);
         s = Regex.Replace(s, @"(\d{1,3})\s*(?:buçuk|bucuk)\b", m => Up((int.Parse(m.Groups[1].Value) + 1).ToString()), RegexOptions.IgnoreCase);
         s = Regex.Replace(s, @"\b(bir|bi|iki|üç|uc|dört|dort|beş|bes)\s+(?:buçuk|bucuk)\b",
             m => Up((ToInt(IntentRouter.Fold(m.Groups[1].Value)) + 1).ToString()), RegexOptions.IgnoreCase);
@@ -214,7 +221,13 @@ public static class WooChatCart
     public static bool Done(string folded) =>
         Regex.IsMatch(folded, @"^(yok|hayir|yok tesekkur\w*|hayir tesekkur\w*|bu kadar|bukadar|yeterli|yeter|bitti|baska yok|baska bir sey yok|o kadar|tamam bu kadar|hepsi bu|siparisi tamamla|tamamla|siparis ver|siparisi ver|sepeti onayla|siparisi onayla|onayla|sepet tamam)\b");
 
-    public static bool ShowCartAsk(string folded) => Regex.IsMatch(folded, @"\bsepet(im|imi|imde|te|teki|tekiler|imdeki|i)?\b.*\b(ne\s+var|neler|goster\w*|listele\w*)\b|^sepet(im)?$");
+    /// <summary>Sohbet sepeti kapalıyken mağaza sepetinin devralınacağı mesajlar: "sepette ne var", "sepeti onaylıyorum", "siparişi tamamla", "muzu çıkar".
+    /// Kural soruları ("sepet kaç TL olursa kargo bedava") ve iade mesajları sayılmaz.</summary>
+    public static bool UsesStoreCart(string folded) => ShowCartAsk(folded)
+        || Regex.IsMatch(folded, @"\bsepet(i|im|imi|te|teki|tekiler|imde|imdeki|imdekiler|ten|imden)?\b|\bsiparisi\s+(tamamla|onayla|ver)\w*|\b(cikar|sil|kaldir)(in|ir|alim|sana|er\s+misin|ir\s+misin)?$")
+            && !Regex.IsMatch(folded, @"\b(iade\w*|kargo\w*|kupon\w*|indirim\w*|abone\w*|ne\s+kadar|kac|nasil|neden|ne\s+zaman|adres\w*|hesab\w*|uyelig\w*)\b");
+
+    public static bool ShowCartAsk(string folded) => Regex.IsMatch(folded, @"\bsepet(im|imde|te)?\s+(bos|dolu)\s+mu\b|\bsepet(im|imi|imde|te|teki|tekiler|imdeki|i)?\b.*\b(ne\s+var|neler|goster\w*|listele\w*)\b|^sepet(im)?$");
 
     public static bool WantsMore(string folded) => Regex.IsMatch(folded, @"^(evet|var|olur|ekle|eklemek istiyorum)$");
 

@@ -96,6 +96,73 @@ static class ChatCartTests
         await Talk("1 kilo muz", "yok", address, "muz çürük çıktı", "evet");
         check(shop.Orders.Count == before, "an \"evet\" after switching to a return never places the waiting order");
 
+        // 2b) Birden fazla ürün farklı yazımlarla (bitişik birim, üleştirme, birimsiz sayı)
+        foreach (var (m, want) in new[] {
+            ("2kg muz 3kg elma", new[] { "2 kg Muz", "3 kg Elma" }), ("2şer kilo muz ve elma", new[] { "2 kg Muz", "2 kg Elma" }),
+            ("ikişer kilo domates ve patates", new[] { "2 kg Domates", "2 kg Patates" }), ("1 elma 1 muz", new[] { "1 kg Elma", "1 kg Muz" }),
+            ("1 kilo domates, 2 kilo patates ve 3 kilo muz", new[] { "1 kg Domates", "2 kg Patates", "3 kg Muz" }) })
+        {
+            var a = (await Talk(m)).Answer;
+            check(want.All(a.Contains), $"several products in one message are all added (\"{m}\" → {a.Replace("\n", " / ")})");
+        }
+        check(KnowledgeRouting.IsShopping("1 elma 1 muz", ["Elma (kg)", "Muz (kg)"]) && KnowledgeRouting.IsShopping("elma ve muz alabilir miyim", ["Elma (kg)", "Muz (kg)"])
+              && !KnowledgeRouting.IsShopping("elma kaç gün dayanır", ["Elma (kg)"]), "numbered or \"alabilir miyim\" product messages go to the cart, not to site pages");
+
+        // 2c) Mağaza sepeti eşitlemesi: değişen her ürün için hedef miktar (0 = çıkar); vazgeçince ve sipariş verilince mağaza sepeti boşalır
+        WooCustomerAuth.RotateSecrets(db, 1);
+        static List<(long P, int Q, bool S)> Sync(WooAgentTurn t) => (t.CartSyncTokens ?? []).Select(x =>
+        {
+            string b64 = x.Split('.')[1].Replace('-', '+').Replace('_', '/'); b64 += new string('=', (4 - b64.Length % 4) % 4);
+            var j = JsonSerializer.Deserialize<JsonElement>(Convert.FromBase64String(b64));
+            return (j.GetProperty("p").GetInt64(), j.GetProperty("q").GetInt32(), j.TryGetProperty("s", out var s) && s.GetInt32() == 1);
+        }).ToList();
+        string tkSync = "tk-sync";
+        async Task<WooAgentTurn> Say(string m) => await agent.HandleWooCommerceAsync(db, 1, tkSync, 7, m, woo, root, "Manavınız", CancellationToken.None);
+        var s1 = Sync(await Say("2 kilo muz ve 1 kilo elma"));
+        check(s1.Count == 2 && s1.All(x => x.S) && s1.Contains((2, 2, true)) && s1.Contains((3, 1, true)), "added products are sent to the store cart as target quantities");
+        var s2 = Sync(await Say("muzu çıkar"));
+        check(s2.Count == 1 && s2[0] == (2, 0, true), "a removed product is taken out of the store cart (quantity 0)");
+        var s3 = Sync(await Say("3 kilo elma"));
+        check(s3.Count == 1 && s3[0] == (3, 3, true), "a changed quantity is set, not added on top");
+        var s4 = Sync(await Say("vazgeçtim"));
+        check(s4.Count == 1 && s4[0] == (3, 0, true), "giving up empties the store cart too");
+        tkSync = "tk-sync-2";
+        await Say("1 kilo domates"); await Say("yok"); await Say(address);
+        var s5 = Sync(await Say("evet"));
+        check(s5.Count == 1 && s5[0] == (1, 0, true), "after the chat order is placed its products leave the store cart (no double payment)");
+
+        // 2c-2) Mağazada eklenen ürünler sohbet sepetinde görünür (tarayıcı yalnızca ürün ve miktar gönderir)
+        string tkStore = "tk-store-1";
+        async Task<WooAgentTurn> Shop(string m, params (long Id, int Qty)[] cart) =>
+            await agent.HandleWooCommerceAsync(db, 1, tkStore, 7, m, woo, root, "Manavınız", CancellationToken.None, cart.ToDictionary(x => x.Id, x => x.Qty));
+        var c1 = await Shop("sepetimde ne var", (2, 2), (3, 1));
+        check(c1.Answer.Contains("2 kg Muz") && c1.Answer.Contains("1 kg Elma") && Sync(c1).Count == 0, $"products added in the shop are seen in the chat cart ({c1.Answer.Replace("\n", " / ")})");
+        var c2 = await Shop("muzu çıkar", (2, 2), (3, 1));
+        check(Sync(c2) is [(2, 0, true)] && c2.Answer.Contains("1 kg Elma"), "a product added in the shop can be removed from the chat");
+        var c3 = await Shop("1 kilo daha elma", (3, 1));
+        check(c3.Answer.Contains("2 kg Elma") && Sync(c3) is [(3, 2, true)], "\"1 kilo daha\" adds on top of the current quantity");
+        await Shop("yok", (3, 2)); await Shop(address, (3, 2));
+        var c4 = await Shop("evet", (3, 2), (2, 1));
+        check(!c4.Answer.Contains("Siparişiniz alındı") && c4.Answer.Contains("1 kg Muz") && c4.Answer.Contains("değişmiş"), $"a shop cart changed during confirmation takes the approval back ({c4.Answer.Replace("\n", " / ")})");
+        var c5 = await Shop("sepetimde ne var");
+        check(c5.Answer.Contains("boş"), $"a cart emptied in the shop is empty in the chat too ({c5.Answer})");
+        tkStore = "tk-store-2";
+        var c6 = await Shop("2 kilo domates", (2, 1));
+        check(c6.Answer.Contains("1 kg Muz") && c6.Answer.Contains("2 kg Domates") && Sync(c6) is [(1, 2, true)], "a new chat cart keeps what is already in the shop cart and sends only the difference");
+        tkStore = "tk-store-3";
+        check((await Shop("sepeti onaylıyorum", (2, 1), (999, 3))).Answer.Contains("eslimat adres") && Sync(await Shop("vazgeçtim", (2, 1), (999, 3))) is [(2, 0, true)],
+            "the shop cart can be ordered from the chat; unknown products in the shop cart are left alone");
+        check(WooChatCart.UsesStoreCart("sepet bos mu") && WooChatCart.UsesStoreCart("siparisi tamamla") && WooChatCart.UsesStoreCart("muzu cikar")
+              && !WooChatCart.UsesStoreCart("sepet kac tl olursa kargo bedava") && !WooChatCart.UsesStoreCart("iade nasil yapilir"), "only cart messages take over the shop cart");
+
+        // 2d) Süresi dolan müşteri bağı sayfa yenilenince taze anahtarla yenilenir; başka müşteriye bağlı görüşme devralınamaz
+        var t0 = DateTimeOffset.UtcNow;
+        WooCustomerAuth.Bind(db, 1, "tk-bind", 7, "h7", t0.AddHours(-3));
+        check(WooCustomerAuth.BoundCustomer(db, 1, "tk-bind", t0) == null, "a customer binding expires after its lifetime");
+        check(WooCustomerAuth.Rebind(db, 1, "tk-bind", 7, "h7", t0) && WooCustomerAuth.BoundCustomer(db, 1, "tk-bind", t0) == 7, "the same customer's fresh key renews the conversation binding");
+        check(!WooCustomerAuth.Rebind(db, 1, "tk-bind", 8, "h8", t0) && WooCustomerAuth.BoundCustomer(db, 1, "tk-bind", t0) == 7, "another customer cannot take over a bound conversation");
+        check(WooCustomerAuth.Rebind(db, 1, "tk-guest", 7, "h7", t0) && WooCustomerAuth.BoundCustomer(db, 1, "tk-guest", t0) == 7, "a guest conversation is bound after the customer logs in");
+
         // 3) Fiyat ve şikâyet sipariş değildir; miktar sessizce değişmez
         foreach (var m in new[] { "domates 24,90 değil miydi", "çilekler küflü çıktı paramı geri istiyorum", "elma için para iadesi istiyorum" })
             check(!(await Talk(m)).Answer.Contains("Sepetiniz"), $"a price question or complaint never opens a cart (\"{m}\")");

@@ -134,7 +134,14 @@ app.Use(async (context, next) =>
 SiteKnowledgeApi.MapDemoShop(app, Directory.GetParent(resolvedHelpNestDir)!.FullName,
     () => int.TryParse(Environment.GetEnvironmentVariable("HELPNEST_SHOP_PORT"), out var sp) ? sp : 8000);
 app.UseDefaultFiles();
-app.UseStaticFiles();
+// Widget sayfası (embed.html) güncellenince tarayıcı eski kopyayı kullanmasın.
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        if (ctx.File.Name.EndsWith(".html", StringComparison.OrdinalIgnoreCase)) ctx.Context.Response.Headers.CacheControl = "no-cache";
+    }
+});
 
 var projectRoot = Directory.GetParent(resolvedHelpNestDir)?.FullName ?? initialDir;
 

@@ -3,7 +3,7 @@
  * Plugin Name:          HelpNest
  * Plugin URI:           https://github.com/ahmeteminisin38/helpnest
  * Description:          WooCommerce mağazanız için Türkçe müşteri destek asistanı: ürün ve sipariş soruları, fotoğraflı iade talebi, temsilciye aktarım.
- * Version:              1.1.0
+ * Version:              1.1.2
  * Requires at least:    6.4
  * Requires PHP:         7.4
  * Author:               HelpNest
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'HELPNEST_VERSION', '1.1.0' );
+define( 'HELPNEST_VERSION', '1.1.2' );
 define( 'HELPNEST_FILE', __FILE__ );
 define( 'HELPNEST_DIR', plugin_dir_path( __FILE__ ) );
 define( 'HELPNEST_URL', plugin_dir_url( __FILE__ ) );

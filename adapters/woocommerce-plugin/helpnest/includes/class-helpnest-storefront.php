@@ -90,6 +90,7 @@ class HelpNest_Storefront {
 				array(
 					'origin'     => untrailingslashit( $s['server_url'] ),
 					'verify'     => esc_url_raw( rest_url( 'helpnest/v1/cart-verify' ) ),
+					'tokenUrl'   => esc_url_raw( rest_url( 'helpnest/v1/customer-token' ) ),
 					'restNonce'  => wp_create_nonce( 'wp_rest' ),
 					'storeApi'   => esc_url_raw( rest_url( 'wc/store/v1/cart/add-item' ) ),
 					'storeNonce' => wp_create_nonce( 'wc_store_api' ),
@@ -148,6 +149,10 @@ class HelpNest_Storefront {
 		}
 		set_transient( $used, 1, max( 60, $r['x'] - time() + 60 ) );
 		$product = wc_get_product( $r['p'] );
+		if ( $r['s'] && 0 === $r['q'] && $product ) {
+			// Sohbet sepetinden çıkarılan ürün: satılabilirlik denetimi gerekmez, tarayıcı mağaza sepetinden çıkarır.
+			return new WP_REST_Response( array( 'id' => $product->get_id(), 'quantity' => 0, 'set' => true, 'name' => wp_strip_all_tags( $product->get_name() ) ), 200 );
+		}
 		if ( ! $product || 'publish' !== $product->get_status() || ! $product->is_purchasable() || ! $product->is_in_stock() ) {
 			return new WP_REST_Response( array( 'detail' => 'Ürün şu an satın alınamıyor.' ), 409 );
 		}
@@ -155,7 +160,7 @@ class HelpNest_Storefront {
 			// Görüşme kimliği yalnızca imzalı belirteçten gelir; 7 gün saklanır (katkı penceresi), sipariş verilince silinir.
 			self::set_ticket_cookie( helpnest_merge_tickets( self::cookie_tickets(), $r['t'] ), time() + 7 * DAY_IN_SECONDS );
 		}
-		return new WP_REST_Response( array( 'id' => $product->get_id(), 'quantity' => $r['q'], 'name' => wp_strip_all_tags( $product->get_name() ) ), 200 );
+		return new WP_REST_Response( array( 'id' => $product->get_id(), 'quantity' => $r['q'], 'set' => $r['s'], 'name' => wp_strip_all_tags( $product->get_name() ) ), 200 );
 	}
 	/** Misafirde boş: widget anonim kalır. E-postanın kendisi değil, yalnızca SHA-256 özeti anahtara girer. */
 	public static function customer_token( $widget_key ) {
