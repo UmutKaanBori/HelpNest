@@ -104,6 +104,9 @@ const levelTr = { catalog_only: "Yalnızca katalog (pilot)", order_read: "Sipari
 const resultTr = { ok: "başarılı", denied: "reddedildi", not_found: "bulunamadı", error: "hata", duplicate: "yinelenen", need_order: "numara istendi" };
 async function loadWoo() {
   const [l, a] = await Promise.all([hnApi("/api/integrations/woocommerce/customer-link"), hnApi("/api/audit-log?limit=30")]);
+  // WordPress eklentisi widget anahtarını bağlanırken kendisi alır ve SSS'yi kendi "Asistanı eğit" ekranında yönetir;
+  // bu yüzden WooCommerce bağlıyken bu iki kart gizlenir (anahtarı "Yenile" ile değiştirmek bağlantıyı bozardı).
+  $("#pn-widget-faq")?.classList.toggle("hidden", l.connectorType === "woocommerce");
   $("#pn-woo").innerHTML = `
     <form id="pn-level-form" class="row small"><label>İşlem seviyesi
       <select id="pn-level">${l.levels.map((v) => `<option value="${v}" ${v === l.actionLevel ? "selected" : ""}>${esc(levelTr[v] || v)}</option>`).join("")}</select></label>
