@@ -243,7 +243,7 @@ public static class WooReturns
     public static bool AutoApproveEnabled => !string.Equals(Environment.GetEnvironmentVariable("HELPNEST_RETURN_AUTO_APPROVE"), "off", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Model ürünü eşleştirip bozulma gördüyse çürük/ezik talebini onaylar ve siparişi işaretler. Fotoğraf başka bir siparişin iadesinde
+    /// Model ürünü eşleştirip mağazanın güven eşiğinin üstünde bozulma gördüyse çürük/ezik talebini onaylar ve siparişi işaretler. Fotoğraf başka bir siparişin iadesinde
     /// kullanılmışsa onaylamaz. Dönen değer talebin son durumudur. WooCommerce'e ulaşılamazsa onay kalır, para iadesini sahip yapar.
     /// </summary>
     public static async Task<string> TryAutoApproveAsync(StoreDb db, long store, long id, IWooOrderSource orders, CancellationToken ct = default)
@@ -256,6 +256,8 @@ public static class WooReturns
         var s = JsonSerializer.Deserialize<ReturnSuggestion>(Convert.ToString(r["suggestion_json"])!);
         if (Convert.ToString(r["suggestion_status"]) != "oneri" || Convert.ToInt64(r["suggestion_damaged"] ?? 0L) != 1 || s?.ProductMatch != true
             || !AutoReasons.Contains(Convert.ToString(r["reason"]))) return Status();
+        // Mağazanın "otomatik onay güven eşiği" (panel → Ticaret kuralları, varsayılan %80): bozulma olasılığı bunun altındaysa karar sahibindir.
+        if ((s.RotProbability ?? 0) < CommerceTools.Policy(db, store).Threshold) return Status();
         // Uyarı incelemesi tamamlanmadıysa (özet yok) fotoğraf tekrarı bilinemez: insana bırakılır.
         if (db.Number("SELECT count(*) FROM hn.woo_return_photo_hashes WHERE store_id=$p0 AND return_id=$p1", store, id) == 0
             || db.Number("SELECT count(*) FROM hn.woo_return_alerts WHERE store_id=$p0 AND return_id=$p1 AND kind='foto_tekrari'", store, id) > 0) return Status();
