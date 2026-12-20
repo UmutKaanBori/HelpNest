@@ -643,6 +643,8 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
     }
 
+    static readonly Regex DamagedWords = new(@"\b(yenmeye\w*|yenmez|yenmiyor|yenilmeye\w*|yenilmez|kotu geldi|berbat|cope att\w*|cop gibi|kurtlu|eriyik|sulanmis)\b", RegexOptions.Compiled);
+
     public async Task<WooAgentTurn> HandleWooCommerceAsync(
         StoreDb db, long store, string ticket, long uid, string message,
         WooCommerceConnector woo, string root, string storeName, CancellationToken ct)
@@ -715,7 +717,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         var chatLines = WooChatCart.Parse(folded, chatProducts);
         bool inCart = state.Intent == "chat_order" && state.Status == "DRAFT";
         bool cartIntent = chatLines.Count > 0 && !askLike
-            && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres", "fiyat", "stok") && !Has(folded, "iade")
+            && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres", "fiyat", "stok") && !Has(folded, "iade") && !DamagedWords.IsMatch(folded)
             && (purchaseCue || Number(folded) > 0 || chatLines.Count > 1 || inCart);
         List<WooChatCart.Line> CartLines() => state.Items
             .Select(i => chatProducts.FirstOrDefault(p => p.Id == i.urun_id) is var p && p.Id == i.urun_id ? new WooChatCart.Line(p.Id, p.Item3, i.adet, p.Item4) : null)
@@ -802,7 +804,9 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         var product = MatchProduct(products, folded, allowTypo: true, out var ambiguousProducts);
         bool fastOrder = product != null && (safePurchaseCue || Number(folded) > 0 && !message.Contains('?') && !HasWord(folded, "iptal", "curuk", "bozuk", "temsilci", "adres"));
         bool defectReturnCue = !message.Contains('?')
-            && (HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli") || Has(folded, "yanlis urun", "eksik urun", "eksik geldi", "eksik gelmis", "eksik cikti", "eksik gonder", "urun eksik"))
+            && (HasWord(folded, "curuk", "bozuk", "bozulmus", "kuflu", "ezik", "ezilmis", "kokmus", "hasarli") || Has(folded, "yanlis urun", "eksik urun", "eksik geldi", "eksik gelmis", "eksik cikti", "eksik gonder", "urun eksik")
+                // "elma yenmeyecek halde geldi", "muz iade": ürün + bozukluk ya da iade kelimesi iade formunu açar (ürün kartı/kural anlatımı değil).
+                || DamagedWords.IsMatch(folded) || product != null && HasWord(folded, "iade") && !askLike)
             && !Has(folded, "politika", "kural", "sart", "kosul", "kac gun", "ne olur", "nasil",
                 // Koşul sorusu ("yanlış ürün gelirse ne yapmalıyım") ya da müşterinin kendi seçimi ("yanlış ürün sipariş ettim") iade formu açmaz.
                 "gelirse", "cikarsa", "olursa", "yapmaliyim", "yapmali", "siparis ettim", "secmisim", "sectim");

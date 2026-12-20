@@ -19,12 +19,17 @@ public static class KnowledgeRouting
     // "Yanlış ürün geldi", "eksik ürün çıktı": soru değil, müşterinin kendi teslimatı; kural metni yerine iade yolu açılır.
     static readonly Regex Report = new(@"\b(yanlis|eksik|curuk|bozuk|bozulmus|ezik|ezilmis|kuflu|kirik|hasarli)\b.*\b(geldi|gelmis|cikti|cikmis|gonderdiniz|gondermissiniz|gonderildi|gonderilmis)\b", RegexOptions.Compiled);
 
+    static readonly Regex Inedible = new(@"\b(yenmeye\w*|yenmez|yenmiyor|yenilmeye\w*|yenilmez|berbat|kurtlu)\b", RegexOptions.Compiled);
+    static readonly Regex BareReturn = new(@"^\w+(\s+\w+)?\s+iade(si)?(\s+(et\w*|yap\w*|istiyorum))?$", RegexOptions.Compiled);
+
     /// <summary>Müşterinin kendi siparişi/iadesi/adresi hakkında istek ya da durum sorusu (kural sorusu değil).</summary>
     public static bool IsPersonal(string message)
     {
         string f = IntentRouter.Fold(message);
         if (OrderNo.IsMatch(f) || Action.IsMatch(f)) return true;
         if (Report.IsMatch(f) && !Question.IsMatch(message.Contains('?') ? "?" : f) && !Rule.IsMatch(f)) return true;
+        // "elma yenmeyecek halde geldi", "muz iade": soru değil, müşterinin kendi teslimatı; kural metni yerine iade formu açılır.
+        if ((Inedible.IsMatch(f) || BareReturn.IsMatch(f)) && !message.Contains('?') && !Question.IsMatch(f) && !Rule.IsMatch(f)) return true;
         return Own.IsMatch(f) && (Status.IsMatch(f) || !Rule.IsMatch(f));
     }
     static readonly Regex Need = new(@"\b(meyve\w*|sebze\w*|yesillik\w*|bakliyat\w*|kuru\s*gida\w*|kuruyemis\w*|kahvalti\w*|salata\w*|corba\w*|yemek\w*|yemeg\w*|atistir\w*|ikram\w*|smoothie\w*|meyve\s+suyu|tatli\w*|eksi\w*|aci|acili|acisiz|sulu|vitamin\w*|diyet\w*|ucuz\w*|malzeme\w*|sepet\w*|yeni\s+siparis|siparis\s+(ver|olustur)\w*)\b", RegexOptions.Compiled);

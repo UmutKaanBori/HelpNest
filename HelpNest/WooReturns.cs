@@ -180,7 +180,8 @@ public static class WooReturns
             || completed.AddDays(returnDays) < now)
             throw new StoreError(409, $"İade süresi ({returnDays} gün) dolmuş.");
         var line = order.Lines.FirstOrDefault(l => l.Id == input.LineId) ?? throw new StoreError(404, "Sipariş kalemi bulunamadı.");
-        if (input.Quantity < 1 || input.Quantity > line.Quantity) throw new StoreError(400, $"Miktar 1–{line.Quantity} arasında olmalı.");
+        int quantity = input.Quantity == 0 ? line.Quantity : input.Quantity; // 0: kalemin tamamı (biri çürükse hepsi iade)
+        if (quantity < 1 || quantity > line.Quantity) throw new StoreError(400, $"Miktar 1–{line.Quantity} arasında olmalı.");
         if (db.Number("SELECT count(*) FROM hn.woo_returns WHERE store_id=$p0 AND order_id=$p1 AND line_id=$p2 AND status IN ('inceleniyor','onaylandi')",
                 input.Store, input.OrderId, input.LineId) > 0)
             throw new StoreError(409, "Bu ürün için açık bir iade talebiniz zaten var.");
@@ -190,8 +191,8 @@ public static class WooReturns
             INSERT INTO hn.woo_returns(store_id,customer_id,order_id,order_number,line_id,product_id,product_name,quantity,line_total_kurus,reason,description,
                 photo_count,class_key,suggestion_json,suggestion_status,suggestion_damaged,model_version,source,ticket_id,completed_at)
             VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6,$p7,$p8,$p9,$p10,$p11,$p12,$p13,$p14,$p15,$p16,$p17,$p18,$p19)
-            """, input.Store, input.CustomerId, input.OrderId, order.Number, line.Id, line.ProductId, line.Name, input.Quantity,
-            line.Quantity > 0 ? line.TotalKurus * input.Quantity / line.Quantity : line.TotalKurus, input.Reason, PiiMasker.Mask(description),
+            """, input.Store, input.CustomerId, input.OrderId, order.Number, line.Id, line.ProductId, line.Name, quantity,
+            line.Quantity > 0 ? line.TotalKurus * quantity / line.Quantity : line.TotalKurus, input.Reason, PiiMasker.Mask(description),
             clean.Count, classKey, JsonSerializer.Serialize(suggestion), suggestion.Status, suggestion.Damaged is { } d ? (d ? 1 : 0) : null,
             suggestion.ModelVersion, input.Source, input.TicketId, order.CompletedAt);
         long id = db.Number("SELECT last_insert_rowid()");
@@ -277,9 +278,22 @@ public static class WooReturns
         return Status();
     }
 
+    /// <summary>Fotoğraf kalitesi yüzünden model değerlendiremediyse müşteriye nedeni söylenir ("kalite:&lt;neden&gt;"), yoksa durum aynen döner.</summary>
+    public static string WithQuality(StoreDb db, long store, long id, string status)
+    {
+        if (status != "inceleniyor") return status;
+        var r = db.Rows("SELECT suggestion_status, suggestion_json FROM hn.woo_returns WHERE id=$p0 AND store_id=$p1", id, store);
+        if (r.Count == 0 || Convert.ToString(r[0]["suggestion_status"]) != "kapsam_disi") return status;
+        var s = JsonSerializer.Deserialize<ReturnSuggestion>(Convert.ToString(r[0]["suggestion_json"])!);
+        string why = s?.Reasons.FirstOrDefault() is { } t && t.Contains(':') ? t[(t.IndexOf(':') + 1)..].Replace(".;", ";").Trim().TrimEnd('.') : "";
+        return why == "" ? status : "kalite:" + why.ToLowerInvariant();
+    }
+
     /// <summary>Talep açılınca müşteriye gösterilen sonuç.</summary>
     public static string CustomerMessage(string status) => status switch
     {
+        _ when status.StartsWith("kalite:") => "İade talebiniz alındı, ancak fotoğraf yapay zekânın değerlendirmesi için yeterince net değil ("
+            + status["kalite:".Length..] + "). Mağaza fotoğrafları inceleyip size dönecek.",
         "iade_edildi" => "Yapay zekâ onayladı: iade tutarı bakiyenize geri yüklendi.",
         "onaylandi" => "Yapay zekâ onayladı: iade talebiniz kabul edildi. Para iadesini mağaza yapacak.",
         _ => "İade talebiniz alındı. Mağaza fotoğrafları inceleyip size dönecek.",
