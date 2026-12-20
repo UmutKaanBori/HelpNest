@@ -129,12 +129,16 @@ public static class Insights
             int span = origin.DayNumber - firstDay.DayNumber + 1;
             if (span < Forecaster.MinHistoryDays) return new("yetersiz", Forecaster.Reason(span) + " Sipariş geçmişi biriktikçe tahmin açılır.", null);
             var live = await woo.LiveProductsAsync(sales.Keys, ct);
+            int removed = 0;
             foreach (var (pid, (sku, name, daily)) in sales)
             {
+                // Mağazadan kaldırılmış ürün (geçmiş siparişlerde kalır) tahmin edilmez; ürün listesi alınamadıysa (boş) süzme yapılmaz.
+                if (live.Count > 0 && !live.ContainsKey(pid)) { removed++; continue; }
                 var hist = Enumerable.Range(0, span).Select(i => daily.GetValueOrDefault(firstDay.AddDays(i))).ToList();
                 string key = sku.StartsWith("HN-", StringComparison.OrdinalIgnoreCase) ? sku[3..].ToLowerInvariant() : sku != "" ? sku.ToLowerInvariant() : "id:" + pid;
                 items.Add((key, name, UnitOf(name), hist, live.TryGetValue(pid, out var l) ? l.Stock : null));
             }
+            if (removed > 0) notes.Add($"Satıştan kaldırılan {removed} ürün tahmine alınmadı.");
         }
         var rows = new List<ProductForecast>();
         foreach (var it in items)
