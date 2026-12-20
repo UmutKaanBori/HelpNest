@@ -36,6 +36,27 @@ static class SiteKnowledgeTests
         check(sec.Count == 3 && sec[0].Heading == "Kargo" && sec[1].Heading == "Teslimat günleri" && sec[1].Text.Contains("Pazar günü") && sec[1].Text.Contains("Bir\nİki")
               && sec[2].Heading == "Saatler" && !string.Join(" ", sec.Select(s => s.Text)).Contains("alert"), "pages are split by headings; scripts are dropped; list items stay separate lines");
 
+        // 1a) Sohbetten sipariş: "2 kilo muz ve 2 kilo elma" iki kalem; miktar her ürünün önündeki sayıdır, yoksa bir öncekinin.
+        {
+            var prods = new List<(long, string, string, string)> { (1, "muz", "Muz", "kg"), (2, "elma", "Elma", "kg"), (3, "dolmalik biber", "Dolmalık biber", "kg"), (4, "cilek", "Çilek", "250 g") };
+            var a = WooChatCart.Parse("2 kilo muz ve 2 kilo elma istiyorum", prods);
+            var b = WooChatCart.Parse("3 kilo dolmalik biber ile elma", prods);
+            var c = WooChatCart.Parse("muz 4 kilo, iki cilek", prods);
+            check(a.Count == 2 && a[0] is { ProductId: 1, Quantity: 2 } && a[1] is { ProductId: 2, Quantity: 2 }
+                  && b.Count == 2 && b[0] is { ProductId: 3, Quantity: 3 } && b[1] is { ProductId: 2, Quantity: 3 }
+                  && c.Count == 2 && c[0] is { ProductId: 1, Quantity: 4 } && c[1] is { ProductId: 4, Quantity: 2 }
+                  && WooChatCart.Parse("kargo ne kadar", prods).Count == 0,
+                "chat order parses several products with their quantities");
+            var live = new Dictionary<long, LiveProduct> { [1] = new(1, "Muz", 7990, true, 40), [2] = new(2, "Elma", 4490, true, 60) };
+            var q = WooChatCart.Quote(a, live, new CommercePolicy(2, 0.8, 25000, 4990, true));
+            check(q.Subtotal == 24960 && q.Shipping == 4990 && q.Text.Contains("2 kg Muz: 159,80 TL") && q.Text.Contains("Toplam: 299,50 TL")
+                  && WooChatCart.Quote(WooChatCart.Merge(a, [new(1, "Muz", 3, "kg")]), live, new CommercePolicy(2, 0.8, 25000, 4990, true)).Shipping == 0,
+                "chat order quote shows line totals, shipping until the free-shipping limit and the total");
+            check(WooChatCart.Done("yok") && WooChatCart.Done("bu kadar") && WooChatCart.Done("sepeti onayla") && !WooChatCart.Done("yoksa iade")
+                  && WooChatCart.ShowCartAsk("sepette ne var") && WooChatCart.ShowCartAsk("sepetimi goster") && !WooChatCart.ShowCartAsk("sepete ekle"),
+                "chat order understands done, confirm and show-cart replies");
+        }
+
         // 1b) Katalogda olmayan ürün: "soğan var mı" sorusuna site yazısındaki geçişle "var" denmez.
         {
             string[] cat = ["Elma (kg)", "Domates (kg)", "Kudret narı (adet)", "Dolmalık biber (kg)", "Çilek (250 g)"];

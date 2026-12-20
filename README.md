@@ -8,13 +8,13 @@ Proje, taze meyve-sebze satan örnek **Manavınız** mağazası (yerel WordPress
 
 | Kim | Özellik |
 | --- | --- |
-| Müşteri | Sağ alttaki **Destek** sohbeti: kargo, iade, kupon gibi sorulara politika PDF'inden ve site sayfalarından kaynaklı cevap; doğal dille ürün arama ve "yanına ne gider" önerisi; sipariş durumu; satılmayan ürün sorulursa "mağazamızda satılmıyor" cevabı. |
+| Müşteri | Sağ alttaki **Destek** sohbeti: kargo, iade, kupon gibi sorulara politika PDF'inden ve site sayfalarından kaynaklı cevap; doğal dille ürün arama ve "yanına ne gider" önerisi; **sohbetten sipariş** ("2 kilo muz ve 2 kilo elma istiyorum" → fiyatlı sepet, "başka eklemek ister misiniz", kayıtlı adres ve onay, demo bakiyeyle ödeme); sipariş durumu; satılmayan ürün sorulursa "mağazamızda satılmıyor" cevabı. |
 | Müşteri | **Fotoğraflı iade:** çürük/ezik ürünün fotoğrafı yüklenir, model doğru ürünü ve bozulmayı görürse talep beklemeden onaylanır, o ürünün sipariş satırının tamamı demo bakiyeye döner (gram hesabı yok, diğer ürünler iade edilmez). |
 | Mağaza sahibi | Tek tıkla bağlanma (REST anahtarı ve webhook otomatik), politika PDF'inden kural önerileri, **Siteyi öğren**, ürün–görsel sınıfı eşleştirme, iade talepleri ekranı (fotoğraf, model önerisi, kötüye kullanım uyarısı), elle onay. |
 | Mağaza sahibi | **İçgörüler:** haftalık özet, soru eğilimleri, yorum analizi (şikâyet artışı), satıştaki ürünler için talep tahmini, asistanın satış katkısı. **Modeller:** her modelin ölçülen başarısı. |
 | Temsilci | HelpNest konsolunda gelen kutusu: asistanın çözemediği görüşmeler aktarılma sebebiyle gelir. |
 
-İlke: **model önerir, karar kodda ve mağaza sahibindedir.** Fiyat, stok, yetki ve tutarlar her zaman C# tarafında doğrulanır; dil modeli cevap uydurmaz, yalnızca kural cevaplarını doğallaştırır.
+İlke: **model önerir, karar kodda ve mağaza sahibindedir.** Fiyat, stok, yetki ve tutarlar her zaman C# tarafında doğrulanır; dil modeli cevap uydurmaz ve işlem yapmaz; yalnızca dolaylı mesajda hangi adımın açılacağını önerir.
 
 ## Mimari
 
@@ -33,7 +33,7 @@ WordPress + WooCommerce (127.0.0.1:8090)          HelpNest (ASP.NET Core, .NET 1
 | Türkçe niyet, cevaplanabilirlik, aktarım riski | `model/intent/`, `model/answerability/`, `model/handoff/` | Sohbet yönlendirme |
 | Anlam araması | `model/embedding/multilingual-e5-small` (indirilir) | Politika ve site sayfalarında arama |
 | Talep tahmini, öneri, yorum analizi | `model/forecast/`, `model/recommend/`, `model/reviews/` | İçgörüler |
-| NestLM | `model/nestlm-adapter-f16.gguf` (LoRA) + [temel model](https://huggingface.co/UmutKaanBori/nestlm-base-gguf) | Cevapları doğallaştırma, belirsiz mesajlarda yedek yönlendirme |
+| NestLM | `model/nestlm-adapter-f16.gguf` (LoRA) + [temel model](https://huggingface.co/UmutKaanBori/nestlm-base-gguf) | Dolaylı/belirsiz mesajlarda yedek yönlendirme (adres, iade, sipariş durumu) |
 
 Mağazadaki 10 ürün (elma, muz, portakal, çilek, mango, domates, salatalık, dolmalık biber, havuç, patates) görsel modelin tanıdığı sınıflardan seçildi.
 
@@ -92,9 +92,9 @@ Mağazada e-postasız müşteri kaydı da açıktır. Kuponlar: `HOSGELDIN25`, `
 3. **Politika PDF'i:** [`output/pdf/Manaviniz_Magaza_Politikasi.pdf`](output/pdf/Manaviniz_Magaza_Politikasi.pdf) dosyasını yükleyin, önerilen kuralları (iade süresi, kargo ücreti, ücretsiz kargo sınırı) onaylayın.
 4. **Widget:** karşılama mesajını yazıp **Widget'ı mağazada göster**'i işaretleyin.
 5. **Ürün sınıfları:** ürünlerin görsel model sınıflarını (önerilenler dolu gelir) kontrol edip kaydedin. Fotoğraflı iadede otomatik onay bunu kullanır.
-6. **Siteyi öğren:** asistan kargo, iade, SSS ve tarif sayfalarını okur.
+6. **Siteyi öğren:** asistan kargo, iade, SSS, iletişim gibi mağaza sayfalarını ve ürünleri okur (blog yazıları, tarifler alınmaz).
 
-Sonra müşteri olarak deneyin: "kargo ücreti ne kadar", "iade süresi kaç gün", "kupon var mı", "hangi ürünleriniz var", "domatesler ezik geldi" (fotoğraflı iade). İçgörüler ilk açılışta birkaç saniye sürebilir; sunumdan önce bir kez açın. Aynı fotoğraf ikinci kez otomatik onaylanmaz (kötüye kullanım koruması), her denemede yeni bir fotoğraf kullanın.
+Sonra müşteri olarak deneyin: "2 kilo muz ve 2 kilo elma istiyorum" → "yok" → "evet" (sohbetten sipariş), "kargo ücreti ne kadar", "iade süresi kaç gün", "kupon var mı", "hangi ürünleriniz var", "domatesler ezik geldi" (fotoğraflı iade). İçgörüler ilk açılışta birkaç saniye sürebilir; sunumdan önce bir kez açın. Aynı fotoğraf ikinci kez otomatik onaylanmaz (kötüye kullanım koruması), her denemede yeni bir fotoğraf kullanın.
 
 Ayrıntılı kullanım: [`KULLANIM-KILAVUZU.md`](KULLANIM-KILAVUZU.md) · Sunum akışı: [`docs/sunum-senaryosu.md`](docs/sunum-senaryosu.md)
 

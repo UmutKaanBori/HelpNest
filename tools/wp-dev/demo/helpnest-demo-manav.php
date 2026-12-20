@@ -214,6 +214,36 @@ add_action( 'woocommerce_rest_insert_shop_order_object', function ( $order, $req
 	}
 }, 10, 2 );
 
+/**
+ * Sohbetten sipariş: HelpNest müşterinin onayından sonra siparişi REST ile "beklemede" açar ve "_helpnest_sohbet_siparisi" ile işaretler.
+ * Tutar burada WooCommerce fiyatlarıyla hesaplanır ve demo bakiyeden düşülür; bakiye yetmezse sipariş "başarısız" olur. Bir kez çalışır.
+ */
+add_action( 'woocommerce_rest_insert_shop_order_object', function ( $order, $request, $creating = false ) {
+	$mark = '';
+	foreach ( (array) $request->get_param( 'meta_data' ) as $m ) {
+		if ( is_array( $m ) && '_helpnest_sohbet_siparisi' === ( $m['key'] ?? '' ) ) { $mark = (string) ( $m['value'] ?? '' ); }
+	}
+	if ( ! $creating || '' === $mark || HELPNEST_DEMO_BAKIYE_GATEWAY !== $order->get_payment_method() || ! $order->get_customer_id()
+		|| '' !== (string) $order->get_meta( '_helpnest_bakiye_odenen' ) || ! $order->has_status( 'pending' ) ) {
+		return;
+	}
+	$order->calculate_totals( false );
+	$total   = round( (float) $order->get_total(), 2 );
+	$user_id = (int) $order->get_customer_id();
+	if ( $total <= 0 ) {
+		return;
+	}
+	if ( helpnest_demo_bakiye( $user_id ) + 0.0001 < $total ) {
+		$order->update_status( 'failed', 'Sohbetten sipariş: demo bakiye yetersiz.' );
+		return;
+	}
+	$left = helpnest_demo_bakiye_ekle( $user_id, -$total );
+	$order->update_meta_data( '_helpnest_bakiye_odenen', number_format( $total, 2, '.', '' ) );
+	$order->add_order_note( sprintf( 'Sohbetten sipariş (HelpNest, müşteri onaylı): demo bakiyeden %s düşüldü. Kalan bakiye: %s.', wp_strip_all_tags( wc_price( $total ) ), wp_strip_all_tags( wc_price( $left ) ) ) );
+	$order->save();
+	$order->payment_complete(); // "hazırlanıyor" durumu ve stok düşümü
+}, 10, 3 );
+
 // İade formu: çürük/ezik talebinde miktar sorulmaz, ürünün siparişteki miktarının tamamı talep edilir (HelpNest eklentisi
 // formu template_redirect'te işler; bu kanca ondan önce çalışır). Sipariş oturumdaki müşterinin değilse dokunulmaz.
 add_action( 'template_redirect', function () {
@@ -441,3 +471,10 @@ add_action( 'admin_footer', function () {
 	</script>
 	<?php
 } );
+
+// "Siteyi öğren" yalnızca mağaza sayfalarını (kargo, iade, SSS, iletişim…) ve ürünleri öğrenir; blog yazıları (tarifler, duyurular)
+// müşteri sorularına cevap vermediği için alınmaz.
+add_filter( 'helpnest_learn_skip', function ( $skip, $post ) {
+	return $skip || ( $post instanceof WP_Post && 'post' === $post->post_type );
+}, 10, 2 );
+
