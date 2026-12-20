@@ -7,6 +7,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[3]
+# Mağazada yalnızca görsel modelin tanıdığı bu 10 ürün satılır (wp-kur.php demo-urunler ile aynı liste).
+KAPSAM = {"elma", "muz", "portakal", "cilek", "mango", "domates", "salatalik", "dolmalik-biber", "havuc", "patates"}
 CAT_HUE = {"Meyve": 0.02, "Sebze": 0.30, "Yeşillik": 0.36, "Kuru gıda": 0.09}
 SPECIAL = {"muz": (0.14, .85, .95), "limon": (0.16, .9, .95), "portakal": (0.08, .9, .98), "mandalina": (0.07, .9, .98), "greyfurt": (0.02, .55, .98), "domates": (0.0, .85, .85),
            "elma": (0.0, .75, .8), "cilek": (0.98, .8, .85), "salatalik": (0.31, .6, .6), "havuc": (0.07, .9, .95), "patates": (0.1, .35, .78), "nar": (0.99, .85, .6),
@@ -45,7 +47,7 @@ def draw(sku, cat, size=600):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--out", default=str(Path(__file__).parent / "gorseller")); a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
-    rows = list(csv.DictReader((ROOT / "ml" / "data" / "catalog.csv").open(encoding="utf-8")))
+    rows = [r for r in csv.DictReader((ROOT / "ml" / "data" / "catalog.csv").open(encoding="utf-8")) if r["sku"] in KAPSAM]
     for r in rows: draw(r["sku"], r["category"]).save(out / f'{r["sku"]}.png', optimize=True)
     print(len(rows), "görsel ->", out)
 

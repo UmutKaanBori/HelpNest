@@ -33,3 +33,8 @@ model/.llm-backend
 
 # Yerel ana anahtar (gizli): asla depoya girmez.
 .helpnest-master.key
+
+# Rapor taslakları bilgisayarda kalır, depoya girmez (teslim kararı, 20 Aralık).
+/RAPOR.md
+/RAPOR-EKLENTI.md
+/DEGISIKLIKLER.md

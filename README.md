@@ -1,94 +1,148 @@
-# HelpNest & Manavınız
+# HelpNest
 
-HelpNest; e-ticaret mağazaları için yerel çalışan, uydurmasız (**grounded**) müşteri destek, politika bilgi tabanı, görselli iade ve canlı temsilci platformudur. Örnek mağaza vitrini (**Manavınız**), **Mağaza Yönetim** paneli ve **HelpNest** konsolu tek **C# / ASP.NET Core (.NET 10)** uygulaması içinde çalışır; ek olarak **WooCommerce** entegrasyonu ve Docker/CI desteği bulunur.
+HelpNest, WooCommerce mağazalarına eklenen, **yerel ve internetsiz** çalışan Türkçe müşteri destek asistanıdır. Müşterinin sorularını mağazanın kendi politika PDF'inden ve sayfalarından **kaynak göstererek** cevaplar, ürün önerir, sipariş durumunu söyler ve **fotoğraflı iadeyi** görüntü işleme modeliyle değerlendirir. Mağaza sahibine iade talepleri, içgörüler (soru eğilimi, yorum analizi, talep tahmini) ve model başarı ekranları sunar.
 
-## Temel özellikler
+Proje, taze meyve-sebze satan örnek **Manavınız** mağazası (yerel WordPress + WooCommerce) üzerinde gösterilir. Bir ders projesidir; demo tamamen tek bilgisayarda, internetsiz çalışır. Ödeme gerçek değildir: müşteriler **demo bakiye** ile alışveriş yapar.
 
-- **Hibrit niyet yönlendirme (`IntentRouter`, `ConversationAgent`, `SlotExtractor`):** Eğitilmiş Türkçe niyet sınıflandırıcısı (`model/intent/`), kural katmanı ve isteğe bağlı yerel **NestLM** (`llama.cpp` / `Ollama`) dil modeli birlikte çalışır. Fiyat, stok, bakiye, yetki ve onay her zaman C# araçlarında (`CommerceTools`) doğrulanır.
-- **Uydurmasız PDF politika bilgi tabanı (`KnowledgeService`, `KnowledgeRetrieval`, `PdfKnowledgeService`, `GroundedAnswerer`):** Mağazanın yüklediği PDF politikaları PdfPig ile parçalara ayrılıp BM25 + gömme (embedding) hibrit aramayla indekslenir.
-- **PDF kural önerileri (`PolicyRuleProposalService`):** PDF'teki iade günü, kargo limiti ve kargo ücreti gibi sayısal kuralları alıntısıyla çıkarıp mağaza sahibinin onayına sunar.
-- **Görselli iade ve tazelik analizi (`VisionService`, `VisionMlOps`):** Müşterinin yüklediği ürün fotoğrafı `model/best.onnx` (24 sınıf: 12 ürün × sağlam/bozulmuş) ile ONNX Runtime üzerinden analiz edilir. Yüz doğrulama (biyometrik giriş) kaldırılmıştır.
-- **HelpNest Gelen Kutusu ve Mağaza Yönetim:** Temsilciye aktarılan görüşmeler en baştan değil, **yalnızca aktarılma sebebi** bildirilerek başlar; sohbet yenilenirken kaydırma konumu korunur. Mağaza Yönetim panelinden teslimat onayı, kart içi kısmi/tam para iadesi ve tamamlanmış görüşme silme yapılabilir.
-- **WooCommerce bağlayıcısı (`WooCommerceConnector`, `WooCustomer`, `adapters/woocommerce-plugin/`):** Gerçek WooCommerce mağazaları için imzalı müşteri oturumu, ürün/stok/sipariş araçları ve denetim kaydı desteği sunar.
-- **Defter tabanlı cüzdan (`ledger`) ve yayına hazırlık (`Operations`, `OpsApi`, `Dockerfile`):** Tüm para hareketleri tam sayı kuruş cinsinden ve `Idempotency-Key` korumasıyla tutulur; hız sınırlama, güvenlik başlıkları, KVKK belgeleri ve yük testleri mevcuttur.
+## Ne yapar?
 
-## Yerel başlatma
-
-Windows x64 ve .NET 10 SDK gereklidir.
-
-1. **Ana uygulamayı başlatın:**
-```powershell
-.\baslat.bat
-```
-
-2. **Yerel NestLM dil modelini başlatın (isteğe bağlı):**
-```powershell
-.\pencere-2-yerel-model.bat
-```
-
-`pencere-2-yerel-model.bat`, yerel klasörde `llama-server.exe` yoksa GitHub'dan resmi `llama.cpp` Windows x64 CPU sürümünü `.test-runs/llama-cpu/` altına, temel model dosyası (`nestlm-base-Q4_K_M.gguf`) yoksa Hugging Face'ten ([UmutKaanBori/nestlm-base-gguf](https://huggingface.co/UmutKaanBori/nestlm-base-gguf)) `model/` klasörüne otomatik indirir ve `model/gguf_manifest.json` ile SHA-256 doğrulaması yapar. Eğitilmiş LoRA adaptörü (`model/nestlm-adapter-f16.gguf`) doğrudan bu repoda yer alır. Model sunucusu kapalıysa `baslat.bat` tek başına sorunsuz çalışır.
-
-| Arayüz | Adres |
+| Kim | Özellik |
 | --- | --- |
-| Demo WordPress mağazası | [http://127.0.0.1:8090](http://127.0.0.1:8090) |
-| HelpNest konsolu | [http://localhost:5090](http://localhost:5090) |
+| Müşteri | Sağ alttaki **Destek** sohbeti: kargo, iade, kupon gibi sorulara politika PDF'inden ve site sayfalarından kaynaklı cevap; doğal dille ürün arama ve "yanına ne gider" önerisi; sipariş durumu; satılmayan ürün sorulursa "mağazamızda satılmıyor" cevabı. |
+| Müşteri | **Fotoğraflı iade:** çürük/ezik ürünün fotoğrafı yüklenir, model doğru ürünü ve bozulmayı görürse talep beklemeden onaylanır, o ürünün sipariş satırının tamamı demo bakiyeye döner (gram hesabı yok, diğer ürünler iade edilmez). |
+| Mağaza sahibi | Tek tıkla bağlanma (REST anahtarı ve webhook otomatik), politika PDF'inden kural önerileri, **Siteyi öğren**, ürün–görsel sınıfı eşleştirme, iade talepleri ekranı (fotoğraf, model önerisi, kötüye kullanım uyarısı), elle onay. |
+| Mağaza sahibi | **İçgörüler:** haftalık özet, soru eğilimleri, yorum analizi (şikâyet artışı), satıştaki ürünler için talep tahmini, asistanın satış katkısı. **Modeller:** her modelin ölçülen başarısı. |
+| Temsilci | HelpNest konsolunda gelen kutusu: asistanın çözemediği görüşmeler aktarılma sebebiyle gelir. |
 
-## Modeller
+İlke: **model önerir, karar kodda ve mağaza sahibindedir.** Fiyat, stok, yetki ve tutarlar her zaman C# tarafında doğrulanır; dil modeli cevap uydurmaz, yalnızca kural cevaplarını doğallaştırır.
 
-| Model | Dosya | Görev | Çalışma zamanı |
-| --- | --- | --- | --- |
-| Ürün tazelik sınıflandırıcısı | `model/best.onnx` | 12 ürün × sağlam/bozulmuş (24 sınıf) | ONNX Runtime (CPU) |
-| Türkçe niyet & cevaplanabilirlik | `model/intent/`, `model/answerability/`, `model/handoff/` | Niyet sınıflandırma, cevaplanabilirlik ve aktarım riski | C# |
-| NestLM Yerel Dil Modeli (LLM) | `model/nestlm-adapter-f16.gguf` (LoRA) + [nestlm-base-Q4_K_M.gguf](https://huggingface.co/UmutKaanBori/nestlm-base-gguf) | Belirsiz Türkçe niyet yönlendirme & PDF kural önerisi | `llama.cpp` (port 8080) |
+## Mimari
 
-İkinci betik `nestlm-base-Q4_K_M.gguf` ve `nestlm-adapter-f16.gguf` dosyalarını proje kökünde, `model\` klasöründe veya masaüstündeki `NestLM\` klasöründe otomatik arar. LoRA adaptörü depodadır (`model/nestlm-adapter-f16.gguf`); temel model bulunamazsa betik onu Hugging Face'ten indirir. Eğitim ve dışa aktarma adımları [eğitim kılavuzundadır](llm_training/README.md).
-
-## WooCommerce eklentisi ve demo site
-HelpNest ayrıca taze gıda mağazaları için bir **WooCommerce asistanı** olarak çalışır: WordPress eklentisi (`adapters/woocommerce-plugin/helpnest/`, PHP, ince) imzalı bir kanalla HelpNest'e bağlanır. Site içeriğini öğrenir, ürün arar ve önerir, fotoğraflı iade talebini mağaza sahibine öneriyle iletir, içgörüler (soru eğilimi, yorum analizi, talep tahmini) üretir. Model önerir; karar C#'ta ve mağaza sahibindedir. HelpNest para hareketi yapmaz, WooCommerce iade API'sini çağırmaz. Ayrıntılı rapor: [`RAPOR-EKLENTI.md`](RAPOR-EKLENTI.md).
-**Eklenti kurulumu (gerçek site):** `adapters/woocommerce-plugin/helpnest/` klasörünü `wp-content/plugins/` altına kopyalayıp etkinleştirin; HelpNest → Kurulum ekranında "HelpNest'e bağlan"a tıklayın, ardından "Siteyi öğren"i çalıştırın. Ayrıntı: [`adapters/woocommerce-plugin/README.md`](adapters/woocommerce-plugin/README.md).
-**Demo siteyi tek komutla kurmak** (Windows; yerel PHP ve MySQL'i `tools/wp-dev/` betikleri kurar, mevcut WordPress'inize dokunmaz, ayrı klasör ve veritabanı kullanır):
-```powershell
-powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo-kur.ps1 -Sifirla
 ```
-Betik temiz WordPress + WooCommerce kurar, 46 ürün, sayfa, 5 demo müşteri, 12 aylık **sentetik** sipariş ve yorum aktarır, HelpNest'i bağlar, siteyi öğrenir ve modelleri eğitir (ölçülen süre 279,6 sn). Hesap şifreleri git dışındaki `.test-runs/wp-demo-hesaplar.txt` dosyasına yazılır. Sunum akışı: [`docs/sunum-senaryosu.md`](docs/sunum-senaryosu.md). Kurulum betiğinin tamamı bu geliştirme bilgisayarında denendi; başka, temiz bir makinede **denenmedi**.
-**Testler:**
-```powershell
-dotnet run --project tests/IntegrationTests.csproj --disable-build-servers              # entegrasyon (418 doğrulama)
-dotnet run --project tests/IntegrationTests.csproj --disable-build-servers -- --smoke   # tam sunucu duman testi
-dotnet run --project tests/IntegrationTests.csproj --disable-build-servers -- --isolation # mağaza izolasyonu (207 denetim)
-dotnet run --project tests/Eval -- --split test --engine lr --gate eval/results/baseline.json  # ana değerlendirme ve kalite kapısı
-php tests/php/plugin-tests.php                                                           # eklenti testleri (19)
-.venv\Scripts\python.exe tests\wp-e2e\prova.py                                           # yerel WordPress uçtan uca sunum provası
+WordPress + WooCommerce (127.0.0.1:8090)          HelpNest (ASP.NET Core, .NET 10)
+  ├─ helpnest eklentisi (PHP)  ── imzalı istek ──►  ├─ Panel / API         127.0.0.1:5095
+  │   sohbet widget'ı, iade formu, yönetim ekranları ├─ Sohbet: kurallar + niyet modeli + bilgi tabanı (BM25 + e5)
+  └─ demo mu-plugin: demo bakiye, reklam bandı      ├─ ONNX modelleri: tazelik (görsel), talep tahmini, aktarım riski …
+                                                    ├─ SQLite: helpnest.db, manav.db
+                       NestLM (llama.cpp, :8080) ◄──┘ isteğe bağlı yerel dil modeli
 ```
-İzolasyon testi için sunucu ile test aynı `HELPNEST_RATE_AUTH` değeriyle çalışmalıdır. Eski "Manavınız" mağazasının arayüzü kaldırıldı; WooCommerce dışı bağlayıcı örneği olarak yalnızca API uçları (`HelpNest/Endpoints/Store/`) ve `manav_v2.db` durur.
-## Test ve sınırlar
+
+| Model | Dosya | Görev |
+| --- | --- | --- |
+| Ürün tazelik sınıflandırıcısı | `model/best.onnx` | 12 ürün × sağlam/bozulmuş (24 sınıf), fotoğraflı iade |
+| Türkçe niyet, cevaplanabilirlik, aktarım riski | `model/intent/`, `model/answerability/`, `model/handoff/` | Sohbet yönlendirme |
+| Anlam araması | `model/embedding/multilingual-e5-small` (indirilir) | Politika ve site sayfalarında arama |
+| Talep tahmini, öneri, yorum analizi | `model/forecast/`, `model/recommend/`, `model/reviews/` | İçgörüler |
+| NestLM | `model/nestlm-adapter-f16.gguf` (LoRA) + [temel model](https://huggingface.co/UmutKaanBori/nestlm-base-gguf) | Cevapları doğallaştırma, belirsiz mesajlarda yedek yönlendirme |
+
+Mağazadaki 10 ürün (elma, muz, portakal, çilek, mango, domates, salatalık, dolmalık biber, havuç, patates) görsel modelin tanıdığı sınıflardan seçildi.
+
+## Gereksinimler
+
+- Windows 10/11 x64, PowerShell
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- Python 3.10+ (demo kurulum betikleri ve model eğitimi için; `pip install -r requirements.txt`)
+- İlk kurulumda internet: WordPress, WooCommerce, PHP/MySQL, e5 modeli ve NestLM temel modeli (~2,3 GB) indirilir. Sonrası internetsiz çalışır.
+
+## Kurulum (bir kez, internet varken)
 
 ```powershell
-$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+git clone https://github.com/UmutKaanBori/HelpNest.git
+cd HelpNest
+powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo-kur.ps1 -Sifirla -Baglanmadan
+```
+
+Betik ayrı bir klasöre (`%USERPROFILE%\wp-helpnest`) yerel PHP, MySQL, WordPress ve WooCommerce kurar; Manavınız mağazasını (10 ürün, gerçek fotoğraflar, sayfalar, kuponlar, demo bakiye, 5 müşteri, 12 aylık **sentetik** sipariş geçmişi ve yorumlar) hazırlar. `-Baglanmadan` ile HelpNest'e bağlanmaz: bağlanma adımları aşağıdaki gibi elle yapılır. Tüm adımları betikle yapmak için bu bayrağı vermeyin.
+
+İsteğe bağlı: bu "bağlanmamış" hâli kaydedin, her denemeden sonra geri dönün.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\wp-dev\sunum-durumu.ps1 -Kaydet
+powershell -ExecutionPolicy Bypass -File tools\wp-dev\sunum-durumu.ps1 -GeriYukle
+```
+
+## Çalıştırma
+
+Üç pencerede, sırayla:
+
+```powershell
+.\pencere-2-yerel-model.bat                                                     # 1) NestLM (8080); ilk açılışta modeli indirir
+powershell -ExecutionPolicy Bypass -File tools\wp-dev\baslat.ps1                # 2) MySQL + WordPress (8090)
+powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo\helpnest-baslat.ps1  # 3) HelpNest (5095), NestLM'i ısıtır
+```
+
+İlk sohbet sorusundan önce ~30 sn bekleyin. Kapatmak için `helpnest-baslat.ps1 -Durdur` ve `baslat.ps1 -Durdur`. NestLM kapalıysa HelpNest dil modelsiz çalışmaya devam eder.
+
+| Ne | Adres |
+| --- | --- |
+| Mağaza (müşteri) | http://127.0.0.1:8090 |
+| WordPress yönetimi | http://127.0.0.1:8090/wp-admin/ |
+| HelpNest paneli | http://127.0.0.1:5095 |
+
+Demo hesapları (yalnızca bu bilgisayardaki internetsiz demo içindir; `demo-kur.ps1 -RastgeleSifre` rastgele üretir, liste git dışındaki `.test-runs\wp-demo-hesaplar.txt` dosyasındadır):
+
+| Hesap | Kullanıcı adı | Şifre |
+| --- | --- | --- |
+| WordPress yöneticisi (mağaza sahibi) | `admin` | `admin123` |
+| Müşteriler | `musteri1` … `musteri5` | `musteri123` |
+| HelpNest mağaza sahibi (bağlanırken kayıt olunur) | `manav` | `manav123` |
+
+Mağazada e-postasız müşteri kaydı da açıktır. Kuponlar: `HOSGELDIN25`, `KAL30`; kargo 49,90 TL, 250 TL üzeri ücretsiz.
+
+## HelpNest'i mağazaya bağlama (adım adım)
+
+1. **WordPress yönetimi → HelpNest → Kurulum:** HelpNest adresini (`http://127.0.0.1:5095`) ve işlem seviyesini (iade için `return_request`) seçip **HelpNest'e bağlan**'a basın.
+2. **Kayıt ol ve onayla:** Açılan HelpNest sayfasında mağaza sahibi hesabı açın (ör. `manav` / `manav123`) ve izin ekranında **Onayla**. Anahtarlar, REST erişimi ve sipariş webhook'u kendiliğinden kurulur.
+3. **Politika PDF'i:** [`output/pdf/Manaviniz_Magaza_Politikasi.pdf`](output/pdf/Manaviniz_Magaza_Politikasi.pdf) dosyasını yükleyin, önerilen kuralları (iade süresi, kargo ücreti, ücretsiz kargo sınırı) onaylayın.
+4. **Widget:** karşılama mesajını yazıp **Widget'ı mağazada göster**'i işaretleyin.
+5. **Ürün sınıfları:** ürünlerin görsel model sınıflarını (önerilenler dolu gelir) kontrol edip kaydedin. Fotoğraflı iadede otomatik onay bunu kullanır.
+6. **Siteyi öğren:** asistan kargo, iade, SSS ve tarif sayfalarını okur.
+
+Sonra müşteri olarak deneyin: "kargo ücreti ne kadar", "iade süresi kaç gün", "kupon var mı", "hangi ürünleriniz var", "domatesler ezik geldi" (fotoğraflı iade). İçgörüler ilk açılışta birkaç saniye sürebilir; sunumdan önce bir kez açın. Aynı fotoğraf ikinci kez otomatik onaylanmaz (kötüye kullanım koruması), her denemede yeni bir fotoğraf kullanın.
+
+Ayrıntılı kullanım: [`KULLANIM-KILAVUZU.md`](KULLANIM-KILAVUZU.md) · Sunum akışı: [`docs/sunum-senaryosu.md`](docs/sunum-senaryosu.md)
+
+## Testler
+
+```powershell
 dotnet build HelpNest/HelpNest.csproj --disable-build-servers
-dotnet run --project tests/IntegrationTests.csproj --disable-build-servers
+dotnet run --project tests/IntegrationTests.csproj --disable-build-servers                   # entegrasyon testleri
+dotnet run --project tests/IntegrationTests.csproj --disable-build-servers -- --smoke        # tam sunucu duman testi
+dotnet run --project tests/IntegrationTests.csproj --disable-build-servers -- --isolation    # mağazalar arası izolasyon
+dotnet run --project tests/Eval -- --split test --engine lr --gate eval/results/baseline.json # niyet değerlendirmesi + kalite kapısı
+php tests/php/plugin-tests.php                                                                # WordPress eklentisi testleri
 ```
 
-Projedeki tüm dosyaların hiyerarşik kataloğu: [HelpNest_Proje_Dosya_Hiyerarsisi.pdf](output/pdf/HelpNest_Proje_Dosya_Hiyerarsisi.pdf).
+GitHub Actions (`.github/workflows/ci.yml`) her PR'da derleme, testler, değerlendirme, Linux/Docker ve eklenti kontrollerini çalıştırır. Yalnızca Debug derlemesi kullanılır (ImageSharp, Release derlemesinde lisans anahtarı ister). İzolasyon testinde sunucu ve test aynı `HELPNEST_RATE_AUTH` değeriyle çalışmalıdır.
 
-Testler `.test-runs` altında ayrı veritabanları kullanır. [Yerel kabul kontrolü](YEREL_TEST.md), müşteri ve temsilci akışının elle denenmesini anlatır. Ürün görseli modelinin gerçek kullanım başarısı ayrıca ölçülmelidir.
+## Klasörler
 
-Canlı ortam için özellikle müşteri kimliği eşleme, yönetici oturumu, ödeme altyapısı, görsel güven eşiğinin kalibrasyonu ve platforma özel işlem izinleri tamamlanmalıdır. ImageSharp'ın mevcut sürümü Debug derlemesini lisans anahtarı olmadan çalıştırır; Release derlemesinin lisans koşulları ayrıca karşılanmalıdır.
+| Klasör | İçerik |
+| --- | --- |
+| [`HelpNest/`](HelpNest/) | ASP.NET Core uygulaması: API uçları (`Endpoints/`), sohbet ve bilgi tabanı, WooCommerce bağlayıcısı, iade, içgörüler, ONNX çıkarımı, panel arayüzü (`wwwroot/`) |
+| [`adapters/woocommerce-plugin/`](adapters/woocommerce-plugin/) | WordPress eklentisi `helpnest/` (1.0) ve eski `helpnest-connector/` (0.2, ayar taşıma ve uyum testi için) |
+| [`tools/wp-dev/`](tools/wp-dev/) | Yerel WordPress kurulum, başlatma, demo mağaza (`demo/`: mu-plugin, sayfalar, fotoğraflar) ve sunum durumu betikleri |
+| [`model/`](model/) | Eğitilmiş modeller ve kayıt defteri (`registry.json`) |
+| [`ml/`](ml/) | Model eğitimi, veri kartları ve ölçüm raporları (her alt klasörde `RAPOR.md` / `MODEL_CARD.md`) |
+| [`llm_training/`](llm_training/) | NestLM (Qwen3-4B QLoRA) Colab eğitimi ve GGUF dışa aktarma |
+| [`eval/`](eval/) | Değerlendirme veri setleri ve sonuçları |
+| [`tests/`](tests/) | Entegrasyon, duman, izolasyon, eklenti ve uçtan uca WordPress testleri |
+| [`docs/`](docs/) | Sunum senaryosu, güvenlik, KVKK, kimlik ve izolasyon, yedekleme, yük testi belgeleri |
+| [`output/pdf/`](output/pdf/) | Örnek mağaza politika PDF'i |
+| `local_nuget/` | Depoya gömülü NuGet paketleri (internetsiz derleme için) |
 
-## Kod haritası
+Model karşılaştırma deneyi: [`docs/deney-raporu.md`](docs/deney-raporu.md).
 
-- [`HelpNest/`](HelpNest/) — .NET API, agent, politika, bağlayıcılar ve ONNX çıkarımı.
-- Eski "Manavınız" mağazasının vitrini ve mağaza yönetim paneli kaldırıldı. API uçları testler ve **WooCommerce dışı bir platformun bağlayıcı örneği** için kalır; `manav_v2.db` WooCommerce iade ve satış önbelleği tablolarını da tuttuğu için silinmez. Sunum ve pilot için asıl site WooCommerce demo sitesidir (sonraki madde).
-- [`tools/wp-dev/`](tools/wp-dev/) — yerel WordPress + WooCommerce demo sitesi: `demo-kur.ps1` tek komutla siteyi kurar, ürün/sayfa/hesap/sentetik sipariş içe aktarır, HelpNest'i bağlar ve modelleri eğitir (yaklaşık 4,7 dk). Sunum akışı: [`docs/sunum-senaryosu.md`](docs/sunum-senaryosu.md).
-- [`adapters/woocommerce-plugin/`](adapters/woocommerce-plugin/) — WordPress/WooCommerce widget adaptörü.
-- [`llm_training/`](llm_training/) — Colab eğitimi, değerlendirme ve GGUF dışa aktarma.
-- [`tests/`](tests/) — işlem ve tam uygulama senaryoları.
+## Sınırlar
+
+- Siparişler, yorumlar ve sohbet geçmişi **sentetiktir**; modellerin gerçek mağaza başarısı ayrıca ölçülmelidir.
+- Görsel model yalnızca 12 ürünü tanır; diğer ürünlerde iade kararı mağaza sahibine kalır.
+- Ödeme demo bakiyedir; gerçek ödeme altyapısı yoktur. HelpNest para hareketi yapmaz, demo mağazadaki bakiye iadesi WordPress tarafında yapılır.
+- Kurulum betikleri geliştirme bilgisayarında denendi; farklı, temiz bir makinede ayrıca denenmelidir.
 
 ## Teknik kaynaklar
 
-Bu bağlantılar kullanılan teknoloji ve yöntemlerin resmi belgeleridir; HelpNest'e özgü iş kuralları bu depodaki C# kodunda tanımlıdır.
-
-- [ASP.NET Core belgeleri](https://learn.microsoft.com/aspnet/core) ve [ONNX Runtime C# API](https://onnxruntime.ai/docs/get-started/with-csharp.html)
-- [PdfPig projesi](https://github.com/UglyToad/PdfPig) ve [SQLite işlemleri](https://www.sqlite.org/lang_transaction.html)
-- [Qwen3-4B-Instruct-2507 model kartı](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507), [Hugging Face QLoRA açıklaması](https://huggingface.co/docs/transformers/main/quantization/finetune) ve [llama.cpp sunucu belgeleri](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
-- [WooCommerce REST API](https://developer.woocommerce.com/docs/apis/rest-api/) ve [kimlik doğrulama belgeleri](https://developer.woocommerce.com/docs/apis/rest-api/authentication/)
+- [ASP.NET Core](https://learn.microsoft.com/aspnet/core), [ONNX Runtime C# API](https://onnxruntime.ai/docs/get-started/with-csharp.html), [PdfPig](https://github.com/UglyToad/PdfPig), [SQLite](https://www.sqlite.org/)
+- [WooCommerce REST API](https://developer.woocommerce.com/docs/apis/rest-api/), [WordPress eklenti el kitabı](https://developer.wordpress.org/plugins/)
+- [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507), [llama.cpp sunucusu](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md), [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small)
+- Ürün fotoğrafları: Wikimedia Commons (CC BY-SA), kaynaklar [`tools/wp-dev/demo/fotograflar/KAYNAKLAR.md`](tools/wp-dev/demo/fotograflar/KAYNAKLAR.md)
