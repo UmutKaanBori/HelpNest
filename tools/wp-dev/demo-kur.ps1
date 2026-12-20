@@ -1,7 +1,7 @@
 ﻿# Sunum için TEK KOMUTLA tekrar üretilebilir demo mağaza: WordPress + WooCommerce + HelpNest eklentisi, bağlanmış ve siteyi öğrenmiş.
 #   powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo-kur.ps1 [-Sifirla] [-SiparisSayisi 7074]
 # Adımlar: (1) temiz WordPress kurulumu (kur.ps1; yerel kaynaklar önce kullanılır, bulunamazsa resmî paketler indirilir), (2) örnek mağaza ayarları ve
-# Manavınız deneyimi (demo bakiye ile ödeme, kargo, kuponlar, reklam bandı; ağ gerekmez), (3) görsel modelin tanıdığı 10 ürün + gerçek fotoğraflar, (4) sayfalar ve tarifler, (5) demo hesapları,
+# Manavınız deneyimi (demo bakiye ile ödeme, kargo, kuponlar, pilot vitrin; ağ gerekmez), (3) görsel modelin tanıdığı 10 ürün + gerçek fotoğraflar, (4) sayfalar ve tarifler, (5) demo hesapları,
 # (6) SENTETİK 12 aylık sipariş geçmişi ve ürün yorumları, (7) HelpNest'i başlat, (8) tek tıkla bağlanma (betikle), politika PDF'i, siteyi öğren,
 # (9) sentetik görüşme geçmişi ve talep/öneri modelleri. Toplam süre ölçülür ve .test-runs\demo-kur-sure.json'a yazılır.
 # Giriş bilgileri (varsayılan basit, -RastgeleSifre ile rastgele) .test-runs\wp-demo-hesaplar.txt dosyasına (git dışı) yazılır.
@@ -34,7 +34,7 @@ Step 'Ürünler (görsel modelin tanıdığı 10 ürün) ve görseller' { & $Py 
 Step 'Sayfalar, tarifler ve KVKK metni' { Wp @('demo-sayfalar') | Out-Host }
 Step 'Türkçe arayüz, sade menü, ana sayfa mağaza' { Wp @('demo-gorunum', (Join-Path $SourceWp 'wp-content\languages')) | Out-Host }
 Step 'Resmî Türkçe dil paketleri (internet varsa)' { Wp @('dil-paketi') | Out-Host }
-Step 'Manavınız deneyimi: demo bakiye, kargo, kuponlar, gerçek fotoğraflar, reklam bandı' { Wp @('demo-manav', "$PSScriptRoot\demo\fotograflar") | Out-Host }
+Step 'Manavınız deneyimi: demo bakiye, kargo, kuponlar, gerçek fotoğraflar ve pilot vitrin' { Wp @('demo-manav', "$PSScriptRoot\demo\fotograflar") | Out-Host }
 Step 'Demo müşteri hesapları' { Wp @('demo-hesaplar', $Accounts, $(if ($Basit) { $MusteriSifre } else { '' })) | Out-Host }
 Step 'Sentetik sipariş geçmişi (12 ay)' {
     $json = Join-Path $Repo '.test-runs\demo-siparisler.json'

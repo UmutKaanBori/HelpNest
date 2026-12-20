@@ -2,8 +2,7 @@
 /**
  * Plugin Name: HelpNest demo – Manavınız mağaza deneyimi
  * Description: baslat.bat ile açılan eski "Manavınız" mağazasının müşteri deneyimini demo WooCommerce sitesine taşır:
- *              demo bakiye ile ödeme (yeni hesaba 1.000 TL), iptal ve iadede tutarın bakiyeye dönmesi, üst barda bakiye,
- *              "Gram hesabı yapmıyoruz. Biri çürükse, hepsi bizden!" reklam bandı ve 3 adımlı alışveriş şeridi.
+ *              demo bakiye ile ödeme (yeni hesaba 1.000 TL), iptal ve iadede tutarın bakiyeye dönmesi, üst barda bakiye ve pilot vitrin.
  *              Gerçek para hareketi yoktur; bakiye yalnızca kullanıcı meta verisinde tutulan sanal tutardır. Sunum internetsiz
  *              yapıldığı için dış kaynak (yazı tipi, betik, görsel) yüklenmez.
  *              tools/wp-dev/wp-kur.php demo-manav adımı bu dosyayı wp-content/mu-plugins klasörüne kopyalar. Yalnızca demo içindir.
@@ -384,78 +383,11 @@ add_action( 'woocommerce_register_form_start', function () {
 	echo '<script>document.addEventListener("DOMContentLoaded",function(){var e=document.getElementById("reg_email");if(e){e.required=false;e.removeAttribute("aria-required");}});</script>';
 } );
 
-// ---------- Reklam bandı ve adım şeridi (Manavınız ana sayfası) ----------
+// ---------- Pilot vitrin ----------
 
-function helpnest_demo_manav_bant() {
-	$iade = function_exists( 'wc_get_account_endpoint_url' ) ? wc_get_account_endpoint_url( 'iade-taleplerim' ) : home_url( '/' );
-	ob_start();
-	?>
-	<div class="hn-manav">
-		<div class="promo-banner" role="region" aria-label="Tazelik garantisi">
-			<span class="promo-badge">TAZELİK GARANTİSİ</span>
-			<h2 class="promo-headline">Gram hesabı yapmıyoruz. Biri çürükse, hepsi bizden!</h2>
-			<p class="promo-sub">Fotoğrafını yükleyin, yapay zekâ incelesin, tutar dakikalar içinde bakiyenize dönsün.</p>
-			<div class="promo-bottom">
-				<ul class="promo-chips">
-					<li>250 TL üzeri <strong>kargo bedava</strong></li>
-					<li>Yeni üyelere <strong>HOSGELDIN25</strong></li>
-				</ul>
-				<a href="<?php echo esc_url( $iade ); ?>" class="promo-cta">Fotoğrafla iade →</a>
-			</div>
-		</div>
-		<ol class="steps-strip">
-			<li><b>1</b><span><strong>Ürünü seçin</strong>Miktarı kilo olarak ayarlayıp sepete ekleyin.</span></li>
-			<li><b>2</b><span><strong>Siparişi onaylayın</strong>Tutar bakiyenizden düşer, kargo onayda hesaplanır.</span></li>
-			<li><b>3</b><span><strong>Sorun mu var?</strong>Bozuk gelen ürünü <a href="<?php echo esc_url( $iade ); ?>">fotoğrafla iade edin</a>.</span></li>
-		</ol>
-	</div>
-	<?php
-	return ob_get_clean();
+if ( is_readable( __DIR__ . '/manav-vitrin/vitrin.php' ) ) {
+	require_once __DIR__ . '/manav-vitrin/vitrin.php';
 }
-
-function helpnest_demo_manav_bant_sayfasi() {
-	return function_exists( 'is_shop' ) && ( is_shop() || is_front_page() ) && ! is_paged();
-}
-
-// Blok tema (Twenty Twenty-Five): bant ürün listesinin hemen üstüne, sayfada bir kez eklenir.
-add_filter( 'render_block', function ( $html, $block ) {
-	static $done = false;
-	if ( $done || ! in_array( $block['blockName'] ?? '', array( 'woocommerce/product-collection', 'woocommerce/legacy-template' ), true ) || ! helpnest_demo_manav_bant_sayfasi() ) {
-		return $html;
-	}
-	$done = true;
-	return helpnest_demo_manav_bant() . $html;
-}, 10, 2 );
-
-add_action( 'wp_head', function () {
-	?>
-	<style id="helpnest-demo-manav">
-	.hn-manav{margin:0 auto 22px;max-width:var(--wp--style--global--wide-size,1340px)}
-	.hn-manav .promo-banner{display:grid;gap:12px;padding:30px 32px;margin-bottom:16px;border-radius:20px;background:radial-gradient(circle at 88% 18%,rgba(255,214,68,.3),transparent 42%),linear-gradient(125deg,#0d3523 0%,#15633c 55%,#1f8a4c 100%);color:#fff;border:2px solid #f5c542;box-shadow:0 14px 34px rgba(13,53,35,.24)}
-	.hn-manav .promo-badge{justify-self:start;background:#ffd447;color:#142d1f;font-size:.8rem;font-weight:900;letter-spacing:.1em;padding:6px 13px;border-radius:999px}
-	.hn-manav .promo-headline{margin:0;font-size:clamp(2rem,5vw,3.6rem);line-height:1.04;font-weight:900;letter-spacing:-.025em;color:#fff;text-shadow:0 4px 18px rgba(0,0,0,.28)}
-	.hn-manav .promo-sub{margin:0;font-size:clamp(1rem,1.6vw,1.15rem);color:#e5f7ec}
-	.hn-manav .promo-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap}
-	.hn-manav .promo-chips{display:flex;gap:8px 18px;flex-wrap:wrap;margin:0;padding:0;list-style:none;font-size:.95rem;color:#e5f7ec}
-	.hn-manav .promo-chips li::before{content:"✓ ";color:#ffd447;font-weight:800}
-	.hn-manav .promo-chips strong{color:#ffd447}
-	.hn-manav .promo-cta{white-space:nowrap;padding:12px 22px;background:#ffd447;color:#142d1f;text-decoration:none;font-weight:800;border-radius:12px}
-	.hn-manav .promo-cta:hover{background:#ffc400}
-	@media(max-width:600px){.hn-manav .promo-banner{padding:20px}.hn-manav .promo-cta{width:100%;text-align:center}}
-	.hn-manav .steps-strip{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-	.hn-manav .steps-strip li{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;background:#fff;border:1px solid #e4e1d8;border-radius:14px}
-	.hn-manav .steps-strip b{flex-shrink:0;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#e3f3e8;color:#15633c;font-size:.9rem}
-	.hn-manav .steps-strip span{font-size:.88rem;color:#6b6b63}
-	.hn-manav .steps-strip strong{display:block;color:#1d1d1b;font-size:.95rem;font-weight:600}
-	@media(min-width:600px) and (max-width:1439px){header .wp-block-navigation{font-size:.88rem;--wp--style--block-gap:.85em;gap:.85em}header .wp-block-navigation .wp-block-navigation-item__content{white-space:nowrap}header .wp-block-site-title{white-space:nowrap;font-size:1.05rem}}
-	footer.wp-block-template-part .wp-block-navigation{display:none}
-	body.woocommerce-shop .wp-block-query-title,body.woocommerce-shop .woocommerce-products-header__title{display:none}
-	.hn-bakiye-rozet{margin-left:6px;padding:3px 8px;border-radius:999px;background:#e3f3e8;color:#15633c;font-size:.78rem;font-weight:600;text-decoration:none;white-space:nowrap}
-	.hn-bakiye-not{font-size:.9rem;color:#15633c}
-	@media(max-width:760px){.hn-manav .steps-strip{grid-template-columns:1fr}}
-	</style>
-	<?php
-} );
 
 // HelpNest eklentisi elle onaylanan iadede "parayı siz ödersiniz" der (gerçek mağaza için doğru). Demo bakiyeyle ödenen siparişte tutar
 // kendiliğinden bakiyeye geçtiği için (woocommerce_refund_created kancası) yönetim ekranındaki yazılar buna göre değiştirilir.

@@ -9,6 +9,7 @@
  *   products <csv>                                 WooCommerce içe aktarma CSV'si (SKU ile ekle/güncelle; Prompt 06 kataloğu)
  *   import-orders <json> [limit]                   SENTETİK siparişler (generate_orders.py --woo-json); her siparişte _helpnest_synthetic=1
  *   count-synthetic                                sentetik sipariş sayısı
+ *   demo-vitrin                                    demo vitrin dosyalarını günceller
  *
  * @package HelpNest
  */
@@ -238,7 +239,7 @@ if ( 'page-edit' === $step ) {
 if ( 'demo-ayar' === $step ) {
 	// Yalnızca çevrimdışı ödeme: havale/EFT (örnek IBAN). Kapıda ödeme kapalı: mağaza sayfası "kapıda ödeme yok" diyor, ödeme ekranı da aynısını göstermeli.
 	update_option( 'show_avatars', 0 ); // internetsiz sunum: Gravatar (dis adres) istenmez
-	update_option( 'blogname', 'Manavınız (örnek mağaza)' );
+	update_option( 'blogname', 'Gazi Manav' );
 	update_option( 'blogdescription', 'Taze meyve ve sebze, kapınıza kadar. Örnek demo sitesidir.' );
 	update_option( 'woocommerce_cod_settings', array( 'enabled' => 'no', 'title' => 'Kapıda ödeme', 'description' => 'Siparişinizi teslim alırken nakit ya da kartla ödeyebilirsiniz.', 'enable_for_methods' => array(), 'enable_for_virtual' => 'no' ) );
 	update_option( 'woocommerce_bacs_settings', array( 'enabled' => 'yes', 'title' => 'Havale / EFT', 'description' => 'Ödemeniz hesabımıza geçtikten sonra siparişiniz hazırlanır. (Örnek: gerçek bir IBAN değildir.)',
@@ -373,13 +374,41 @@ if ( 'demo-gorunum' === $step ) {
 	echo 'gorunum tamam dil_dosyasi=', $copied, "\n";
 	exit( 0 );
 }
+if ( in_array( $step, array( 'demo-vitrin', 'demo-manav' ), true ) ) {
+	$source = __DIR__ . '/demo';
+	$target = WPMU_PLUGIN_DIR . '/manav-vitrin';
+	if ( ! wp_mkdir_p( $target ) ) {
+		fwrite( STDERR, "Demo vitrin klasörü oluşturulamadı.\n" );
+		exit( 1 );
+	}
+	foreach ( array( 'vitrin.php', 'vitrin.css', 'kapali-manav.webp' ) as $asset ) {
+		if ( ! copy( $source . '/manav-vitrin/' . $asset, $target . '/' . $asset ) ) {
+			fwrite( STDERR, "Demo vitrin dosyası kurulamadı: $asset\n" );
+			exit( 1 );
+		}
+	}
+	if ( ! copy( $source . '/helpnest-demo-manav.php', WPMU_PLUGIN_DIR . '/helpnest-demo-manav.php' ) ) {
+		fwrite( STDERR, "Demo mağaza eklentisi kurulamadı.\n" );
+		exit( 1 );
+	}
+	update_option( 'blogname', 'Gazi Manav' );
+	foreach ( array( 'hakkimizda', 'kargo-ve-teslimat' ) as $slug ) {
+		$page = get_page_by_path( $slug );
+		if ( $page && false !== strpos( $page->post_content, 'Manavınız' ) ) {
+			$content = str_replace( 'Manavınız', 'Gazi Manav', $page->post_content );
+			wp_update_post( wp_slash( array( 'ID' => $page->ID, 'post_content' => $content ) ) );
+		}
+	}
+	if ( 'demo-vitrin' === $step ) {
+		echo "Demo vitrin dosyaları güncellendi.\n";
+		exit( 0 );
+	}
+}
 if ( 'demo-manav' === $step ) {
 	// <demo/fotograflar klasörü>: baslat.bat'taki eski "Manavınız" mağazasının deneyimi (demo/helpnest-demo-manav.php): demo bakiye ile
 	// ödeme (tek ödeme yöntemi), kargo 49,90 TL / 250 TL üstü ücretsiz, HOSGELDIN25 ve KAL30 kuponları, 10 ürünün gerçek fotoğrafları,
-	// reklam bandı. Tekrar çalıştırılabilir; var olan kurulumda veri silmeden uygulanır.
+	// pilot vitrin. Tekrar çalıştırılabilir; var olan kurulumda veri silmeden uygulanır.
 	require_once ABSPATH . 'wp-admin/includes/image.php'; require_once ABSPATH . 'wp-admin/includes/file.php'; require_once ABSPATH . 'wp-admin/includes/media.php';
-	wp_mkdir_p( WPMU_PLUGIN_DIR );
-	copy( __DIR__ . '/demo/helpnest-demo-manav.php', WPMU_PLUGIN_DIR . '/helpnest-demo-manav.php' );
 	// Ödeme: yalnızca demo bakiye (Manavınız'daki gibi); hesap gerekir, kayıt formunda şifre müşteri tarafından belirlenir.
 	update_option( 'woocommerce_helpnest_bakiye_settings', array( 'enabled' => 'yes', 'title' => 'Demo bakiye', 'description' => 'Tutar bakiyenizden düşer. Yeni hesaplara deneme için 1.000 TL bakiye tanımlanır.' ) );
 	foreach ( array( 'cod', 'bacs', 'cheque' ) as $g ) { $o = get_option( "woocommerce_{$g}_settings" ); $o = is_array( $o ) ? $o : array(); $o['enabled'] = 'no'; update_option( "woocommerce_{$g}_settings", $o ); }

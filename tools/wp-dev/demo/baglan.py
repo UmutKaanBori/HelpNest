@@ -15,10 +15,10 @@ a = ap.parse_args()
 creds = dict(l.split("=", 1) for l in Path(".test-runs/wp-admin.txt").read_text(encoding="utf-8-sig").splitlines() if "=" in l)
 owner_user = a.owner_user or "manav-" + uuid.uuid4().hex[:6]
 owner_pass = a.owner_pass or "demo-" + uuid.uuid4().hex[:12]
-urllib.request.urlopen(urllib.request.Request(a.hn + "/api/auth/register", data=json.dumps({"fullName": "Demo Mağaza Sahibi", "storeName": "Manavınız (örnek)", "username": owner_user, "password": owner_pass}).encode(), headers={"Content-Type": "application/json"})).read()
+urllib.request.urlopen(urllib.request.Request(a.hn + "/api/auth/register", data=json.dumps({"fullName": "Demo Mağaza Sahibi", "storeName": "Gazi Manav", "username": owner_user, "password": owner_pass}).encode(), headers={"Content-Type": "application/json"})).read()
 with open(a.accounts, "a", encoding="utf-8") as f:
     f.write(f"helpnest_sahip={owner_user} sifre={owner_pass}\nwordpress_yonetici=admin sifre={creds['sifre']}\n")
-pdf = urllib.request.urlopen(a.hn + "/api/policies/sample-pdf?store=Manavınız".replace("ı", "%C4%B1")).read()
+pdf = urllib.request.urlopen(a.hn + "/api/policies/sample-pdf?store=Gazi%20Manav").read()
 Path(".test-runs/demo-politika.pdf").write_bytes(pdf)
 with sync_playwright() as p:
     b = p.chromium.launch(channel="msedge"); ctx = b.new_context(viewport={"width": 1366, "height": 900}); page = ctx.new_page()
@@ -35,7 +35,7 @@ with sync_playwright() as p:
     page.wait_for_selector("#helpnest-setup-status table")
     page.set_input_files("#helpnest-pdf-form input[type=file]", ".test-runs/demo-politika.pdf"); page.click("#helpnest-pdf-form button[type=submit]")
     page.wait_for_function("() => document.querySelector('#helpnest-setup-status').innerText.includes('HN-')", timeout=90000)
-    page.fill("#helpnest-widget-form input[name=greeting]", "Merhaba, Manavınız destek asistanı burada. Kargo, iade ve ürünler hakkında sorabilirsiniz.")
+    page.fill("#helpnest-widget-form input[name=greeting]", "Merhaba, Gazi Manav destek asistanı burada. Kargo, iade ve ürünler hakkında sorabilirsiniz.")
     page.click("#helpnest-widget-form button[type=submit]")
     page.wait_for_function("() => document.querySelector('#helpnest-widget-form .helpnest-msg').textContent.includes('Kaydedildi')")
     page.check("input[name=enabled]"); page.click(".helpnest-inline input[type=submit]"); page.wait_for_url(re.compile(r".*helpnest_notice=saved.*"))
