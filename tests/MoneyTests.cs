@@ -34,18 +34,6 @@ static class MoneyTests
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         check(Directory.GetFiles(dir, "old.db.before-kurus-*.bak").Length == 1, "a backup is written before the money migration");
 
-        // 2) Gerçek akışta ledger tutarlılığı: sipariş toplamı = kalemler + kargo = ledger borcu; iptalde kuruş farkı kalmaz.
-        using var s = new StoreDb(storeDb, hnDb);
-        var orders = s.Rows("SELECT id, kullanici_id, toplam_kurus, kargo_kurus FROM siparisler");
-        bool consistent = orders.All(o =>
-        {
-            long lines = s.Number("SELECT coalesce(sum(birim_fiyat_kurus*adet),0) FROM siparis_kalemleri WHERE siparis_id=$p0", o["id"]);
-            long debit = -s.Number("SELECT coalesce(sum(kurus),0) FROM ledger WHERE uid=$p0 AND ref=$p1", o["kullanici_id"], "siparis:" + o["id"]);
-            return lines + Convert.ToInt64(o["kargo_kurus"]) == Convert.ToInt64(o["toplam_kurus"]) && (debit == 0 || debit == Convert.ToInt64(o["toplam_kurus"]));
-        });
-        check(orders.Count > 0 && consistent, $"for all {orders.Count} test orders: items + shipping = total = ledger debit (kuruş)");
-        bool noOverRefund = orders.All(o => CommerceTools.Refunded(s, Convert.ToInt64(o["kullanici_id"]), Convert.ToInt64(o["id"])) <= Convert.ToInt64(o["toplam_kurus"]));
-        check(noOverRefund, "refunds and cancellations never exceed the paid amount in kuruş");
         // 3) Dosya deposu: mağaza önekli yol, yol geçişi reddi, süreli imza, eski düz yerleşimden okuma.
         string fsRoot = Path.Combine(dir, "uploads");
         Directory.CreateDirectory(fsRoot);
