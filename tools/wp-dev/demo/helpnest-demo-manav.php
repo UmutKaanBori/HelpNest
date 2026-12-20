@@ -364,7 +364,7 @@ function helpnest_demo_manav_bant() {
 		<div class="promo-banner" role="region" aria-label="Tazelik garantisi">
 			<span class="promo-badge">TAZELİK GARANTİSİ</span>
 			<h2 class="promo-headline">Gram hesabı yapmıyoruz. Biri çürükse, hepsi bizden!</h2>
-			<p class="promo-sub">2 kg elmadan tek biri çürükse 2 kg elmanın parasını iade ederiz. Fotoğrafını yükleyin, yapay zekâ incelesin, tutar dakikalar içinde bakiyenize dönsün.</p>
+			<p class="promo-sub">Fotoğrafını yükleyin, yapay zekâ incelesin, tutar dakikalar içinde bakiyenize dönsün.</p>
 			<div class="promo-bottom">
 				<ul class="promo-chips">
 					<li>250 TL üzeri <strong>kargo bedava</strong></li>
@@ -419,6 +419,7 @@ add_action( 'wp_head', function () {
 	.hn-manav .steps-strip strong{display:block;color:#1d1d1b;font-size:.95rem;font-weight:600}
 	@media(min-width:600px) and (max-width:1439px){header .wp-block-navigation{font-size:.88rem;--wp--style--block-gap:.85em;gap:.85em}header .wp-block-navigation .wp-block-navigation-item__content{white-space:nowrap}header .wp-block-site-title{white-space:nowrap;font-size:1.05rem}}
 	footer.wp-block-template-part .wp-block-navigation{display:none}
+	body.woocommerce-shop .wp-block-query-title,body.woocommerce-shop .woocommerce-products-header__title{display:none}
 	.hn-bakiye-rozet{margin-left:6px;padding:3px 8px;border-radius:999px;background:#e3f3e8;color:#15633c;font-size:.78rem;font-weight:600;text-decoration:none;white-space:nowrap}
 	.hn-bakiye-not{font-size:.9rem;color:#15633c}
 	@media(max-width:760px){.hn-manav .steps-strip{grid-template-columns:1fr}}

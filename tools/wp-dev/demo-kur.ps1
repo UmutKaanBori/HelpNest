@@ -1,7 +1,7 @@
 ﻿# Sunum için TEK KOMUTLA tekrar üretilebilir demo mağaza: WordPress + WooCommerce + HelpNest eklentisi, bağlanmış ve siteyi öğrenmiş.
 #   powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo-kur.ps1 [-Sifirla] [-SiparisSayisi 7074]
 # Adımlar: (1) temiz WordPress kurulumu (kur.ps1; yerel kaynaklar önce kullanılır, bulunamazsa resmî paketler indirilir), (2) örnek mağaza ayarları ve
-# Manavınız deneyimi (demo bakiye ile ödeme, kargo, kuponlar, reklam bandı; ağ gerekmez), (3) görsel modelin tanıdığı 12 ürün + gerçek fotoğraflar, (4) sayfalar ve tarifler, (5) demo hesapları,
+# Manavınız deneyimi (demo bakiye ile ödeme, kargo, kuponlar, reklam bandı; ağ gerekmez), (3) görsel modelin tanıdığı 10 ürün + gerçek fotoğraflar, (4) sayfalar ve tarifler, (5) demo hesapları,
 # (6) SENTETİK 12 aylık sipariş geçmişi ve ürün yorumları, (7) HelpNest'i başlat, (8) tek tıkla bağlanma (betikle), politika PDF'i, siteyi öğren,
 # (9) sentetik görüşme geçmişi ve talep/öneri modelleri. Toplam süre ölçülür ve .test-runs\demo-kur-sure.json'a yazılır.
 # Giriş bilgileri (varsayılan basit, -RastgeleSifre ile rastgele) .test-runs\wp-demo-hesaplar.txt dosyasına (git dışı) yazılır.
@@ -30,7 +30,7 @@ $env:HELPNEST_WP_URL = $WpUrl
 function Wp([string[]]$a) { & $Php @PhpArgs "$PSScriptRoot\wp-kur.php" $WpSite @a | Select-Object -Last 1 }
 Step 'Ürün görselleri (sade çizim, telifsiz)' { & $Py "$PSScriptRoot\demo\gorsel_uret.py" | Out-Null }
 Step 'Mağaza ayarları ve çevrimdışı ödeme' { Wp @('demo-ayar') | Out-Host }
-Step 'Ürünler (görsel modelin tanıdığı 12 ürün) ve görseller' { & $Py "$Repo\ml\data\generate_orders.py" --sample-products "$Repo\adapters\woocommerce-plugin\sample-products.csv" | Out-Null; Wp @('demo-urunler', "$Repo\adapters\woocommerce-plugin\sample-products.csv", "$PSScriptRoot\demo\gorseller") | Out-Host }
+Step 'Ürünler (görsel modelin tanıdığı 10 ürün) ve görseller' { & $Py "$Repo\ml\data\generate_orders.py" --sample-products "$Repo\adapters\woocommerce-plugin\sample-products.csv" | Out-Null; Wp @('demo-urunler', "$Repo\adapters\woocommerce-plugin\sample-products.csv", "$PSScriptRoot\demo\gorseller") | Out-Host }
 Step 'Sayfalar, tarifler ve KVKK metni' { Wp @('demo-sayfalar') | Out-Host }
 Step 'Türkçe arayüz, sade menü, ana sayfa mağaza' { Wp @('demo-gorunum', (Join-Path $SourceWp 'wp-content\languages')) | Out-Host }
 Step 'Resmî Türkçe dil paketleri (internet varsa)' { Wp @('dil-paketi') | Out-Host }
