@@ -172,6 +172,39 @@ public static class WooChatCart
         return result;
     }
 
+    static readonly HashSet<string> Filler = ["ve", "ile", "da", "de", "daha", "tane", "istiyorum", "istiyom", "istiyoruz", "olsun", "lutfen", "ekle", "ekler", "alayim", "alacagim", "alcam",
+        "almak", "taze", "sepete", "sepetime", "siparis", "ver", "verin", "bana", "birde", "bir", "olarak", "kadar", "alirim", "gonder", "gonderin", "yeter", "tamam", "yap", "yapin", "cikar", "sil", "kaldir", "fazla", "eksik"];
+
+    /// <summary>
+    /// "2 kilo muz, 2 kilo salata": miktarı yazılmış ama katalogda karşılığı olmayan ürün sessizce atlanmaz, müşteriye söylenir.
+    /// Suggest: adı bu kelimeyle başlayan ya da onu içeren mağaza ürünleri (salata → Salatalık, biber → Dolmalık biber).
+    /// </summary>
+    public static List<(string Word, List<string> Suggest)> Unknown(string folded, IReadOnlyCollection<(long Id, string ShortFolded, string Name, string Unit)> products)
+    {
+        var res = new List<(string, List<string>)>();
+        foreach (Match m in Regex.Matches(folded, $@"(?<!\w)(?:{Num})\s*(?:kilo|kg|adet|tane|paket|demet)\s+(.+?)(?=$|[,;.+\n]|\sve\s|\s(?:{Num})\s*(?:kilo|kg|adet|tane|paket|demet)(?!\w))"))
+        {
+            string part = m.Groups[1].Value;
+            if (Parse(part, products).Count > 0) continue;
+            string word = part.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(w => w.Length >= 3 && w.All(char.IsLetter) && !Filler.Contains(w)) ?? "";
+            if (word == "" || res.Any(r => r.Item1 == word)) continue;
+            res.Add((word, products.Where(p => word.Length >= 4 && p.ShortFolded.Split(' ').Any(w => w.StartsWith(word) || w.Length >= 4 && word.StartsWith(w))).Select(p => p.Name).Distinct().Take(3).ToList()));
+        }
+        return res;
+    }
+
+    /// <summary>Anlaşılmayan ürünlerin müşteriye yazılan cümlesi; message: kelimeyi müşterinin yazdığı gibi (Türkçe harflerle) göstermek için ham mesaj.</summary>
+    public static string UnknownText(List<(string Word, List<string> Suggest)> unknown, string message) => string.Join("\n", unknown.Select(u =>
+    {
+        string shown = Regex.Matches(message, @"\p{L}+").Select(x => x.Value).FirstOrDefault(x => IntentRouter.Fold(x) == u.Word) ?? u.Word;
+        return u.Suggest.Count > 0 ? $"\"{shown}\" adında bir ürün bulamadım, sepete eklemedim. Şunu mu demek istediniz: {string.Join(" / ", u.Suggest)}?"
+            : $"\"{shown}\" mağazamızda yok, sepete eklemedim.";
+    }));
+
+    /// <summary>"Sepeti onaylıyorum", "siparişi onayla", "onaylıyorum": sepet tamam demektir. "Onaylamıyorum" sayılmaz.</summary>
+    public static bool Approves(string folded) =>
+        Regex.IsMatch(folded, @"^(evet\s+)?((sepet\w*|siparis\w*)\s+)?onay(?!lam(i|a(m|y|z)))\w*(\s+(sepet\w*|siparis\w*|ediyorum|veriyorum))?$");
+
     public static string Unit(string fullName)
     {
         var m = Regex.Match(fullName, @"\(([^)]+)\)\s*$");
