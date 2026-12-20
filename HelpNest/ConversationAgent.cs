@@ -743,7 +743,16 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
         if (state.Intent == "chat_order" && state.Status == "AWAITING_CONFIRMATION")
         {
-            if (Yes(folded) || Regex.IsMatch(folded, @"^(evet|onay\w*|tamam|olur)\b"))
+            // "Onaylamıyorum" onay değildir; sipariş açmaz.
+            if (Regex.IsMatch(folded, @"\bonaylam(i|a(m|y|z))\w*"))
+            { state.Status = "CANCELLED"; state.Items.Clear(); state.ApprovalKey = ""; return Finish("Tamam, siparişi oluşturmadım. Sepetinizi sıfırladım.", "Sipariş"); }
+            if (chatLines.Count == 0 && WooChatCart.ShowCartAsk(folded))
+            {
+                var open = CartLines();
+                var shown = WooChatCart.Quote(open, await woo.LiveProductsAsync(open.Select(l => l.ProductId), ct), CommerceTools.Policy(db, store));
+                return Finish(shown.Text + "\n\nSiparişi onaylıyor musunuz? (evet / hayır)", "Sipariş");
+            }
+            if (Yes(folded) || WooChatCart.Approves(folded) || Regex.IsMatch(folded, @"^(evet|tamam|olur)\b"))
             {
                 if (uid <= 0) return Finish("Siparişi tamamlamak için önce mağazada giriş yapın.", "Sipariş");
                 var cart = CartLines();
@@ -774,6 +783,11 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             if (chatLines.Count > 0)
             { state.Status = "DRAFT"; state.Missing = "more"; return await ShowCart(WooChatCart.Merge(CartLines(), chatLines), "Eklemek istediğiniz başka bir ürün var mı? Yoksa \"yok\" yazın."); }
         }
+        // Miktarı yazılmış ama mağazada olmayan ürün ("2 kilo salata") sessizce atlanmaz; sepet değişmeden sorulur.
+        var unknown = askLike || Has(folded, "iade") || DamagedWords.IsMatch(folded) ? [] : WooChatCart.Unknown(folded, chatProducts);
+        string unknownNote = unknown.Count > 0 ? WooChatCart.UnknownText(unknown, message) : "";
+        if (unknownNote != "" && chatLines.Count == 0 && (idle || inCart))
+            return Finish(unknownNote + (inCart && state.Items.Count > 0 ? "\nSepetiniz duruyor. Başka ürün yoksa \"yok\" yazın, siparişi tamamlayalım." : "\nÜrün adını ve miktarını yeniden yazabilirsiniz."), "Sipariş");
         if (state.Intent == "chat_order" && state.Status == "DRAFT" && state.Missing == "address" && LooksLikeRequestedAddress(message))
         {
             state.PendingAddress = message.Trim(); state.Missing = ""; state.Status = "AWAITING_CONFIRMATION"; state.ApprovalKey = Guid.NewGuid().ToString("N");
@@ -788,13 +802,15 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
         if (inCart && chatLines.Count == 0 && WooChatCart.ShowCartAsk(folded))
             return await ShowCart(CartLines(), "Eklemek istediğiniz başka bir ürün var mı? Yoksa \"yok\" yazın, siparişi tamamlayalım.");
+        if (idle && chatLines.Count == 0 && state.Intent is "" or "chat_order" && (WooChatCart.ShowCartAsk(folded) || WooChatCart.Approves(folded) && HasWord(folded, "sepet", "sepeti", "sepetimi")))
+            return Finish("Sohbette açık bir sepetiniz yok. Almak istediğiniz ürünü ve miktarını yazabilirsiniz (ör. \"1 kilo domates\").", "Sipariş");
         if (inCart && chatLines.Count == 0 && WooChatCart.WantsMore(folded))
             return Finish("Ne eklemek istersiniz? Ürün adını ve miktarını yazın (ör. \"1 kilo domates\").", "Sipariş");
         // "Vazgeçtim", "istemiyorum", "sepeti boşalt": sepet silinir. ("hayır" / "yok" burada "başka ürün yok" demektir, sepet onaya geçer.)
         if (state.Intent == "chat_order" && state.Status == "DRAFT" && chatLines.Count == 0
             && Regex.IsMatch(folded, @"\b(vazgec\w*|istemiyorum|iptal\w*|sepeti\s+(bosalt|temizle|sil)\w*)\b"))
         { state.Status = "CANCELLED"; state.Items.Clear(); state.ApprovalKey = ""; state.Missing = ""; return Finish("Tamam, siparişten vazgeçtiniz. Sepetinizi sıfırladım.", "Sipariş"); }
-        if (inCart && chatLines.Count == 0 && (WooChatCart.Done(folded) || No(folded) && !Regex.IsMatch(folded, @"\b(vazgec\w*|istemiyorum)\b")))
+        if (inCart && chatLines.Count == 0 && (WooChatCart.Done(folded) || WooChatCart.Approves(folded) || No(folded) && !Regex.IsMatch(folded, @"\b(vazgec\w*|istemiyorum)\b")))
         {
             if (state.Items.Count == 0) { state.Status = "CANCELLED"; return Finish("Sepetiniz boş. Almak istediğiniz ürünü ve miktarını yazabilirsiniz.", "Sipariş"); }
             if (uid <= 0) return Finish("Siparişi tamamlamak için önce mağazada giriş yapın; sepetiniz bu sohbette duruyor.", "Sipariş");
@@ -809,7 +825,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         {
             var cart = inCart ? WooChatCart.Merge(CartLines(), chatLines) : chatLines;
             state.Intent = "chat_order"; state.Status = "DRAFT"; state.Missing = "more"; state.PendingAddress = ""; state.ApprovalKey = "";
-            return await ShowCart(cart, "Eklemek istediğiniz başka bir ürün var mı? Yoksa \"yok\" yazın, siparişi tamamlayalım.");
+            return await ShowCart(cart, (unknownNote != "" ? unknownNote + "\n" : "") + "Eklemek istediğiniz başka bir ürün var mı? Yoksa \"yok\" yazın, siparişi tamamlayalım.");
         }
 
         var product = MatchProduct(products, folded, allowTypo: true, out var ambiguousProducts);
