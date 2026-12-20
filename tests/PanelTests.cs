@@ -3,7 +3,7 @@ using System.Text.Json;
 using HelpNestApp;
 using Microsoft.Data.Sqlite;
 
-/// <summary>Tek panel testleri (Prompt 07): mağaza izolasyonu, Gelen Kutusu durumları, kurulum sihirbazı, taslak önizleme, kümeleme, risk modeli.</summary>
+/// <summary>Tek panel testleri (Prompt 07): mağaza izolasyonu, Gelen Kutusu durumları, kurulum sihirbazı, taslak önizleme, kümeleme.</summary>
 static class PanelTests
 {
     public static async Task Run(string root, string hn, HttpClient http, Action<bool, string> check)
@@ -108,18 +108,6 @@ static class PanelTests
             var (clusters, k, sil) = QuestionClustering.Cluster(qs.Select(q => (q, DateTime.UtcNow)).ToList(), emb, DateTime.UtcNow);
             bool pure = clusters.All(c => c.Examples.Select(e => Array.IndexOf(qs, e) / 4).Distinct().Count() == 1);
             check(clusters.Count >= 3 && pure, $"unanswered-question clustering finds {clusters.Count} topic clusters (k={k}, silhouette {sil})");
-        }
-
-        // Aktarım riski: Python ↔ C# eşitliği ve model > kural
-        var risk = HandoffRiskModel.TryLoad(root);
-        check(risk != null, "handoff-risk model loads from the registry");
-        if (risk != null)
-        {
-            double maxDiff = File.ReadAllLines(Path.Combine(root, "ml", "handoff_risk", "parity.jsonl")).Select(l => JsonSerializer.Deserialize<JsonElement>(l))
-                .Max(r => Math.Abs(risk.Probability(r.GetProperty("text").GetString()!) - r.GetProperty("prob").GetDouble()));
-            check(maxDiff < 1e-3, $"handoff-risk Python ↔ C# parity (max diff {maxDiff:E1})");
-            var m = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(root, "ml", "handoff_risk", "metrics.json")));
-            check(m.GetProperty("auc_model_test").GetDouble() > m.GetProperty("auc_rule_test").GetDouble(), "handoff-risk model AUC beats the keyword rule on the held-out split");
         }
     }
 }

@@ -13,7 +13,6 @@ if(args.Contains("--site-eval")){ Environment.ExitCode = SiteEval.Run(Directory.
 if(args.Contains("--product-eval")){ Environment.ExitCode = ProductEval.Run(Directory.GetCurrentDirectory()); return; }
 if(args.Contains("--rephrase-eval")){ Environment.ExitCode = RephraseEval.Run(Directory.GetCurrentDirectory()); return; }
 if(args.Contains("--chatfix")){ SQLitePCL.Batteries_V2.Init(); int bad=0, ok=0; await ChatFixTests.Run(Directory.GetCurrentDirectory(), (v,l)=>{ if(v){ok++; Console.WriteLine("PASS "+l);} else {bad++; Console.WriteLine("FAIL "+l);} }); Console.WriteLine($"{(bad==0?"SUCCESS":"FAILED")}: {ok} passed, {bad} failed"); Environment.ExitCode = bad==0?0:1; return; }
-if(args.Contains("--load")){ Environment.ExitCode = await LoadTest.Run(); return; }
 SQLitePCL.Batteries_V2.Init();
 Environment.SetEnvironmentVariable("HELPNEST_LLM_MODEL", "");
 var root=Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(),".test-runs",Guid.NewGuid().ToString("N")));

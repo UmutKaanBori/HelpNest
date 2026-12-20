@@ -492,7 +492,10 @@ public sealed class WooCommerceConnector : IStoreConnector
         if (customerId <= 0) throw new StoreError(400, "Doğrulanmış müşteri gerekli.");
         if (items.Count == 0 || items.Any(i => i.Quantity <= 0 || i.Quantity > 100)) throw new StoreError(400, "Sepet geçersiz.");
         var (saved, ship, bill) = await GetCustomerAddressAsync(customerId, ct);
-        object Addr(JsonElement a) => a.ValueKind == JsonValueKind.Object ? a : new { };
+        // Boş alanlar yollanmaz: yeni kayıt olan müşterinin fatura e-postası "" gelir, WooCommerce bunu "E-posta adresi geçersiz" diye reddeder (HTTP 400).
+        object Addr(JsonElement a) => a.ValueKind == JsonValueKind.Object
+            ? a.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String && p.Value.GetString()!.Trim() != "").ToDictionary(p => p.Name, p => p.Value.GetString()!)
+            : new { };
         var body = new Dictionary<string, object?>
         {
             ["customer_id"] = customerId,

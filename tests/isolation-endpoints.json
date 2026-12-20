@@ -104,7 +104,6 @@
   "POST /api/policies/save": "admin-self",
   "GET /api/reports": "admin",
   "GET /api/reports/clusters": "admin",
-  "GET /api/reports/handoff-risk": "admin",
   "GET /api/setup": "admin",
   "POST /api/setup/{step}": "admin-self",
   "POST /api/setup/start": "admin-self",

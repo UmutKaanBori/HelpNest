@@ -22,7 +22,7 @@ Proje, taze meyve-sebze satan örnek **Manavınız** mağazası (yerel WordPress
 WordPress + WooCommerce (127.0.0.1:8090)          HelpNest (ASP.NET Core, .NET 10)
   ├─ helpnest eklentisi (PHP)  ── imzalı istek ──►  ├─ Panel / API         127.0.0.1:5095
   │   sohbet widget'ı, iade formu, yönetim ekranları ├─ Sohbet: kurallar + niyet modeli + bilgi tabanı (BM25 + e5)
-  └─ demo mu-plugin: demo bakiye, reklam bandı      ├─ ONNX modelleri: tazelik (görsel), talep tahmini, aktarım riski …
+  └─ demo mu-plugin: demo bakiye, reklam bandı      ├─ ONNX modelleri: tazelik (görsel), talep tahmini …
                                                     ├─ SQLite: helpnest.db, manav.db
                        NestLM (llama.cpp, :8080) ◄──┘ isteğe bağlı yerel dil modeli
 ```
@@ -30,7 +30,7 @@ WordPress + WooCommerce (127.0.0.1:8090)          HelpNest (ASP.NET Core, .NET 1
 | Model | Dosya | Görev |
 | --- | --- | --- |
 | Ürün tazelik sınıflandırıcısı | `model/best.onnx` | 12 ürün × sağlam/bozulmuş (24 sınıf), fotoğraflı iade |
-| Türkçe niyet, cevaplanabilirlik, aktarım riski | `model/intent/`, `model/answerability/`, `model/handoff/` | Sohbet yönlendirme |
+| Türkçe niyet, cevaplanabilirlik | `model/intent/`, `model/answerability/` | Sohbet yönlendirme |
 | Anlam araması | `model/embedding/multilingual-e5-small` (indirilir) | Politika ve site sayfalarında arama |
 | Talep tahmini, öneri, yorum analizi | `model/forecast/`, `model/recommend/`, `model/reviews/` | İçgörüler |
 | NestLM | `model/nestlm-adapter-f16.gguf` (LoRA) + [temel model](https://huggingface.co/UmutKaanBori/nestlm-base-gguf) | Dolaylı/belirsiz mesajlarda yedek yönlendirme (adres, iade, sipariş durumu) |
@@ -109,7 +109,7 @@ dotnet run --project tests/Eval -- --split test --engine lr --gate eval/results/
 php tests/php/plugin-tests.php                                                                # WordPress eklentisi testleri
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) her PR'da derleme, testler, değerlendirme, Linux/Docker ve eklenti kontrollerini çalıştırır. Yalnızca Debug derlemesi kullanılır (ImageSharp, Release derlemesinde lisans anahtarı ister). İzolasyon testinde sunucu ve test aynı `HELPNEST_RATE_AUTH` değeriyle çalışmalıdır.
+GitHub Actions (`.github/workflows/ci.yml`) her PR'da derleme, testler, değerlendirme, Linux testleri ve eklenti kontrollerini çalıştırır. Yalnızca Debug derlemesi kullanılır (ImageSharp, Release derlemesinde lisans anahtarı ister). İzolasyon testinde sunucu ve test aynı `HELPNEST_RATE_AUTH` değeriyle çalışmalıdır.
 
 ## Klasörler
 
@@ -123,7 +123,7 @@ GitHub Actions (`.github/workflows/ci.yml`) her PR'da derleme, testler, değerle
 | [`llm_training/`](llm_training/) | NestLM (Qwen3-4B QLoRA) Colab eğitimi ve GGUF dışa aktarma |
 | [`eval/`](eval/) | Değerlendirme veri setleri ve sonuçları |
 | [`tests/`](tests/) | Entegrasyon, duman, izolasyon, eklenti ve uçtan uca WordPress testleri |
-| [`docs/`](docs/) | Sunum senaryosu, güvenlik, KVKK, kimlik ve izolasyon, yedekleme, yük testi belgeleri |
+| [`docs/`](docs/) | Sunum senaryosu, güvenlik, KVKK, kimlik ve izolasyon belgeleri |
 | [`output/pdf/`](output/pdf/) | Örnek mağaza politika PDF'i |
 | `local_nuget/` | Depoya gömülü NuGet paketleri (internetsiz derleme için) |
 

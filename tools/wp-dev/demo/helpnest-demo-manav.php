@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HelpNest demo – Manavınız mağaza deneyimi
  * Description: baslat.bat ile açılan eski "Manavınız" mağazasının müşteri deneyimini demo WooCommerce sitesine taşır:
- *              demo bakiye ile ödeme (yeni hesaba 1.000 TL), iptal ve iadede tutarın bakiyeye dönmesi, üst barda bakiye ve pilot vitrin.
+ *              demo bakiye ile ödeme (yeni hesaba 1.000 TL), iptal ve iadede tutarın bakiyeye dönmesi, üst barda bakiye, pilot vitrin ve "Gram hesabı yapmıyoruz. Biri çürükse, hepsi bizden!" bandı.
  *              Gerçek para hareketi yoktur; bakiye yalnızca kullanıcı meta verisinde tutulan sanal tutardır. Sunum internetsiz
  *              yapıldığı için dış kaynak (yazı tipi, betik, görsel) yüklenmez.
  *              tools/wp-dev/wp-kur.php demo-manav adımı bu dosyayı wp-content/mu-plugins klasörüne kopyalar. Yalnızca demo içindir.

@@ -23,7 +23,7 @@ async function loadInbox() {
     <button class="pn-item ${t.id === pn.selected ? "active" : ""}" data-ticket="${esc(t.id)}" type="button">
       <span class="row-between"><strong>${esc(t.customer)}</strong><span class="small muted">${esc(statusTr[t.status] || t.status)}</span></span>
       <span class="small ellipsis">${esc(t.lastMessage)}</span>
-      <span class="small muted">${t.waitingMinutes ? `${t.waitingMinutes} dk bekliyor · ` : ""}${t.risk != null ? `aktarım riski ${pct(t.risk)}` : ""}${t.escalationReason ? ` · ${esc(t.escalationReason)}` : ""}</span>
+      <span class="small muted">${t.waitingMinutes ? `${t.waitingMinutes} dk bekliyor` : ""}${t.escalationReason ? ` · ${esc(t.escalationReason)}` : ""}</span>
     </button>`).join("") || `<p class="muted" style="padding:14px">Bu filtrede görüşme yok.</p>`;
   if (pn.selected) await loadTicket(pn.selected, false);
 }
@@ -44,7 +44,7 @@ async function loadTicket(id, scroll = true) {
   pn.detail = t;
   const open = ["AI", "TEMSILCI"].includes(t.state);
   $("#pn-inbox-detail").innerHTML = `
-    <div class="row-between"><h2>${esc(t.customer)}</h2><span class="muted small">${esc(t.state === "AI" ? "Asistanda" : t.state)}${t.risk != null ? ` · aktarım riski ${pct(t.risk)}` : ""}</span></div>
+    <div class="row-between"><h2>${esc(t.customer)}</h2><span class="muted small">${esc(t.state === "AI" ? "Asistanda" : t.state)}</span></div>
     ${t.escalationReason ? `<p class="small"><strong>Aktarım nedeni:</strong> ${esc(t.escalationReason)}</p>` : ""}
     ${t.contextSummary ? `<details><summary>Müşteri ve sipariş özeti</summary><p class="small">${esc(t.contextSummary)}</p></details>` : ""}
     <div class="pn-messages" data-ticket-id="${esc(t.id)}" data-msg-count="${t.messages.length}">${t.messages.map((m) => {
@@ -135,10 +135,6 @@ async function loadReports() {
     kpi("\"Çözüldü\" oranı", pct(r.resolvedRate)) + kpi("Medyan ilk yanıt", r.medianFirstReplySeconds == null ? "—" : `${r.medianFirstReplySeconds} sn`) +
     kpi("Puan ortalaması", r.averageRating == null ? "—" : `${r.averageRating} (${r.ratingCount})`);
   $("#pn-rep-reasons").innerHTML = r.handoffReasons.length ? `<table class="table small"><tbody>${r.handoffReasons.map((x) => `<tr><td>${esc(x.reason)}</td><td>${x.count}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">Aktarım yok.</p>`;
-  try {
-    const m = await hnApi("/api/reports/handoff-risk");
-    $("#pn-rep-risk").innerHTML = `<p class="small">Test AUC: model <strong>${m.auc_model_test.toFixed(3)}</strong>, kural (anahtar kelime) ${m.auc_rule_test.toFixed(3)}.</p><p class="small muted">Veri: ${esc(m.data)}. Gerçek görüşmeler biriktikçe yeniden eğitilmelidir (ml/handoff_risk/train.py).</p>`;
-  } catch { $("#pn-rep-risk").innerHTML = `<p class="muted">Model yok.</p>`; }
   const c = await hnApi("/api/reports/clusters");
   $("#pn-rep-clusters").innerHTML = !c.available || !c.clusters.length ? `<p class="muted">${esc(c.reason || "Küme yok.")}</p>` :
     `<p class="small muted">${c.items} soru, k = ${c.k} (siluet ${c.silhouette})</p>` + c.clusters.map((k, i) => `

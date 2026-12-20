@@ -1,9 +1,0 @@
-{
-  "data": "sentetik: eval ilk mesajları, etiket = beklenen rota escalate",
-  "n_train_dev": 258,
-  "n_test": 241,
-  "positive_rate_test": 0.2157676348547718,
-  "auc_model_test": 0.8298738298738298,
-  "auc_rule_test": 0.634055759055759,
-  "rule": "olay/insan isteği anahtar kelime sayısı (urgency_score alanı projede yok)"
-}

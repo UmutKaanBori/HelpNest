@@ -11,6 +11,11 @@ namespace HelpNestApp;
 public static class AdminApi
 {
     static readonly ConcurrentDictionary<string, (DateTime At, object Body)> SalesCache = new();
+    static readonly ConcurrentDictionary<string, Task<object>> SalesRunning = new();
+    /// <summary>Bu süreden yeni özet yeniden okunmaz; eskisi hemen gösterilir ve arka planda yenilenir.</summary>
+    static readonly TimeSpan SalesFresh = TimeSpan.FromSeconds(60);
+    /// <summary>Elde özet yokken isteğin en uzun bekleyişi.</summary>
+    static readonly TimeSpan SalesWait = TimeSpan.FromSeconds(3);
 
     public static void Map(WebApplication app, Func<StoreDb> openStoreDb, Func<SqliteConnection> openHn, string root,
         Func<HttpRequest, (long UserId, long StoreId)?> caller, Func<long, IStoreConnector?> connector)
@@ -23,15 +28,30 @@ public static class AdminApi
             var o = Who(req);
             var (start, end) = Range(from, to, 30);
             string key = $"{o.StoreId}:{start:yyyyMMdd}:{end:yyyyMMdd}";
-            if (SalesCache.TryGetValue(key, out var c) && DateTime.UtcNow - c.At < TimeSpan.FromSeconds(60)) return Results.Ok(c.Body);
+            bool have = SalesCache.TryGetValue(key, out var c);
+            if (have && DateTime.UtcNow - c.At < SalesFresh) return Results.Ok(c.Body);
             if (connector(o.StoreId) is not WooCommerceConnector woo) throw new StoreError(409, "Satış özeti için WooCommerce bağlantısı gerekli.");
-            var orders = await woo.ListOrdersForSalesAsync(start, end.AddDays(1), 20, ct);
-            using var db = openStoreDb();
-            // Webhook teslim edilemese bile (yerel kurulum, WP-Cron kapalı) katkı siparişler okunurken hesaplanır; Attribute tekrar çağrılabilir.
-            foreach (var ord in orders.Where(x => x.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.String && Paid.Contains(s.GetString()!)))
-                Recommend.Attribute(db, o.StoreId, ord, DateTimeOffset.UtcNow);
-            var body = Summarize(db, o.StoreId, orders, start, end);
-            SalesCache[key] = (DateTime.UtcNow, body);
+            // Siparişlerin hepsini okumak binlerce siparişte 15 sn'yi geçer. İstek WordPress eklentisinden gelir; tek iş yapabilen yerel PHP
+            // sunucusu cevap gelene kadar bütün siteyi bekletir. Bu yüzden okuma arka planda sürer: eldeki özet hemen döner, yoksa kısa beklenir.
+            var task = SalesRunning.GetOrAdd(key, k => Task.Run(async () =>
+            {
+                try
+                {
+                    var orders = await woo.ListOrdersForSalesAsync(start, end.AddDays(1), 20, CancellationToken.None);
+                    using var db = openStoreDb();
+                    // Webhook teslim edilemese bile (yerel kurulum, WP-Cron kapalı) katkı siparişler okunurken hesaplanır; Attribute tekrar çağrılabilir.
+                    foreach (var ord in orders.Where(x => x.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.String && Paid.Contains(s.GetString()!)))
+                        Recommend.Attribute(db, o.StoreId, ord, DateTimeOffset.UtcNow);
+                    object fresh = Summarize(db, o.StoreId, orders, start, end);
+                    SalesCache[k] = (DateTime.UtcNow, fresh);
+                    return fresh;
+                }
+                finally { SalesRunning.TryRemove(k, out _); }
+            }));
+            if (have) return Results.Ok(c.Body);
+            await Task.WhenAny(task, Task.Delay(SalesWait, ct));
+            if (!task.IsCompleted) throw new StoreError(503, "Satış özeti hazırlanıyor. Yaklaşık 20 saniye sonra sayfayı yenileyin.");
+            var body = await task;
             return Results.Ok(body);
         });
 
@@ -205,8 +225,6 @@ public static class AdminApi
             _ => "Hazır model (MIT lisanslı), ayrıca ölçüm: ürün arama ve site öğrenme raporları"),
         new("answerability-lr", "Cevaplanabilirlik", "Bulunan cümle soruyu gerçekten cevaplıyor mu, karar verir; emin değilse uydurmak yerine temsilci teklif edilir.", "Politika ve site sayfası cevapları.",
             m => $"Cevabı olmayan soruya cevap verme {Pct(Num(m, "full", "dev_oof_unanswerable_answered"))} (geliştirme bölümü)"),
-        new("handoff-risk", "Aktarım riski", "Görüşmenin temsilciye düşme olasılığını tahmin eder.", "Gelen kutusunda sıralama ve risk sütunu.",
-            m => $"AUC {F(Num(m, "auc_model_test"))} (kural tabanı {F(Num(m, "auc_rule_test"))}), sentetik veri"),
         new("vision-produce", "Görsel iade modeli", "İade fotoğrafında ürünü ve bozulmayı tahmin eder; yalnızca öneri verir, kararı siz verirsiniz.", "İade talepleri: model önerisi ve gerekçesi.",
             _ => "Bağımsız test kümesi yok: doğruluk ölçülmedi"),
         new("recommend-assoc", "Birlikte alınanlar", "Sepete eklenen ürünün yanında sık alınan ürünü önerir.", "Sohbet: sepete eklemeden sonra tek öneri, \"yanına ne gider\".",

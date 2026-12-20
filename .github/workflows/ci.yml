@@ -107,15 +107,13 @@ jobs:
           name: eval-results
           path: eval/results/
 
-  # Prompt 11: Linux'ta testler ve kapsayıcı imajı. İmaj, ImageSharp lisans anahtarı (SIXLABORS_LICENSE_KEY gizli değişkeni) tanımlıysa derlenir.
-  # Kayıt defterine gönderme ve staging dağıtımı barındırma kararı netleşince eklenecek.
-  linux-docker:
+  # Linux'ta entegrasyon testleri.
+  linux-test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
       DOTNET_NOLOGO: 1
-      SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -130,13 +128,6 @@ jobs:
         run: python3 ml/retrieval/download_model.py
       - name: Linux entegrasyon testleri
         run: dotnet run --project tests/IntegrationTests.csproj --disable-build-servers
-      - name: Kapsayıcı imajı
-        if: env.SIXLABORS_LICENSE_KEY != ''
-        run: |
-          docker build --build-arg SIXLABORS_LICENSE_KEY="$SIXLABORS_LICENSE_KEY" -t helpnest:${GITHUB_SHA::12} .
-          docker run -d --name hn -p 8080:8080 -e HELPNEST_WIDGET_SIGNING_KEY=ci -e HELPNEST_FILE_SIGNING_KEY=ci -v "$PWD/model:/app/model:ro" helpnest:${GITHUB_SHA::12}
-          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8080/health && break; sleep 2; done
-          curl -fsS http://127.0.0.1:8080/health/ready || (docker logs hn; exit 1)
 
   # Eklenti seti Prompt 02: WordPress eklentisi (PHP sözdizimi, saf fonksiyon testleri, zip çıktısı). WordPress uçtan uca testi yerelde.
   wordpress-plugin:

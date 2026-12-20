@@ -106,28 +106,6 @@
       "created_at": "2026-12-17T16:40:56+00:00"
     },
     {
-      "name": "handoff-risk",
-      "version": "1.0.0",
-      "task": "handoff-risk",
-      "status": "active",
-      "file": "model/handoff/handoff-risk-v1.json",
-      "input": "ilk müşteri mesajı + niyet modeli çıktısı",
-      "classes": [
-        "no",
-        "yes"
-      ],
-      "metrics": {
-        "auc_model_test": 0.8298738298738298,
-        "auc_rule_test": 0.634055759055759,
-        "data": "sentetik: eval ilk mesajları, etiket = beklenen rota escalate"
-      },
-      "data_card": "ml/handoff_risk/metrics.json",
-      "model_card": "ml/handoff_risk/metrics.json",
-      "sha256": "6270e53f0459ace0f0a1aaa792ceec00cf355ca1bc95df942364bd4e70461aa0",
-      "size_bytes": 2390,
-      "created_at": "2026-12-17T17:47:44+00:00"
-    },
-    {
       "name": "intent-e5",
       "version": "1.0.0",
       "task": "intent",
