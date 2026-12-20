@@ -974,7 +974,8 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             || state.Intent == "cancel_order" && state.Status == "DRAFT" && Number(folded) > 0
             || state.Intent == "create_order" && state.Status == "DRAFT" && (state.Missing == "quantity" && Number(folded) > 0 || product != null)
             || state.Status is "DRAFT" or "AWAITING_CONFIRMATION" && Has(folded, "vazgectim", "istemiyorum") && !Has(folded, "iade", "siparis");
-        bool simpleInfo = idle && (message.Contains('?') || Has(folded, "fiyat", "kac tl", "kac lira", "ne kadar", "neler var", "politika", "kosul", "sart", "kural", "suresi", "limiti", "ucreti"));
+        bool simpleInfo = idle && (message.Contains('?') || KnowledgeRouting.IsQuestion(message) && !KnowledgeRouting.IsPersonal(message)
+            || Has(folded, "fiyat", "kac tl", "kac lira", "ne kadar", "neler var", "politika", "kosul", "sart", "kural", "suresi", "limiti", "ucreti"));
 
         // Mesajda katalogdaki bir ürün adı geçiyorsa ("domates") NestLM'e sorulmaz: ürün kartı kuralla ve anında gelir.
         if (!fastOrder && ambiguousProducts.Length == 0 && !deterministicHit && !simpleInfo && chatLines.Count == 0

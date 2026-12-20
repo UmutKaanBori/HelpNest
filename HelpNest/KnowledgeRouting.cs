@@ -18,6 +18,8 @@ public static class KnowledgeRouting
 
     // "Yanlış ürün geldi", "eksik ürün çıktı": soru değil, müşterinin kendi teslimatı; kural metni yerine iade yolu açılır.
     static readonly Regex Report = new(@"\b(yanlis|eksik|curuk|bozuk|bozulmus|ezik|ezilmis|kuflu|kirik|hasarli)\b.*\b(geldi|gelmis|cikti|cikmis|gonderdiniz|gondermissiniz|gonderildi|gonderilmis)\b", RegexOptions.Compiled);
+    static readonly Regex FreshReturnShippingQuestion = new(@"\b(curuk|bozuk|bozulmus|ezik|ezilmis|kuflu)\b.*\bgeri\s+(yolla|gonder|kargola)\w*\s+(miyim|muyum|miyiz|muyuz|gerek\w*|sart\w*)\b", RegexOptions.Compiled);
+    internal static bool IsFreshReturnShippingQuestion(string folded) => FreshReturnShippingQuestion.IsMatch(folded);
 
     static readonly Regex JoinedQuestion = new(@"\b(var|yok|olur|taze|geldi|gelir|çıktı|cikti|açık|acik|ucuz)(m[ıiuü](?:yım|yim|yız|yiz|sınız|siniz)?)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     static readonly Regex HowMuch = new(@"\b(nekad\p{L}*|nekdar|ne\s+(kadr|kdar|kader|kadad))\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -42,6 +44,7 @@ public static class KnowledgeRouting
     {
         string f = IntentRouter.Fold(message);
         if (OrderNo.IsMatch(f) || Action.IsMatch(f)) return true;
+        if (IsFreshReturnShippingQuestion(f)) return false;
         if (Report.IsMatch(f) && !Question.IsMatch(message.Contains('?') ? "?" : f) && !Rule.IsMatch(f)) return true;
         // "elma yenmeyecek halde geldi", "muz iade": soru değil, müşterinin kendi teslimatı; kural metni yerine iade formu açılır.
         if ((Inedible.IsMatch(f) || BareReturn.IsMatch(f)) && !message.Contains('?') && !Question.IsMatch(f) && !Rule.IsMatch(f)) return true;

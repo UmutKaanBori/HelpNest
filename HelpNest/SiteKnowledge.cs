@@ -167,11 +167,14 @@ public static class SiteKnowledge
         string kind = NormalizeKind(p.Kind);
         // Özet, eklentinin hesapladığıyla aynı olsun diye ham başlık ve HTML üzerinden (sha256(başlık + "\n" + html)).
         string hash = Hash(p.Title ?? "", html) + (p.NoIndex ? "-ni" : "");
-        var existing = db.Rows("SELECT content_hash, excluded FROM hn.site_pages WHERE store_id=$p0 AND page_key=$p1", store, key);
+        db.Begin();
+        var existing = db.Rows("SELECT content_hash, excluded, url, kind FROM hn.site_pages WHERE store_id=$p0 AND page_key=$p1", store, key);
         bool excluded = existing.Count > 0 && Convert.ToInt64(existing[0]["excluded"]) == 1;
-        if (existing.Count > 0 && Convert.ToString(existing[0]["content_hash"]) == hash && !excluded)
+        if (!excluded && existing.Count > 0 && Convert.ToString(existing[0]["content_hash"]) == hash
+            && Equals(existing[0]["url"], p.Url) && Equals(existing[0]["kind"], kind))
         {
             db.Execute("UPDATE hn.site_pages SET synced_at=datetime('now') WHERE store_id=$p0 AND page_key=$p1", store, key);
+            db.Commit();
             return new(key, "degismedi", -1, 0, 0, true);
         }
         db.Execute("DELETE FROM hn.site_chunks WHERE store_id=$p0 AND page_key=$p1", store, key);
@@ -219,27 +222,31 @@ public static class SiteKnowledge
                 status=excluded.status, chunk_count=excluded.chunk_count, dropped_price=excluded.dropped_price, dropped_instruction=excluded.dropped_instruction,
                 source=excluded.source, synced_at=excluded.synced_at
             """, store, key, p.Url, title, kind, excluded ? "" : hash, status, excluded ? 1 : 0, chunks, droppedPrice, droppedInstruction, source);
+        db.Commit();
         return new(key, status, chunks, droppedPrice, droppedInstruction, false);
     }
 
     /// <summary>Tam eşzamanlama: gelen listede olmayan sayfalar silinir; içeriği değişen ya da hiç olmayan anahtarlar istenir.</summary>
-    public static List<string> Manifest(StoreDb db, long store, IReadOnlyList<(string Key, string Hash)> pages, string source)
+    public static List<string> Manifest(StoreDb db, long store, IReadOnlyList<(string Key, string Hash, string Url, string Kind)> pages, string source)
     {
         EnsureSchema(db);
-        var known = db.Rows("SELECT page_key, content_hash, excluded FROM hn.site_pages WHERE store_id=$p0 AND source=$p1", store, source)
-            .ToDictionary(r => Convert.ToString(r["page_key"])!, r => (Hash: Convert.ToString(r["content_hash"])!, Excluded: Convert.ToInt64(r["excluded"]) == 1));
+        var known = db.Rows("SELECT page_key, content_hash, excluded, url, kind FROM hn.site_pages WHERE store_id=$p0 AND source=$p1", store, source)
+            .ToDictionary(r => Convert.ToString(r["page_key"])!, r => (Hash: Convert.ToString(r["content_hash"])!, Excluded: Convert.ToInt64(r["excluded"]) == 1, Url: Convert.ToString(r["url"])!, Kind: Convert.ToString(r["kind"])!));
         var incoming = pages.Select(p => p.Key).ToHashSet();
         foreach (var gone in known.Keys.Where(k => !incoming.Contains(k)).ToList()) Delete(db, store, gone);
         db.Execute("UPDATE hn.site_origins SET last_full_sync=datetime('now') WHERE store_id=$p0", store);
-        return pages.Where(p => !known.TryGetValue(p.Key, out var k) || (!k.Excluded && k.Hash != p.Hash)).Select(p => p.Key).ToList();
+        return pages.Where(p => !known.TryGetValue(p.Key, out var k) || !k.Excluded
+            && (k.Hash != p.Hash || p.Url.Length > 0 && k.Url != p.Url || p.Kind.Length > 0 && k.Kind != NormalizeKind(p.Kind))).Select(p => p.Key).ToList();
     }
 
     public static void Delete(StoreDb db, long store, string key)
     {
         EnsureSchema(db);
+        db.Begin();
         db.Execute("DELETE FROM hn.site_chunks WHERE store_id=$p0 AND page_key=$p1", store, key);
         db.Execute("DELETE FROM hn.site_products WHERE store_id=$p0 AND page_key=$p1", store, key);
         db.Execute("DELETE FROM hn.site_pages WHERE store_id=$p0 AND page_key=$p1 AND excluded=0", store, key);
+        db.Commit();
     }
 
     /// <summary>Sahibin "hariç tut" seçimi: içerik ve parçalar silinir, yalnızca başlık ve adres kalır; sonraki eşzamanlamada içerik alınmaz.</summary>
@@ -247,10 +254,12 @@ public static class SiteKnowledge
     {
         EnsureSchema(db);
         if (db.Number("SELECT count(*) FROM hn.site_pages WHERE store_id=$p0 AND page_key=$p1", store, key) == 0) throw new StoreError(404, "Sayfa bulunamadı.");
+        db.Begin();
         db.Execute("DELETE FROM hn.site_chunks WHERE store_id=$p0 AND page_key=$p1", store, key);
         db.Execute("DELETE FROM hn.site_products WHERE store_id=$p0 AND page_key=$p1", store, key);
         db.Execute("UPDATE hn.site_pages SET excluded=$p2, status=$p3, content_hash='', chunk_count=0 WHERE store_id=$p0 AND page_key=$p1",
             store, key, excluded ? 1 : 0, excluded ? "haric" : "bekliyor");
+        db.Commit();
     }
 
     public static List<string> ExcludedKeys(StoreDb db, long store)

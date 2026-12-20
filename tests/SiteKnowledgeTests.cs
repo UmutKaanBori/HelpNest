@@ -198,7 +198,9 @@ static class SiteKnowledgeTests
         var demo = SiteKnowledgeApi.LoadDemoPages(root).First(p => p.Slug == "sss");
         var again = SiteKnowledge.Upsert(db, 1, new("wp:sss", Shop + "/sayfa/sss", demo.Title, "page", demo.Html), "eklenti");
         check(again.Unchanged, "an unchanged page is not re-indexed");
-        var need = SiteKnowledge.Manifest(db, 1, pages.Select(p => ((string)p["key"]!, (string)p["key"]! == "wp:sss" ? SiteKnowledge.Hash(demo.Title, demo.Html) : "farkli")).Where(x => x.Item1 != "wp:coban-salatasi").ToList(), "eklenti");
+        var manifest = pages.Select(p => ((string)p["key"]!, (string)p["key"]! == "wp:sss" ? SiteKnowledge.Hash(demo.Title, demo.Html) : "farkli", "", ""))
+            .Where(x => x.Item1 != "wp:coban-salatasi").ToList();
+        var need = SiteKnowledge.Manifest(db, 1, manifest, "eklenti");
         check(!need.Contains("wp:sss") && need.Contains("wp:hakkimizda") && db.Number("SELECT count(*) FROM hn.site_pages WHERE page_key='wp:coban-salatasi'") == 0
               && db.Number("SELECT count(*) FROM hn.site_chunks WHERE page_key='wp:coban-salatasi'") == 0,
             "full sync manifest: unchanged pages are not requested, pages missing from the site are deleted");
@@ -213,6 +215,27 @@ static class SiteKnowledgeTests
         using var hn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = hnPath }.ToString());
         hn.Open();
         PolicyAnswerer.Result Ask(string q, long store = 1) => PolicyAnswerer.Answer(db, hn, store, 0, q, root, ans, KnowledgeService.Mode.Loose, []);
+        var contact = SiteKnowledgeApi.LoadDemoPages(root).First(p => p.Slug == "iletisim");
+        const string contactKey = "wp:iletisim";
+        string contactHash = SiteKnowledge.Hash(contact.Title, contact.Html);
+        string newContactUrl = Shop + "/sayfa/bize-ulasin";
+        var changedPath = manifest.Select(p => p.Item1 == contactKey ? (contactKey, contactHash, newContactUrl, contact.Kind) : p).ToList();
+        check(SiteKnowledge.Manifest(db, 1, changedPath, "eklenti").Contains(contactKey), "full sync requests a moved page even when its text is unchanged");
+        var moved = SiteKnowledge.Upsert(db, 1, new(contactKey, newContactUrl, contact.Title, contact.Kind, contact.Html), "eklenti");
+        check(!moved.Unchanged && !SiteKnowledge.Manifest(db, 1, changedPath, "eklenti").Contains(contactKey)
+              && Ask("iletişim bilgisi verir misiniz?").Reply is { Escalate: false } contactReply
+              && contactReply.Text.Contains("destek@manaviniz.example") && contactReply.Sources[0].Url == newContactUrl,
+            "moving a contact page updates the assistant's source without requiring an edit to its text");
+        SiteKnowledge.SetExcluded(db, 1, contactKey, true);
+        check(!SiteKnowledge.Manifest(db, 1, changedPath, "eklenti").Contains(contactKey)
+              && !(Ask("iletişim bilgisi verir misiniz?").Reply?.Text ?? "").Contains("destek@manaviniz.example"),
+            "the moved contact page stays private when excluded");
+        SiteKnowledge.SetExcluded(db, 1, contactKey, false);
+        check(SiteKnowledge.Manifest(db, 1, changedPath, "eklenti").Contains(contactKey), "a re-included page is requested on the next sync");
+        SiteKnowledge.Upsert(db, 1, new(contactKey, newContactUrl, contact.Title, contact.Kind, contact.Html.Replace("destek@", "yardim@")), "eklenti");
+        check(Ask("iletişim bilgisi verir misiniz?").Reply is { Escalate: false } updatedContact
+              && updatedContact.Text.Contains("yardim@manaviniz.example") && !updatedContact.Text.Contains("destek@"),
+            "incremental re-learning replaces the contact information without serving the cached answer");
         var sunday = Ask("pazar günü teslimat yapıyor musunuz");
         check(sunday.Reply is { Escalate: false } r1 && r1.Text.Contains("pazar günü teslimat yapılmaz") && r1.Sources[0].Url == Shop + "/sayfa/kargo-ve-teslimat"
               && PolicyAnswerer.SourceLabel(r1) == "Kargo ve Teslimat → " + Shop + "/sayfa/kargo-ve-teslimat",

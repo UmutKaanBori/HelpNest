@@ -391,7 +391,8 @@ sealed partial class HelpNestEndpoints
                     PolicyAnswerer.Result? siteResult = null;
                     bool hasSite = false;
                     List<string>? names = null;   // katalogdaki ürün adları (öğrenmiş mağazada ürün listesinin gösterilip gösterilmeyeceği buna bakar)
-                    bool care = KnowledgeRouting.IsCare(cleanMsg);
+                    bool recipe = System.Text.RegularExpressions.Regex.IsMatch(folded, @"\btarif\w*");
+                    bool care = recipe || KnowledgeRouting.IsCare(cleanMsg);
                     bool listProducts() => !care && (!hasSite || names is not { Count: > 0 } || KnowledgeRouting.WantsProducts(cleanMsg, names));
                     if (!humanRequested && !isGreeting && !isThanks && pendingReason == "" && quick == null && !chatOrder)
                     {
@@ -404,8 +405,13 @@ sealed partial class HelpNestEndpoints
                             try { if (widgetResolver.Resolve(st.Value.StoreId) is WooCommerceConnector nameWoo) names = (await ShopAssistant.CatalogAsync(kbDb, st.Value.StoreId, nameWoo, ct)).Select(p => p.Name).ToList(); }
                             catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
                             // "Soğan var mı": katalogda olmayan ürün için site yazısındaki (tarif vb.) geçişe bakılıp "var" denmez.
-                            // Tarif istekleri: mağaza tarif paylaşmaz (blog yazıları öğrenilmez); ürün önerisine ya da başka sayfaya düşülmez.
-                            if (System.Text.RegularExpressions.Regex.IsMatch(folded, @"\btarif\w*")) quick = "Mağaza sayfalarımızda tarif bulamadım; tarif paylaşmıyoruz. Ürünlerimiz, fiyatlar, sipariş, kargo ve iade konularında yardımcı olabilirim.";
+                            if (recipe)
+                            {
+                                // Tarif varsa yalnızca öğrenilen yazıdan cevapla. Yoksa kataloğa ya da işlem akışına düşme.
+                                if (hasSite)
+                                    sitePred = await SitePrediction(kbDb, PolicyAnswerer.Answer(kbDb, db, st.Value.StoreId, 0, cleanMsg, projectRoot, WidgetAnswerability.Value, KnowledgeService.ModeFromEnv(), []));
+                                if (sitePred == null) quick = KnowledgeRouting.CareReply;
+                            }
                             else if (KnowledgeRouting.NotSold(cleanMsg, names) is { } notSold) quick = KnowledgeRouting.NotSoldReply(notSold, names);
                             else if (names.Count > 0 && KnowledgeRouting.WantsCatalog(cleanMsg)) quick = KnowledgeRouting.CatalogReply(names);
                             else if (!KnowledgeRouting.IsShopping(cleanMsg, names))
@@ -440,7 +446,8 @@ sealed partial class HelpNestEndpoints
                         }
                         else if (okText != ok.Text) label += " · NestLM";
                         // Şikâyet sorusu ("ürün ezik gelirse"): kural cevabına fotoğraflı iade için giriş bağlantısı ya da iade yolu eklenir (yalnızca metin).
-                        string? hint = ok.Kind == "faq" ? null : CustomerOrderAssistant.ReturnHint(kbDb, st.Value.StoreId, ticketId, cleanMsg, DateTimeOffset.UtcNow);
+                        string? hint = ok.Kind == "faq" || KnowledgeRouting.IsFreshReturnShippingQuestion(folded)
+                            ? null : CustomerOrderAssistant.ReturnHint(kbDb, st.Value.StoreId, ticketId, cleanMsg, DateTimeOffset.UtcNow);
                         return new PolicyPrediction(false, "", label, hint == null ? okText : okText + " " + hint, res.Kb?.Probability ?? 1.0);
                     }
                     // WooCommerce widget sohbetini Manavınız ile aynı ConversationAgent beyni üzerinden çalıştır.
@@ -492,7 +499,7 @@ sealed partial class HelpNestEndpoints
                                     ? await ShopAssistant.FreshnessAsync(shopDb, db, st.Value.StoreId, ticketId, cleanMsg, shopWoo, projectRoot, WidgetAnswerability.Value, ct)
                                     : await ShopAssistant.SearchAsync(shopDb, st.Value.StoreId, ticketId, cleanMsg, shopWoo, projectRoot, ct);
                                 if (care) productMiss = null;
-                                else if (smart != null && !smart.Miss && !listProducts()) productMiss = ShopAssistant.LooksLikeProductQuestion(cleanMsg) ? "Bu aramaya uyan bir ürün bulamadım." : null;
+                                else if (!listProducts()) productMiss = null;
                                 else if (smart is { Miss: true }) productMiss = ShopAssistant.LooksLikeProductQuestion(cleanMsg) ? smart.Text : null;   // yalnız ürün adına benzeyen kısa mesajda "bulamadım" denmez; kural yolu sürer
                                 else if (smart != null)
                                 {
@@ -574,9 +581,8 @@ sealed partial class HelpNestEndpoints
                             catch { }
                         }
                     }
-                    // Serbest NestLM cevabı yalnızca dil modeli kademesi açıkken (HELPNEST_LLM_MODE içinde cascade), mağaza belgesinden en az bir parça bulunduysa
-                    // ve cevap sadakat (kaynakta olmayan sayı/tutar/süre yok), talimat ve bağlantı denetiminden geçerse kullanılır; aksi hâlde temsilci teklifi kalır.
-                    if (pred.Escalate && !acceptedHandoff && !humanRequested && orderReply == null && storeLlm.HasFlag(LlmMode.Cascade))
+                    // Site bilgisi varsa ortak cevaplayıcının kararı geçerlidir. PDF'ten serbest yanıt üretmek denetlenmiş bir cevapsızlığı aşmamalı.
+                    if (pred.Escalate && !hasSite && !acceptedHandoff && !humanRequested && orderReply == null && storeLlm.HasFlag(LlmMode.Cascade) && !HasLearnedSite())
                     {
                         var chunkRows = PdfKnowledgeService.SearchChunks(db, st.Value.StoreId, cleanMsg, topK: 3).ToList();
                         var chunks = chunkRows
@@ -590,6 +596,12 @@ sealed partial class HelpNestEndpoints
                         if (chunks.Length > 0 && free.Length is > 0 and <= 600 && !free.Contains("http", StringComparison.OrdinalIgnoreCase) && !SiteKnowledge.LooksLikeInstruction(free)
                             && Faithfulness.Check(free, chunkRows.Select(c => c.ChunkText), null, out _))
                             pred = new PolicyPrediction(false, "", "Mağaza Belgeleri · NestLM", free, 0.85);
+                    }
+                    bool HasLearnedSite()
+                    {
+                        // Sipariş akışı ön aramayı atladıysa da sitenin öğrenilmiş olup olmadığını doğrula.
+                        using var kbDb = new StoreDb(ManavDbPath(), dbPath);
+                        return SiteKnowledge.HasContent(kbDb, st.Value.StoreId);
                     }
 
                     if (pred.Escalate && !acceptedHandoff)

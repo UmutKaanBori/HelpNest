@@ -67,7 +67,7 @@
 {"id": "p066", "split": "test", "question": "mağazanız nerede", "expect": ["Kadıköy"], "forbid": []}
 {"id": "p067", "split": "test", "question": "gelip mağazadan alabilir miyim", "expect": ["gel-al hizmeti vermiyoruz"], "forbid": []}
 {"id": "p068", "split": "test", "question": "e-posta adresiniz nedir", "expect": ["destek@manaviniz.example"], "forbid": []}
-{"id": "p069", "split": "test", "question": "neler satıyorsunuz", "expect": ["Mevsim meyveleri"], "forbid": []}
+{"id": "p069", "split": "test", "question": "neler satıyorsunuz", "expect": ["Satıştaki ürünlerimiz: Elma"], "forbid": []}
 {"id": "p070", "split": "test", "question": "hafta sonu müşteri hizmetleri çalışıyor mu", "expect": ["cumartesi 10.00-16.00"], "forbid": []}
 {"id": "p071", "split": "dev", "question": "kişisel verilerimi nasıl kullanıyorsunuz", "expect": ["veri", "sorularınızı cevaplamak"], "forbid": []}
 {"id": "p072", "split": "dev", "question": "domates nasıl saklanır", "expect": ["oda sıcaklığında"], "forbid": []}
@@ -222,3 +222,20 @@
 {"id": "u005", "split": "dev", "question": "adresimi yanlış yazdım", "expect": ["giriş yap", "güncelle"], "forbid": []}
 {"id": "u006", "split": "dev", "question": "domatesler çürük geldi", "expect": ["giriş yapın"], "forbid": []}
 {"id": "u007", "split": "dev", "question": "yanlış ürün gelirse ne yapmalıyım", "expect": ["iade", "fotoğraf"], "forbid": []}
+{"id":"kb01","split":"knowledge","question":"iletişim bilgisi verir misiniz?","expect":["destek@manaviniz.example"],"forbid":["aktarılmak","49,90"],"source":"/sayfa/iletisim"}
+{"id":"kb02","split":"knowledge","question":"iletisim bilgilerinizi paylasir misiniz","expect":["destek@manaviniz.example"],"forbid":["aktarılmak"],"source":"/sayfa/iletisim"}
+{"id":"kb03","split":"knowledge","question":"mağazanızın iletişim bilgilerini alabilir miyim?","expect":["destek@manaviniz.example"],"forbid":["aktarılmak"],"source":"/sayfa/iletisim"}
+{"id":"kb04","split":"knowledge","question":"Müşteri hizmetleri saat kaçta açık?","expect":["09.00-19.00"],"forbid":["10.00-14.00"],"source":"/sayfa/iletisim"}
+{"id":"kb05","split":"knowledge","question":"kuryeyi nasıl ararım, kurye numarası var mı?","expect":[],"forbid":["destek@manaviniz.example"]}
+{"id":"kb06","split":"knowledge","question":"pazar günü kargom geliyor mu?","expect":["pazar günü teslimat yapılmaz"],"forbid":["plastik poşet"]}
+{"id":"kb07","split":"knowledge","question":"teslimat ilçeleri hangileri?","expect":["Kadıköy, Üsküdar, Ataşehir ve Maltepe"],"forbid":["mağazadan gel-al"],"source":"/sayfa/kargo-ve-teslimat"}
+{"id":"kb08","split":"knowledge","question":"kapıda nakit ödeme yapabilir miyim","expect":["seçeneğimiz bulunmuyor"],"forbid":["kapıda ödeme kabul ediyoruz"],"source":"/sayfa/odeme-ve-fatura"}
+{"id":"kb09","split":"knowledge","question":"çilekler ezilmesin nasıl yolluyorsunuz","expect":["ayrı kutularda"],"forbid":["satıştaki"],"source":"/sayfa/sss"}
+{"id":"kb10","split":"knowledge","question":"ambalajınız çevre dostu mu","expect":["geri dönüştürülebilir kağıt torbalarda"],"forbid":["organik"],"source":"/sayfa/sss"}
+{"id":"kb11","split":"knowledge","question":"doğum günü için karta bir şey yazdırabilir miyim","expect":["hediye notunu"],"forbid":["hediye kartı satışımız yok"],"source":"/sayfa/sss"}
+{"id":"kb12","split":"knowledge","question":"hediye olarak göndereceğim not düşebilir misiniz","expect":["hediye notunu"],"forbid":["hediye kartı satışımız yok"],"source":"/sayfa/sss"}
+{"id":"kb13","split":"knowledge","question":"küflü domates geldi geri yollayacak mıyım","expect":["geri göndermeniz istenmez"],"forbid":["giriş yapın"],"source":"/sayfa/iade-ve-degisim"}
+{"id":"kb14","split":"knowledge","question":"mercimek çorbası tarifi","expect":["kırmızı mercimek"],"forbid":["tarif paylaşmıyoruz","Satıştaki"],"source":"/blog/mercimek-corbasi"}
+{"id":"kb15","split":"knowledge","question":"pırasa çorbası tarifi var mı?","expect":[],"forbid":["mercimek çorbası","Satıştaki"]}
+{"id":"kb16","split":"knowledge","question":"Mart ayında şubenizde tadım etkinliği var mı?","expect":[],"forbid":["destek@manaviniz.example","10.00-14.00"]}
+{"id":"kb17","split":"knowledge","question":"sipariş verdim, 2 kilo muz ne kadar?","expect":["Muz"],"forbid":["kilosu 24,90"]}

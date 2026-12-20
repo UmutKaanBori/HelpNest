@@ -128,6 +128,8 @@ static class PilotTests
             var expect = q.GetProperty("expect").EnumerateArray().Select(e => e.GetString()!).ToList();
             if (q.GetProperty("forbid").EnumerateArray().Any(f => a.Contains(f.GetString()!, StringComparison.OrdinalIgnoreCase))) return "YANLIŞ";
             if (expect.Count == 0) return Declined(a) ? "doğru" : "UYDURMA";
+            if (q.TryGetProperty("source", out var source) && !a.Contains(" → " + FakeUrl + source.GetString() + ")", StringComparison.Ordinal))
+                return Declined(a) ? "CEVAPSIZ" : "KAYNAK HATASI";
             return expect.Any(e => a.Contains(e, StringComparison.OrdinalIgnoreCase)) ? "doğru" : Declined(a) ? "CEVAPSIZ" : "YANLIŞ";
         }
 
@@ -144,13 +146,14 @@ static class PilotTests
         int failed = 0;
         void Check(bool ok, string label) { if (!ok) failed++; Console.WriteLine((ok ? "PASS " : "FAIL ") + label); }
         static string Plain(string s) => Regex.Replace(Regex.Replace(s, @"\n\(Kaynak: [^\n]*\)\s*$", ""), @"\s+", " ").Trim();
-        foreach (var split in new[] { "dev", "test", "blind", "blind2" })
+        foreach (var part in rows.GroupBy(r => r.Split))
         {
-            var part = rows.Where(r => r.Split == split).ToList();
-            if (part.Count == 0) continue;
+            string split = part.Key;
             foreach (var r in part.Where(r => verbose || r.V != "doğru" && split == "dev" || args.Contains("--show-test") && r.V != "doğru")) Console.WriteLine($"  [{split}] {r.V}: \"{r.Q}\" → {Short(r.A)}");
-            double rate = part.Count(r => r.V == "doğru") / (double)part.Count;
-            Check(rate >= MinCorrect && part.All(r => r.V != "UYDURMA"), $"pilot questions ({split}): {part.Count(r => r.V == "doğru")}/{part.Count} correct, {part.Count(r => r.V == "CEVAPSIZ")} unanswered, {part.Count(r => r.V == "YANLIŞ")} wrong, {part.Count(r => r.V == "UYDURMA")} invented");
+            int count = part.Count();
+            int correct = part.Count(r => r.V == "doğru");
+            double minimum = split == "knowledge" ? 1 : MinCorrect;
+            Check(correct >= minimum * count && part.All(r => r.V is not ("UYDURMA" or "KAYNAK HATASI")), $"pilot questions ({split}): {correct}/{count} correct, {part.Count(r => r.V == "CEVAPSIZ")} unanswered, {part.Count(r => r.V == "YANLIŞ")} wrong, {part.Count(r => r.V == "UYDURMA")} invented, {part.Count(r => r.V == "KAYNAK HATASI")} wrong source");
         }
         var differ = rows.Where(r => Plain(r.A) != Plain(r.Test)).ToList();
         foreach (var r in differ.Take(verbose ? 100 : 5)) Console.WriteLine($"  [sına farklı] \"{r.Q}\" sohbet: {Short(Plain(r.A))} | sına: {Short(Plain(r.Test))}");

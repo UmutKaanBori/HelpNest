@@ -84,7 +84,10 @@ public static class SectionAnswerer
         (new(@"\b(nakit|pesin|elden\s+ode)\w*(\s+ode\w*)?", RegexOptions.Compiled), "kapida odeme"),
         (new(@"\b(e\s*-?\s*)?fatura\w*\s+(kes|duzenle|cikar)\w*", RegexOptions.Compiled), "fatura duzenlenir"),
         (new(@"\bkart\s+(numara|bilgi)\w*(\s+(siz|kayit)\w*)?(\s+(kal|sakla|tut)\w*)?", RegexOptions.Compiled), "kart bilgisi saklanmaz"),
+        (new(@"\b(?:(?:magaza\w*|musteri\s+hizmetleri\w*)\s+)?iletisim\s+bilgi\w*(?:\s+(?:ver|paylas|gonder|al)\w*)?\b", RegexOptions.Compiled), "iletisim"),
         (new(@"\b(destek\s+hatt\w*|cagri\s+merkez\w*|musteri\s+temsilcisi\s+numara\w*)", RegexOptions.Compiled), "musteri hizmetleri iletisim"),
+        (new(@"\b(?:dogum\s+gun\w*\s+icin\s+karta\s+(?:bir\s+sey\s+)?yaz\w*|hediye\s+olarak\s+gonder\w*\s+not\s+(?:dus|yaz|ekle)\w*)\b", RegexOptions.Compiled), "hediye notu"),
+        (new(@"\b(ambalaj\w*|paket\w*)\s+cevre\s+dostu\b", RegexOptions.Compiled), "geri donusturulebilir ambalaj"),
         (new(@"\b\d+\s*(tl|lira)\w*\s*(lik|luk)?\s+(siparis|alisveris)\w*", RegexOptions.Compiled), "minimum siparis tutari"),
         (new(@"\bsepet\w*\s+\d+\s*(tl|lira)\w*", RegexOptions.Compiled), "minimum siparis tutari"),
         (new(@"\biade\s+hakk\w*(.*\b(bit|dol|gec)\w*)?", RegexOptions.Compiled), "iade kac saat icinde"),
@@ -100,11 +103,15 @@ public static class SectionAnswerer
     static readonly Regex DeliveryVerb = new(@"\b(teslim\w*|getir\w*|gonder\w*|kurye\w*|kargo\w*|gel(ir|iyor|se|ebilir)\w*)\b", RegexOptions.Compiled);
     static string Rewrite(string fq)
     {
+        if (KnowledgeRouting.IsFreshReturnShippingQuestion(fq)) return "bozulmus taze urunu geri gondermeniz";
+        if (DamageSafeDelivery.IsMatch(fq)) return "urunleri nasil paketliyorsunuz";
         foreach (var (from, to) in Phrases) fq = from.Replace(fq, to);
         // "Akşam 8'de teslim edebilir misiniz": teslimat saat aralıkları sorusu.
         if (ClockTime.IsMatch(fq) && fq.Contains("musteri hizmet", StringComparison.Ordinal)) return "musteri hizmetleri hangi saatlerde";
         return ClockTime.IsMatch(fq) && DeliveryVerb.IsMatch(fq) ? "teslimat saat araliklari hangi saatlerde" : fq;
     }
+
+    static readonly Regex DamageSafeDelivery = new(@"\bezilme(?:sin|meleri|mesi)\b.*\bnasil\s+(yoll[au]|gonder|paketle)\w*", RegexOptions.Compiled);
 
     static List<string> Words(string folded) => WordSplit.Split(folded).Where(w => w.Length >= 2).ToList();
 
@@ -152,7 +159,7 @@ public static class SectionAnswerer
     static string? PlaceIn(string word) => Places.FirstOrDefault(p => word.StartsWith(p, StringComparison.Ordinal) && word.Length - p.Length <= 5 && PlaceSuffix.IsMatch(word[p.Length..]));   // "silerim" Şile değildir
     static readonly Regex PlaceSuffix = new(@"^(|y?[aeiu]|[dt][ae]n?|n?[iu]n|y?l[ae]|l[iu]|l[iu]y[iu]m|m[iu]|[dt][ae]y[iu]m)$", RegexOptions.Compiled);
     static readonly Regex DeliverCue = new(@"\b(getir\w*|gonder\w*|yoll[au]\w*|teslim\w*|kargo\w*|gel(ir|iyor|en)\w*|servis\w*|hizmet\w*|dagit\w*|siparis\w*|var\s+mi)\b", RegexOptions.Compiled);
-    static readonly Regex RegionQuestion = new(@"\b(nere(ye|lere)|hangi\s+(il|ilce|semt|bolge|sehir|yer)\w*|teslimat\s+(bolge|alan|yer)\w*)\b", RegexOptions.Compiled);
+    static readonly Regex RegionQuestion = new(@"\b(nere(ye|lere)|hangi\s+(il|ilce|semt|bolge|sehir|yer)\w*|teslimat\s+(ilce|bolge|alan|yer)\w*)\b", RegexOptions.Compiled);
 
     // ---------- Dizin ----------
     sealed record Section(string Page, string Heading, string Url, int PageNo, List<KbSentence> Sentences, HashSet<string> HeadWords, HashSet<string> PageWords, List<(HashSet<string> Words, string Folded)> Body, string FoldedHead);
@@ -210,6 +217,8 @@ public static class SectionAnswerer
     // İletişim sorusu: "telefonla arar" değil, ulaşma yolu (adres, numara, "ulaşabilirsiniz") söyleyen cümle.
     static readonly Regex ContactQ = new(@"\b(telefon\s*numara\w*|telefonunuz|numaraniz|eposta\w*|mail\w*|iletisim\w*|(size|sizinle|sizlere)\s+(\w+\s+)?(ulas|iletisim|yaz)\w*)\b", RegexOptions.Compiled);
     static readonly Regex ContactS = new(@"@|\b0?\d{3}\s?\d{3}\s?\d{2}\s?\d{2}\b|ulasabilirsiniz", RegexOptions.Compiled);
+    static readonly Regex CourierContactQ = new(@"\bkurye\w*\b.*\b(numara\w*|telefon\w*|nasil\s+(ara|ulas)\w*)\b", RegexOptions.Compiled);
+    static readonly Regex PublishedContact = new(@"\b[\w.+-]+@[\w.-]+\.\w{2,}\b|\b(?:\+?90\s*|0)?\d{3}[- .]?\d{3}[- .]?\d{2}[- .]?\d{2}\b", RegexOptions.Compiled);
     static readonly Regex DigitDuration = new(@"\d\s*(gun|saat|hafta|dakika|is gunu)", RegexOptions.Compiled);
     static readonly Regex PurposeQ = new(@"\b(nasil|neden|niye|nicin|ne\s+icin|kullan\w*|amac\w*)\b", RegexOptions.Compiled);
     static readonly Regex PurposeS = new(@"^amac\b|\bamaciyla\b", RegexOptions.Compiled);
@@ -254,6 +263,7 @@ public static class SectionAnswerer
         if (index == null) return null;
         string fq = Rewrite(Fold(question));
         bool privacyQ = PolicyAnswerer.IsPrivacyQuestion(fq);
+        bool courierContact = CourierContactQ.IsMatch(fq);
         if (Region(index, fq) is { } region) return region;
         if (CouponCue.IsMatch(fq) || CodeIn(question).Count > 0)
         {
@@ -296,6 +306,7 @@ public static class SectionAnswerer
                 }
                 cov /= total;
                 string text = sec.Sentences[i].Text;
+                if (courierContact && (!folded.Contains("kurye", StringComparison.Ordinal) || !PublishedContact.IsMatch(text))) continue;
                 // Anlam modeli kurulu değilse (dosya git dışıdır) başlık örtüşmesi onun yerini tutar.
                 double sem = qv == null ? Math.Max(0.85 * cov, Math.Min(1, 1.05 * headCov)) : Math.Max(Sem(Cos(text)), Math.Max(Sem(Cos(sec.Heading + ": " + text)), 0.9 * headSem));
                 double score = 0.55 * cov + 0.45 * sem + KindBias(fq, kind, sec.Sentences[i], folded) + (sec.Url != "" ? 0.02 : 0) - 0.004 * i;

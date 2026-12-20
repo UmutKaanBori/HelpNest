@@ -47,7 +47,7 @@ public static class SiteKnowledgeApi
             var site = Site(ctx);
             if (!body.TryGetProperty("pages", out var arr) || arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() > 5000)
                 throw new StoreError(400, "pages listesi gerekli (en fazla 5000).");
-            var list = arr.EnumerateArray().Select(p => (CommerceTools.S(p, "key"), CommerceTools.S(p, "hash"))).ToList();
+            var list = arr.EnumerateArray().Select(p => (CommerceTools.S(p, "key"), CommerceTools.S(p, "hash"), CommerceTools.S(p, "url"), CommerceTools.S(p, "kind"))).ToList();
             using var db = openStoreDb();
             SiteKnowledge.SetOrigin(db, site.StoreId, site.SiteUrl, "eklenti");
             var need = SiteKnowledge.Manifest(db, site.StoreId, list, "eklenti");
@@ -137,7 +137,7 @@ public static class SiteKnowledgeApi
                     var r = await crawler.CrawlAsync();
                     using var db = openStoreDb();
                     var saved = r.Pages.Select(p => SiteKnowledge.Upsert(db, o.StoreId, p, "tarayici")).ToList();
-                    SiteKnowledge.Manifest(db, o.StoreId, r.Pages.Select(p => (p.Key, "")).ToList(), "tarayici");
+                    SiteKnowledge.Manifest(db, o.StoreId, r.Pages.Select(p => (p.Key, "", p.Url, p.Kind)).ToList(), "tarayici");
                     KnowledgeService.QueueWarm(helpnestDbPath, o.StoreId, root);
                     CrawlState[o.StoreId] = new { state = "bitti", url, at = DateTime.UtcNow.ToString("O"), pages = saved.Count, learned = saved.Count(s => s.Status == "ogrenildi"),
                         skipped = r.Skips.Select(s => new { s.Url, s.Reason }) };

@@ -159,6 +159,8 @@ class HelpNest_Learn {
 			$manifest[] = array(
 				'key'  => $k,
 				'hash' => $p['hash'],
+				'url'  => $p['url'],
+				'kind' => $p['kind'],
 			);
 		}
 		$r = HelpNest_Client::signed( 'POST', '/api/site/v1/knowledge/manifest', array( 'pages' => $manifest ) );
