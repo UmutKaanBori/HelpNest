@@ -65,7 +65,7 @@ public static class KnowledgeRouting
     // Manavda sık sorulan ama bu mağazanın kataloğunda olmayabilecek ürünler (katlanmış yazım → gösterim adı).
     static readonly (string Root, string Name)[] Produce =
     [
-        ("mandalina", "Mandalina"), ("kivi", "Kivi"), ("nar", "Nar"), ("uzum", "Üzüm"), ("karpuz", "Karpuz"), ("kavun", "Kavun"), ("seftali", "Şeftali"),
+        ("kudret", "Kudret narı"), ("bamya", "Bamya"), ("mandalina", "Mandalina"), ("kivi", "Kivi"), ("nar", "Nar"), ("uzum", "Üzüm"), ("karpuz", "Karpuz"), ("kavun", "Kavun"), ("seftali", "Şeftali"),
         ("armut", "Armut"), ("limon", "Limon"), ("greyfurt", "Greyfurt"), ("kiraz", "Kiraz"), ("visne", "Vişne"), ("erik", "Erik"), ("incir", "İncir"), ("ayva", "Ayva"),
         ("avokado", "Avokado"), ("ananas", "Ananas"), ("kayisi", "Kayısı"), ("sogan", "Soğan"), ("sarimsak", "Sarımsak"), ("patlican", "Patlıcan"), ("kabak", "Kabak"),
         ("brokoli", "Brokoli"), ("karnabahar", "Karnabahar"), ("lahana", "Lahana"), ("ispanak", "Ispanak"), ("pirasa", "Pırasa"), ("mantar", "Mantar"),

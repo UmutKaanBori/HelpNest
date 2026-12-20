@@ -251,10 +251,10 @@ if ( 'demo-ayar' === $step ) {
 	exit( 0 );
 }
 if ( 'demo-urunler' === $step ) {
-	// <csv> <gorsel klasoru>: mağazada yalnızca görsel modelin (fotoğraflı iade) tanıdığı 12 ürün satılır; kategori, etiket, açıklama,
+	// <csv> <gorsel klasoru>: mağazada görsel modelin (fotoğraflı iade) tanıdığı ürünlerden 10'u satılır (kudret narı ve bamya satılmaz); kategori, etiket, açıklama,
 	// stok, fiyat, görsel. CSV'nin geri kalanı ML verisi ve testler için durur. Eski örnek ürünler (SKU'suz) ve kapsam dışı ürünler silinir.
 	require_once ABSPATH . 'wp-admin/includes/image.php'; require_once ABSPATH . 'wp-admin/includes/file.php'; require_once ABSPATH . 'wp-admin/includes/media.php';
-	$kapsam = array( 'HN-ELMA', 'HN-MUZ', 'HN-PORTAKAL', 'HN-CILEK', 'HN-MANGO', 'HN-DOMATES', 'HN-SALATALIK', 'HN-DOLMALIK-BIBER', 'HN-KUDRET-NARI', 'HN-HAVUC', 'HN-BAMYA', 'HN-PATATES' );
+	$kapsam = array( 'HN-ELMA', 'HN-MUZ', 'HN-PORTAKAL', 'HN-CILEK', 'HN-MANGO', 'HN-DOMATES', 'HN-SALATALIK', 'HN-DOLMALIK-BIBER', 'HN-HAVUC', 'HN-PATATES' );
 	$silinen = 0;
 	foreach ( wc_get_products( array( 'limit' => -1, 'status' => array( 'publish', 'draft', 'private', 'pending' ), 'return' => 'objects' ) ) as $old ) {
 		if ( '' === $old->get_sku() || ( 0 === strpos( $old->get_sku(), 'HN-' ) && ! in_array( $old->get_sku(), $kapsam, true ) ) ) {
@@ -375,7 +375,7 @@ if ( 'demo-gorunum' === $step ) {
 }
 if ( 'demo-manav' === $step ) {
 	// <frontend_web/img klasörü>: baslat.bat'taki eski "Manavınız" mağazasının deneyimi (demo/helpnest-demo-manav.php): demo bakiye ile
-	// ödeme (tek ödeme yöntemi), kargo 49,90 TL / 250 TL üstü ücretsiz, HOSGELDIN25 ve KAL30 kuponları, 12 ürünün gerçek fotoğrafları,
+	// ödeme (tek ödeme yöntemi), kargo 49,90 TL / 250 TL üstü ücretsiz, HOSGELDIN25 ve KAL30 kuponları, 10 ürünün gerçek fotoğrafları,
 	// reklam bandı. Tekrar çalıştırılabilir; var olan kurulumda veri silmeden uygulanır.
 	require_once ABSPATH . 'wp-admin/includes/image.php'; require_once ABSPATH . 'wp-admin/includes/file.php'; require_once ABSPATH . 'wp-admin/includes/media.php';
 	wp_mkdir_p( WPMU_PLUGIN_DIR );
@@ -408,7 +408,7 @@ if ( 'demo-manav' === $step ) {
 		$coupon->set_code( $c[0] ); $coupon->set_discount_type( 'fixed_cart' ); $coupon->set_amount( $c[1] ); $coupon->set_minimum_amount( $c[2] );
 		$coupon->set_usage_limit_per_user( 1 ); $coupon->set_individual_use( true ); $coupon->set_description( $c[3] ); $coupon->save();
 	}
-	// Gerçek ürün fotoğrafları (frontend_web/img; kaynak ve lisans: frontend_web/img/KAYNAKLAR.md) 12 ürünün öne çıkan görseli olur.
+	// Gerçek ürün fotoğrafları (frontend_web/img; kaynak ve lisans: frontend_web/img/KAYNAKLAR.md) 10 ürünün öne çıkan görseli olur.
 	// Fotoğrafı olmayan ürün çizim görselinde kalır.
 	$img_dir = isset( $argv[3] ) ? rtrim( $argv[3], '/\\' ) : '';
 	$photos = 0; $up = wp_upload_dir();
@@ -417,11 +417,9 @@ if ( 'demo-manav' === $step ) {
 		'strawberry'  => 'Fotoğraf: Rlaferla, Wikimedia Commons, CC BY-SA 3.0 (kırpıldı)',
 		'mango'       => 'Fotoğraf: Savita Sawant, Wikimedia Commons, CC BY-SA 4.0 (kırpıldı)',
 		'bellpepper'  => 'Fotoğraf: Kham Tran, Wikimedia Commons, CC BY-SA 3.0 (kırpıldı)',
-		'bittergourd' => 'Fotoğraf: Tenbon, Wikimedia Commons, CC BY-SA 3.0 (kırpıldı)',
-		'okra'        => 'Fotoğraf: Gaurav Dhwaj Khadka, Wikimedia Commons, CC BY-SA 4.0 (kırpıldı)',
 	);
 	foreach ( array( 'HN-DOMATES' => 'tomato', 'HN-HAVUC' => 'carrot', 'HN-SALATALIK' => 'cucumber', 'HN-PATATES' => 'potato', 'HN-PORTAKAL' => 'orange', 'HN-ELMA' => 'apple', 'HN-MUZ' => 'banana',
-		'HN-CILEK' => 'strawberry', 'HN-MANGO' => 'mango', 'HN-DOLMALIK-BIBER' => 'bellpepper', 'HN-KUDRET-NARI' => 'bittergourd', 'HN-BAMYA' => 'okra' ) as $sku => $file ) {
+		'HN-CILEK' => 'strawberry', 'HN-MANGO' => 'mango', 'HN-DOLMALIK-BIBER' => 'bellpepper' ) as $sku => $file ) {
 		$pid = wc_get_product_id_by_sku( $sku ); $src = $img_dir . '/' . $file . '.jpg';
 		if ( ! $pid ) { continue; }
 		// Ürünler "Varsayılan sıralama"da en başta ve öne çıkan ürün olarak listelenir.
