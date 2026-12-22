@@ -13,6 +13,8 @@ $env:HELPNEST_DB = Join-Path $Veri 'helpnest.db'
 $env:MANAV_DB = Join-Path $Veri 'manav.db'
 $env:HELPNEST_MODELS_DIR = Join-Path $Veri 'models'
 $env:HELPNEST_RATE_AUTH = '120'
+# Demo: panel oturumu 1 yıl açık kalır (varsayılan 12 saat).
+$env:HELPNEST_SESSION_HOURS = '8760'
 $env:HELPNEST_LLM_MODE = $Llm
 if ($Llm -ne 'off') {
     $env:HELPNEST_LLM_BACKEND = 'llamacpp'; $env:HELPNEST_LLM_URL = 'http://127.0.0.1:8080'; $env:HELPNEST_LLM_MODEL = 'helpnest'

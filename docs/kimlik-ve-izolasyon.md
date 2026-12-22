@@ -1,7 +1,7 @@
 # Kimlik, roller ve mağaza izolasyonu (Prompt 08)
 
 ## Seçim: PBKDF2 hesap tablosu + veritabanında özeti alınmış oturum anahtarları
-ASP.NET Core Identity yerine mevcut `users` tablosu (PBKDF2) korundu. Oturum anahtarları `auth_sessions` tablosunda yalnızca SHA-256 özeti olarak saklanır; son kullanma (12 saat), son görülme ve iptal alanları vardır.
+ASP.NET Core Identity yerine mevcut `users` tablosu (PBKDF2) korundu. Oturum anahtarları `auth_sessions` tablosunda yalnızca SHA-256 özeti olarak saklanır; son kullanma (12 saat; `HELPNEST_SESSION_HOURS` ile değişir, demo betiği 1 yıl kullanır), son görülme ve iptal alanları vardır.
 Gerekçe: mevcut şifreler geçiş gerektirmeden çalışır. Widget ve mağaza tarafındaki Bearer belirteç akışı değişmez. Identity'nin şema ve çerez modeli projenin ham SQL yapısına ek bir katman getirirdi. Veritabanı sızsa bile özetten oturum üretilemez.
 Mağaza müşterilerinin oturumları da kalıcıdır (`customer_sessions`, mağaza veritabanında, özetli).
 

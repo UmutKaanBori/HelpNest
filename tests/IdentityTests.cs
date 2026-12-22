@@ -24,6 +24,13 @@ static class IdentityTests
             Identity.EnsureSchema(db);
             check(Identity.MembershipOf(db, 1) is { Role: "owner", StoreId: 10 }, "existing store owners are migrated to store_members as owner");
             token = Identity.CreateSession(db, 1, "password", "test");
+            string? hours = Environment.GetEnvironmentVariable("HELPNEST_SESSION_HOURS");
+            Environment.SetEnvironmentVariable("HELPNEST_SESSION_HOURS", null);
+            bool defaultHours = Identity.SessionLifetime == TimeSpan.FromHours(12);
+            Environment.SetEnvironmentVariable("HELPNEST_SESSION_HOURS", "8760");
+            bool demoHours = Identity.SessionLifetime == TimeSpan.FromDays(365);
+            Environment.SetEnvironmentVariable("HELPNEST_SESSION_HOURS", hours);
+            check(defaultHours && demoHours, "panel sessions last 12 hours by default and follow HELPNEST_SESSION_HOURS");
             using var raw = db.CreateCommand();
             raw.CommandText = "SELECT count(*) FROM auth_sessions WHERE token_hash=$h"; raw.Parameters.AddWithValue("$h", token);
             check((long)raw.ExecuteScalar()! == 0, "session tokens are stored only as SHA-256 hashes");

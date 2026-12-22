@@ -48,6 +48,9 @@ function Start-Db {
     if (-not (Wait-Port $DbPort 60)) { throw "MySQL $DbPort portunda başlamadı; $WpRoot\mysql.err dosyasına bakın." }
 }
 function Start-Web {
+    # Demo oturumları: yönetici ve müşteri ayrı çerez kullanır, girişler 1 yıl geçerlidir. Sunucu açıkken de güncellenir.
+    New-Item -ItemType Directory -Force "$WpSite\wp-content\mu-plugins" | Out-Null
+    Copy-Item "$PSScriptRoot\demo\helpnest-demo-oturum.php" "$WpSite\wp-content\mu-plugins\" -Force
     if (Test-Port $WpPort) { return }
     # Yönlendirici depodan her başlatmada yenilenir; kurulumdaki eski kopya düzeltmeleri kaçırmasın.
     Copy-Item "$PSScriptRoot\router.php" $WpRoot -Force

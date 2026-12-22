@@ -15,7 +15,9 @@ public static class Identity
 {
     public static readonly string[] Roles = ["viewer", "agent", "owner"];
     public static int Rank(string role) => Array.IndexOf(Roles, role);
-    public static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(12);
+    /// <summary>Panel oturumunun süresi: varsayılan 12 saat. HELPNEST_SESSION_HOURS ile değişir (demo betiği 1 yıl verir).</summary>
+    public static TimeSpan SessionLifetime => TimeSpan.FromHours(
+        int.TryParse(Environment.GetEnvironmentVariable("HELPNEST_SESSION_HOURS"), out int h) && h is > 0 and <= 87600 ? h : 12);
 
     public static string NewToken() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).Replace("+", "-").Replace("/", "_").TrimEnd('=');
     public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
