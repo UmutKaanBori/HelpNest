@@ -16,7 +16,6 @@ if not errorlevel 1 (
   if not defined LLAMA_SERVER_CUDA if exist "%~dp0.test-runs\llama-cuda\llama-server.exe" set "LLAMA_SERVER_CUDA=%~dp0.test-runs\llama-cuda\llama-server.exe"
   if not defined LLAMA_SERVER_CUDA if exist "%~dp0llama-cuda\llama-server.exe" set "LLAMA_SERVER_CUDA=%~dp0llama-cuda\llama-server.exe"
   if defined LLAMA_SERVER_CUDA (
-    set "LLAMA_SERVER=%LLAMA_SERVER_CUDA%"
     set "LLAMA_BACKEND=cuda"
     set "NGL=99"
     set "CTX=4096"
@@ -25,6 +24,8 @@ if not errorlevel 1 (
     echo CUDA surumunu su klasore acarsaniz sonraki acilista kullanilir: %~dp0.test-runs\llama-cuda\
   )
 )
+rem Blok icinde %LLAMA_SERVER_CUDA% bos okunur (cmd blogu bastan acar) ve CPU surumune dusulurdu; bu yuzden blok disinda atanir.
+if "%LLAMA_BACKEND%"=="cuda" set "LLAMA_SERVER=%LLAMA_SERVER_CUDA%"
 
 rem 1. llama-server.exe konumunu bul (yerel klasorler -> PATH -> otomatik indir)
 if defined LLAMA_SERVER if not exist "%LLAMA_SERVER%" set "LLAMA_SERVER="
