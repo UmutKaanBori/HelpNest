@@ -66,8 +66,8 @@ Her adımın sonunda **Olmazsa** satırı, adım çalışmazsa ne gösterileceğ
 
 ## 7. Modeller
 - **Tıkla:** HelpNest → **Modeller**.
-- **Göster:** her modelin ölçülen başarısı **taban yönteme karşı** (`docs/` ve `ml/*/RAPOR.md`): niyet (lr, test %91,2), ürün arama, öneri (Hit@3 0,595'e karşı popülerlik 0,383, sentetik), talep tahmini (WAPE 0,420'ye karşı 0,536 naif). Sınırları da söyle (yorum duygu F1 0,62 zayıf).
-- **LLM:** `http://127.0.0.1:5095/health` → `llm.mode: off`. Söylenecek: sistem dil modeli **olmadan** aynen çalışıyor (bu sunum LLM kapalı). **NestLM ölçümü yapılmadı** (model dosyası bu bilgisayarda yok, `ml/nestlm/RAPOR.md` "beklemede"); NestLM'li sayı sunulmaz.
+- **Göster:** her modelin ölçülen başarısı **taban yönteme karşı** (`docs/` ve `ml/`): niyet (lr, test %91,2), ürün arama, öneri (Hit@3 0,595'e karşı popülerlik 0,383, sentetik), talep tahmini (WAPE 0,420'ye karşı 0,536 naif). Sınırları da söyle (yorum duygu F1 0,62 zayıf).
+- **LLM:** `http://127.0.0.1:5095/health` → `llm.mode: off`. Söylenecek: sistem dil modeli **olmadan** aynen çalışıyor (bu sunum LLM kapalı). **NestLM ölçümü yapılmadı** (model dosyası bu bilgisayarda yok); NestLM'li sayı sunulmaz.
 - **Olmazsa:** `7-modeller` ekran görüntüsü.
 
 ## 8. Güvenlik

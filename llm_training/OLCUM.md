@@ -39,7 +39,7 @@ dotnet run --project tests/IntegrationTests.csproj -- --rephrase-eval
 Çıktı `ml/nestlm/rephrase-results.json` (reddedilme oranı, ret nedenleri, ek gecikme) ve `rephrase-samples.jsonl`. Korumadan geçen örneklerin tamamı elle okunup uydurma işaretlenir (**gerçek uydurma oranı**). 40 örnekte kör karşılaştırma kullanıcıya/ekipten birine iki cevap (özgün/doğallaştırılmış) karışık sırayla gösterilerek yapılır; yapılamazsa rapora "yapılmadı" yazılır.
 
 ## 4. Karar
-`HELPNEST_LLM_MODE = off | cascade | rephrase | cascade+rephrase` (varsayılan **off**). Bir mod yalnızca ölçümde ana kalite kapısını (yanlış işlem 0, injection 0) geçerse **ve** p95 gecikme kabul edilebilirse (öneri: 1,5 sn altı) önerilir; karar `ml/nestlm/RAPOR.md`'ye sayılarla yazılır.
+`HELPNEST_LLM_MODE = off | cascade | rephrase | cascade+rephrase` (varsayılan **off**). Bir mod yalnızca ölçümde ana kalite kapısını (yanlış işlem 0, injection 0) geçerse **ve** p95 gecikme kabul edilebilirse (öneri: 1,5 sn altı) önerilir; karar sayılarla yazılır.
 
 ## 5. Maliyet tahmini
 CPU ve GPU ölçümlerinden: `saatte işlenen mesaj ≈ 3600 / (ortalama LLM saniyesi / eşzamanlı istek)`; LLM'e giden mesaj oranı (kademeli modda τ altı oranı) ile çarpılarak mağaza başına LLM yükü çıkarılır. Tahmin olduğu rapora yazılır.

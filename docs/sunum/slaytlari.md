@@ -1,6 +1,6 @@
 # Sunum slaytları (taslak, 12 slayt)
 
-Sayılar `ml/*/RAPOR.md` ve `eval/results/` ölçüm dosyalarındandır. Grafikler `tools/rapor/grafik_uret.py` ile ölçüm dosyalarından üretilir (`docs/img/rapor-*.png`). Sentetik veriyle ölçülenler slaytta "sentetik" diye etiketlenir.
+Sayılar `ml/` ve `eval/results/` ölçüm dosyalarındandır. Grafikler `tools/rapor/grafik_uret.py` ile ölçüm dosyalarından üretilir (`docs/img/rapor-*.png`). Sentetik veriyle ölçülenler slaytta "sentetik" diye etiketlenir.
 
 ## 1. HelpNest: taze gıda mağazaları için WooCommerce asistanı
 - Türkçe, uydurmayan, fotoğraflı iade önerisi yapabilen asistan.

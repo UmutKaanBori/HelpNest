@@ -13,7 +13,7 @@ Mağaza konuşma asistanının `route_message` aracı: kullanıcı mesajı + kon
 - **Bu, 20 sınıflı bir niyet sınıflandırıcısı değildir.** Adaptör eylem yönlendirmesi için eğitildi. HelpNest'in niyet sınıfları (`create_order`, `order_status`, `policy_question`, `injection`…) modelin eğitimde görmediği bir etiket kümesidir; bu yüzden `nestlm` motorunun niyet doğruluğu eğitim biçimiyle uyuşmayan bir görevde ölçülecektir (ölçüm kılavuzu: `OLCUM.md`).
 
 ## Değerlendirme durumu
-**Ölçülmedi.** Bu bilgisayarda GGUF dosyası yok (`nestlm-base-Q4_K_M.gguf`, adaptör); dosya sağlanana kadar hiçbir doğruluk, gecikme ya da bellek değeri yazılmaz. Durum raporu: `ml/nestlm/RAPOR.md`.
+**Ölçülmedi.** Bu bilgisayarda GGUF dosyası yok (`nestlm-base-Q4_K_M.gguf`, adaptör); dosya sağlanana kadar hiçbir doğruluk, gecikme ya da bellek değeri yazılmaz.
 
 ## Sınırlar ve riskler
 - Küçük model (4B, Q4_K_M ≈ 2,5 GB dosya) Türkçede uydurma yapabilir. Bu yüzden HelpNest'te dil modeli hiçbir kararı vermez: araçlar, para, stok, onay ve sahiplik C# kodundadır; model yalnızca öneri verir. Varsayılan mod `off`.

@@ -7,7 +7,7 @@ HelpNest, WooCommerce mağazasına eklenen Türkçe destek asistanıdır. Müşt
 
 **NestLM ölçümü (19 Aralık, RTX 5070):** kademeli mod (lr + NestLM) niyet doğruluğunu %91,2'den %93,1'e çıkarıyor; tek başına NestLM %71,5'te kalıyor. Bu yüzden ilk karar her zaman hızlı niyet modelindedir.
 
-Ayrıntı: `ml/nestlm/RAPOR.md`. NestLM'i başlatmak için `pencere-2-yerel-model.bat` (ilk açılışta temel modeli indirir, ~2,5 GB).
+NestLM'i başlatmak için `pencere-2-yerel-model.bat` (ilk açılışta temel modeli indirir, ~2,5 GB).
 
 ## Başlatma ve giriş
 Kurulum, adresler ve şifreler [README](README.md) dosyasındadır. Kurulumdan sonra `baslat.bat` açar, `durdur.bat` kapatır.

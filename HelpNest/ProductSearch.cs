@@ -15,7 +15,7 @@ public sealed record ProductHit(CatalogProduct Product, double Score, double Bm2
 /// <summary>
 /// Anlamsal ürün arama (eklenti seti Prompt 06): ad, açıklama, kategori, etiket ve öğrenilen ürün sayfası metni üzerinde
 /// BM25 + e5 (KnowledgeRetrieval.HybridRetriever). Sorgu anlama hafif kurallarla: miktar, olumsuzluk, fiyat sınırı.
-/// Büyük dil modeli kullanılmaz. Eşikler ml/product_search/RAPOR.md'deki dev ölçümünden.
+/// Büyük dil modeli kullanılmaz. Eşikler dev ölçümünden (ml/product_search/results.json).
 /// </summary>
 public static class ProductSearch
 {

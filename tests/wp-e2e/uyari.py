@@ -28,7 +28,7 @@ def wp(*args):
 
 photo = Path(a.photos) / "foto1.jpg"
 if not photo.exists(): raise SystemExit("önce iade.py çalıştırın (foto1.jpg yok)")
-# Aynı fotoğrafın küçültülmüş ve yeniden sıkıştırılmış hali (SHA-256 eşleşmez, algısal özet eşleşir). Kırpma pHash'in zayıf noktası (ml/fraud/RAPOR.md).
+# Aynı fotoğrafın küçültülmüş ve yeniden sıkıştırılmış hali (SHA-256 eşleşmez, algısal özet eşleşir). Kırpma pHash'in zayıf noktası.
 from PIL import Image
 im = Image.open(photo); w, h = im.size
 im.resize((w * 3 // 4, h * 3 // 4)).save(out / "tekrar.jpg", quality=60)

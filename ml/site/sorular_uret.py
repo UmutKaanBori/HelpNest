@@ -1,5 +1,5 @@
 """Prompt 05 soru seti (120 soru). Sorular ve doğru kaynaklar bu dosyada elle yazıldı (yazan: geliştirme asistanı, bir dil modeli).
-Ekipten birinin körlemesine yazacağı 30 soru BEKLEMEDE (bkz. RAPOR.md).
+Ekipten birinin körlemesine yazacağı 30 soru BEKLEMEDE.
 
 Altın kaynak biçimi:
   ("pdf", "m9")                      -> eval/kb/docs.json manaviniz cümlesi

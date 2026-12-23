@@ -17,7 +17,7 @@ public static class PolicyAnswerer
     public static GroundedReply Escalation(string text, string reason) => new(text, [], [], Escalate: true, EscalationReason: reason, Kind: "policy_question");
 
     public static Result Answer(StoreDb db, SqliteConnection hn, long store, long uid, string message, string root, AnswerabilityModel? ans,
-        KnowledgeService.Mode mode, IEnumerable<string> computedFacts, bool unknownTermGuard = true, bool sections = true)   // kapalıyken site testinde cevapsızda uydurmama %100 → %80 (ml/site/RAPOR.md); birleştirmede yeniden açıldı
+        KnowledgeService.Mode mode, IEnumerable<string> computedFacts, bool unknownTermGuard = true, bool sections = true)   // kapalıyken site testinde cevapsızda uydurmama %100 → %80; birleştirmede yeniden açıldı
     {
         // Mağaza sahibinin kendi yazdığı soru–cevap her şeyden önce gelir ("Asistanı eğit" ekranı).
         if (SectionAnswerer.MatchFaq(hn, store, message, root) is { } faq)
@@ -52,7 +52,7 @@ public static class PolicyAnswerer
         if (!ka.Answered)
             return new(Escalation("Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem.", "Bilgi bankasında cevap yok (" + ka.Reason + ")"), ka, []);
         // Site içeriği kelime dağarcığını genişletir ve sözcük çakışmalarını artırır ("havuç suyu" → "limon suyu"). Bu yüzden site öğrenen
-        // mağazada sorudaki bir içerik kelimesi bilgi bankasında hiç geçmiyorsa cevap verilmez (ml/site/RAPOR.md, dev bölümünde seçildi).
+        // mağazada sorudaki bir içerik kelimesi bilgi bankasında hiç geçmiyorsa cevap verilmez (dev bölümünde seçildi).
         if (unknownTermGuard && SiteKnowledge.HasContent(db, store) && UnknownTerm(index, message) is { } unknown)
             return new(Escalation("Bu sorunun cevabını mağazanın belgelerinde bulamadım; tahminde bulunmak istemem.", $"Bilgi bankasında geçmeyen kelime: {unknown}"), ka, []);
         // Kişiye özel hesaplanmış bilgi (iade son tarihi vb.) GroundedAnswerer'dan; aynı cümleyi seçtiyse onun cevabı kullanılır.

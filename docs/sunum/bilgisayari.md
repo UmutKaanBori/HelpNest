@@ -1,6 +1,6 @@
 # Sunum bilgisayarı: eşzamanlı yük ölçümü
 
-> **NestLM (dil modeli) bu ölçümde YOK**: `nestlm-base-Q4_K_M.gguf` bu bilgisayarda bulunmuyor (`ml/nestlm/RAPOR.md`, beklemede). Aşağıdaki sayılar WordPress, HelpNest, görüntü modeli ve e5 için; NestLM eklenince RAM/GPU belleği ve gecikme yeniden ölçülmeli.
+> **NestLM (dil modeli) bu ölçümde YOK**: `nestlm-base-Q4_K_M.gguf` bu bilgisayarda bulunmuyor. Aşağıdaki sayılar WordPress, HelpNest, görüntü modeli ve e5 için; NestLM eklenince RAM/GPU belleği ve gecikme yeniden ölçülmeli.
 
 ## Ortam
 - Geliştirme dizüstü bilgisayarı: 31,1 GB RAM, NVIDIA GeForce RTX 5070 Laptop (8 GB; sürücü 621.47), AMD Radeon grafik, Windows.
