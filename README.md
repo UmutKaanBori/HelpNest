@@ -94,14 +94,6 @@ flowchart LR
 - **İşlem onayla başlar:** Sipariş ve adres değişikliği müşteri onayı olmadan yapılmaz. Şüpheli iade fotoğrafları mağaza sahibine düşer.
 - **Her şey yerelde:** Modeller bu bilgisayarda çalışır, mesajlar dışarı gönderilmez.
 
-## Belgeler ve klasörler
+## Daha fazlası
 
-| Yer | İçerik |
-| --- | --- |
-| [`docs/HelpNest_BM201_Proje_Raporu.pdf`](docs/HelpNest_BM201_Proje_Raporu.pdf) | Proje raporu |
-| [`HelpNest/`](HelpNest/) | ASP.NET Core uygulaması ve yönetim paneli |
-| [`adapters/woocommerce-plugin/`](adapters/woocommerce-plugin/) | WordPress/WooCommerce eklentisi |
-| [`model/`](model/) · [`ml/`](ml/README.md) · [`llm_training/`](llm_training/README.md) | Eğitilmiş modeller, eğitim betikleri ve sonuçları, NestLM eğitimi |
-| [`tests/`](tests/) · [`eval/`](eval/) | Testler ve ölçüm sonuçları |
-| [`docs/`](docs/) | [Deney raporu](docs/deney-raporu.md), [güvenlik](docs/guvenlik.md), [sunum](docs/sunum/) ve [geliştirici notları](docs/gelistirme.md) |
-| [`tools/`](tools/) | Kurulum ve demo betikleri |
+[Proje raporu (PDF)](docs/HelpNest_BM201_Proje_Raporu.pdf) · [Kullanım kılavuzu](KULLANIM-KILAVUZU.md) · [Modeller ve ölçümler](ml/README.md) · [Geliştirici notları](docs/gelistirme.md)
