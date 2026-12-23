@@ -19,37 +19,30 @@ WordPress + WooCommerce (:8090) ── imzalı istek ──► HelpNest (.NET 10
 
 ## Gereksinimler
 
-- Windows 10/11 x64, PowerShell; yaklaşık 10 GB boş disk ve ilk kurulumda internet
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- [Python 3.10+](https://www.python.org/downloads/windows/) (kurulumda **Add python.exe to PATH** işaretli olsun)
-- [MySQL Server 8.4](https://dev.mysql.com/downloads/mysql/8.4.html): varsayılan klasöre kurun (`C:\Program Files\MySQL\MySQL Server 8.4`). Var olan MySQL'e dokunulmaz; demo kendi veri klasörünü ve 3307 portunu kullanır.
-- [PHP 8.3 x64 (zip)](https://windows.php.net/downloads/releases/archive/): `%USERPROFILE%\tools\php83` klasörüne açın (`php.exe` doğrudan bu klasörde olmalı). [Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) da gerekir.
+- Windows 10/11 x64, PowerShell
+- İlk kurulum için internet (yaklaşık 1 GB) ve birkaç GB boş disk alanı
 
-MySQL veya PHP başka bir klasördeyse yolu `HELPNEST_MYSQLD` ve `HELPNEST_PHP` ortam değişkenleriyle verin (`mysqld.exe` ve `php.exe` tam yolu).
-
-PHP eklentilerini bir kez açın:
-
-```powershell
-$php = "$env:USERPROFILE\tools\php83"
-(Get-Content "$php\php.ini-development") -replace '^;(extension=(curl|exif|fileinfo|gd|intl|mbstring|mysqli|openssl|zip)\b)', '$1' | Set-Content "$php\php.ini" -Encoding ASCII
-Add-Content "$php\php.ini" "extension_dir=`"$php\ext`"" -Encoding ASCII
-& "$php\php.exe" -m
-```
-
-Son komutun listesinde `mysqli`, `curl` ve `openssl` görünmelidir.
+Gerisini (.NET 10, PHP 8.3, MySQL 8.4, Python, WordPress, WooCommerce, e5 arama modeli) `KUR-HEPSI.bat` proje klasörünün içine kurar. Yalnızca Visual C++ çalışma kitaplığı eksikse Windows'a kurulur ve yönetici izni istenebilir.
 
 ## Kurulum (bir kez, internet varken)
+
+1. Projeyi indirip `C:\HelpNest` gibi kısa bir yola çıkarın.
+2. **`KUR-HEPSI.bat`** dosyasına çift tıklayın (yaklaşık 15-25 dakika). Bitince mağaza açık, HelpNest'e bağlı ve demo hesapları hazır olur: http://127.0.0.1:8090
+3. Sonraki açılışlarda **`DEMO-BASLAT.bat`**, kapatmak için **`DEMO-DURDUR.bat`** kullanın.
+
+Bu kurulum NestLM'i (isteğe bağlı büyük dil modeli) içermez; sistem onsuz da çalışır. NestLM'i de kullanmak için **`pencere-2-yerel-model.bat`** dosyasını açın (ilk seferde yaklaşık 2,5 GB indirir), `http://127.0.0.1:8080/health` yanıt verince `DEMO-BASLAT.bat` çalıştırın.
+
+### Elle kurulum (geliştirici)
+
+.NET 10 SDK, PHP 8.3, MySQL 8.4 ve Python 3.10+ (`pip install -r requirements-demo.txt`) kurulu olmalıdır. PHP ve MySQL bulunamazsa yolları `HELPNEST_PHP` ve `HELPNEST_MYSQLD` ortam değişkenleriyle verilir.
 
 ```powershell
 git clone https://github.com/UmutKaanBori/HelpNest.git
 cd HelpNest
-pip install pillow numpy
-powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo-kur.ps1 -Baglanmadan
+powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo-kur.ps1 -Sifirla -Baglanmadan
 ```
 
-Kurulum WordPress, WooCommerce ve e5 anlam modelini (~118 MB) kendisi indirir, örnek mağazayı oluşturur. `requirements.txt` yalnızca model eğitimi içindir. Demoyu baştan kurmak için aynı komuta `-Sifirla` ekleyin (yerel demo mağazası silinir).
-
-Yerel dil modelini kullanmak için **`pencere-2-yerel-model.bat`** dosyasını bir kez çalıştırıp indirmenin (~2,3 GB) bitmesini bekleyin. Model olmadan da HelpNest çalışır.
+`-Baglanmadan` mağazayı HelpNest'e bağlamadan bırakır: `manav` hesabı hazır gelmez, [Mağazayı Bağlama](#mağazayı-bağlama) adımlarında açılır.
 
 İsteğe bağlı durum kaydetme/geri yükleme:
 
@@ -60,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File tools\wp-dev\sunum-durumu.ps1 -GeriYukl
 
 ## Çalıştırma
 
-Proje klasöründe **`baslat.bat`** dosyasını çalıştırın. NestLM (`8080`, hazır olunca uyarı verir), WordPress (`8090`) ve HelpNest (`5095`) başlar; mağaza, WordPress yönetim paneli ve HelpNest paneli tarayıcıda açılır.
+`KUR-HEPSI.bat` ile kurduysanız `DEMO-BASLAT.bat` kullanın. Elle kurulumda proje klasöründe **`baslat.bat`** dosyasını çalıştırın. NestLM (`8080`, hazır olunca uyarı verir), WordPress (`8090`) ve HelpNest (`5095`) başlar; mağaza, WordPress yönetim paneli ve HelpNest paneli tarayıcıda açılır.
 
 Durdurmak için: `baslat.bat durdur` (NestLM penceresini ayrıca kapatın).
 
@@ -68,11 +61,13 @@ Durdurmak için: `baslat.bat durdur` (NestLM penceresini ayrıca kapatın).
 | --- | --- |
 | http://127.0.0.1:8090 | Mağaza |
 | http://127.0.0.1:8090/wp-admin/ | WordPress yönetimi (`admin` / `admin123`) |
-| http://127.0.0.1:5095 | HelpNest paneli (hesabı aşağıdaki bağlama adımında siz açarsınız) |
+| http://127.0.0.1:5095 | HelpNest paneli (`manav` / `manav123`) |
 
 Demo müşteri hesapları: `musteri1` … `musteri5` / `musteri123` · Kuponlar: `HOSGELDIN25`, `KAL30`
 
 ## Mağazayı Bağlama
+
+`KUR-HEPSI.bat` bu adımları kendisi yapar; aşağıdakiler elle kurulum içindir.
 
 1. **WordPress → HelpNest → Kurulum:** `http://127.0.0.1:5095` ve işlem seviyesini (`return_request`) seçip **HelpNest'e bağlan**'a basın.
 2. Açılan ekranda mağaza sahibi hesabı açıp bağlantıyı onaylayın.

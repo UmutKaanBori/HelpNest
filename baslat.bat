@@ -9,6 +9,12 @@ set DOTNET_CLI_TELEMETRY_OPTOUT=1
 set DOTNET_NOLOGO=1
 if exist "%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe" set "PATH=%LOCALAPPDATA%\Microsoft\dotnet;%PATH%"
 
+rem KUR-HEPSI.bat ile kurulduysa her sey bu klasorun icindedir: ayni kurulumun baslaticisi kullanilir.
+if exist "%~dp0araclar\kurulum-tamam.txt" (
+  if /i "%~1"=="durdur" (call "%~dp0DEMO-DURDUR.bat") else (call "%~dp0DEMO-BASLAT.bat")
+  exit /b
+)
+
 if /i "%~1"=="durdur" (
   powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\wp-dev\demo\helpnest-baslat.ps1" -Durdur
   powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\wp-dev\baslat.ps1" -Durdur
@@ -17,8 +23,8 @@ if /i "%~1"=="durdur" (
 )
 
 if not exist "%USERPROFILE%\wp-helpnest\site\wp-config.php" (
-  echo Yerel WordPress kurulu degil. Once bir kez, internet varken calistirin:
-  echo   powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo-kur.ps1 -Sifirla -Baglanmadan
+  echo Demo henuz kurulmamis. Once bir kez, internet varken KUR-HEPSI.bat dosyasina cift tiklayin.
+  echo WordPress, PHP, MySQL, .NET ve Python bu klasorun icine kurulur ^(yaklasik 1 GB, 15-25 dakika^).
   pause
   exit /b 1
 )
