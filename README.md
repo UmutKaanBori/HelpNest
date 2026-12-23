@@ -20,17 +20,17 @@ WordPress + WooCommerce (:8090) ── imzalı istek ──► HelpNest (.NET 10
 ## Gereksinimler
 
 - Windows 10/11 x64, PowerShell
-- İlk kurulum için internet (yaklaşık 1 GB) ve birkaç GB boş disk alanı
+- İlk kurulum için internet (yaklaşık 3,5 GB indirme; 2,5 GB'ı NestLM) ve 10 GB boş disk alanı
 
-Gerisini (.NET 10, PHP 8.3, MySQL 8.4, Python, WordPress, WooCommerce, e5 arama modeli) `KUR-HEPSI.bat` proje klasörünün içine kurar. Yalnızca Visual C++ çalışma kitaplığı eksikse Windows'a kurulur ve yönetici izni istenebilir.
+Gerisini (.NET 10, PHP 8.3, MySQL 8.4, Python, WordPress, WooCommerce, e5 arama modeli, NestLM) `KUR-HEPSI.bat` proje klasörünün içine kurar. Yalnızca Visual C++ çalışma kitaplığı eksikse Windows'a kurulur ve yönetici izni istenebilir.
 
 ## Kurulum (bir kez, internet varken)
 
 1. Projeyi indirip `C:\HelpNest` gibi kısa bir yola çıkarın.
-2. **`KUR-HEPSI.bat`** dosyasına çift tıklayın (yaklaşık 15-25 dakika). Bitince mağaza açık, HelpNest'e bağlı ve demo hesapları hazır olur: http://127.0.0.1:8090
+2. **`KUR-HEPSI.bat`** dosyasına çift tıklayın (15-25 dakika, artı NestLM indirme süresi). Bitince mağaza açık, HelpNest'e bağlı ve demo hesapları hazır olur: http://127.0.0.1:8090
 3. Sonraki açılışlarda **`DEMO-BASLAT.bat`**, kapatmak için **`DEMO-DURDUR.bat`** kullanın.
 
-Bu kurulum NestLM'i (isteğe bağlı büyük dil modeli) içermez; sistem onsuz da çalışır.
+NestLM (yerel dil modeli) isteğe bağlıdır. İndirmeden kurmak için `KUR-HEPSI.bat -NestLMsiz` çalıştırın; sonradan eklemek için `pencere-2-yerel-model.bat` dosyasını açın. Model indirilmişse `DEMO-BASLAT.bat` onu da açar.
 
 ### Elle kurulum (geliştirici)
 
@@ -71,7 +71,7 @@ Demo müşteri hesapları: `musteri1` … `musteri5` / `musteri123` · Kuponlar:
 
 1. **WordPress → HelpNest → Kurulum:** `http://127.0.0.1:5095` ve işlem seviyesini (`return_request`) seçip **HelpNest'e bağlan**'a basın.
 2. Açılan ekranda mağaza sahibi hesabı açıp bağlantıyı onaylayın.
-3. [`output/pdf/Manaviniz_Magaza_Politikasi.pdf`](output/pdf/Manaviniz_Magaza_Politikasi.pdf) dosyasını yükleyip kuralları onaylayın.
+3. [`output/pdf/GaziManav_Magaza_Politikasi.pdf`](output/pdf/GaziManav_Magaza_Politikasi.pdf) dosyasını yükleyip kuralları onaylayın.
 4. Widget'ı etkinleştirin, ürün sınıflarını kaydedin ve **Siteyi öğren**'i çalıştırın.
 
 ## Testler
