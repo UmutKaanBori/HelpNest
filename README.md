@@ -39,6 +39,8 @@ Mağazaya `musteri1` ile girip sağ alttaki **Destek** düğmesini açın:
 | `paketim hâlâ ortada yok` | Dolaylı cümleyi yerel dil modeli (NestLM) yorumlar, sipariş durumunu gösterir |
 | `domatesler ezik geldi` | Fotoğraflı iade formunu açar; görüntü modeli ürünü ve bozulmayı denetler |
 
+![Sohbetten verilen siparişin onayı](docs/img/siparis-onayi.jpg)
+
 Mağaza sahibi tarafı için WordPress yönetiminde **HelpNest** menüsüne bakın: iade talepleri, içgörüler ve model başarıları. Ayrıntılı anlatım: [KULLANIM-KILAVUZU.md](KULLANIM-KILAVUZU.md)
 
 ## Sorun olursa
