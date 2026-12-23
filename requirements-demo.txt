@@ -1,0 +1,10 @@
+# Demo sitesini kurmak ve modelleri eğitmek için (tools/kur/kur-hepsi.ps1). Sunucu çalışması için Python gerekmez.
+numpy
+scipy
+scikit-learn
+onnx
+onnxruntime
+skl2onnx
+tokenizers
+pillow
+playwright
