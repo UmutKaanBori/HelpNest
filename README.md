@@ -62,7 +62,7 @@ Fotoğraflı iade yalnızca **Tamamlandı** durumundaki siparişler için açıl
 
 Müşteri ve yönetici oturumları aynı tarayıcıda birlikte açık kalabilir.
 
-Mağaza sahibi tarafı için WordPress yönetiminde **HelpNest** menüsüne bakın: iade talepleri, içgörüler ve model başarıları. Ayrıntılı anlatım: [KULLANIM-KILAVUZU.md](KULLANIM-KILAVUZU.md)
+Mağaza sahibi tarafı için WordPress yönetiminde **HelpNest** menüsüne bakın: iade talepleri, içgörüler ve model başarıları.
 
 ## Sorun olursa
 
@@ -93,3 +93,7 @@ flowchart LR
 - **Önce hızlı katman:** Her mesajı kurallar ve küçük niyet modeli karşılar. NestLM yalnızca dolaylı ifadelerde yedek olarak devreye girer.
 - **İşlem onayla başlar:** Sipariş ve adres değişikliği müşteri onayı olmadan yapılmaz. Şüpheli iade fotoğrafları mağaza sahibine düşer.
 - **Her şey yerelde:** Modeller bu bilgisayarda çalışır, mesajlar dışarı gönderilmez.
+
+## Kullanım kılavuzu
+
+Müşteri ve mağaza sahibi ekranlarının ayrıntılı anlatımı: [KULLANIM-KILAVUZU.md](KULLANIM-KILAVUZU.md)
