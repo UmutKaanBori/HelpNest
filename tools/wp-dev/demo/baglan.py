@@ -37,7 +37,7 @@ with sync_playwright() as p:
     page.wait_for_function("() => document.querySelector('#helpnest-setup-status').innerText.includes('HN-')", timeout=90000)
     page.fill("#helpnest-widget-form input[name=greeting]", "Merhaba, Gazi Manav destek asistanı burada. Kargo, iade ve ürünler hakkında sorabilirsiniz.")
     page.click("#helpnest-widget-form button[type=submit]")
-    page.wait_for_function("() => document.querySelector('#helpnest-widget-form .helpnest-msg').textContent.includes('Kaydedildi')")
+    page.wait_for_function("() => /kaydedildi/i.test(document.querySelector('#helpnest-widget-form .helpnest-msg').textContent)")
     page.check("input[name=enabled]"); page.click(".helpnest-inline input[type=submit]"); page.wait_for_url(re.compile(r".*helpnest_notice=saved.*"))
     page.wait_for_selector("#hn-classes select[data-id]", timeout=90000)
     page.click("#hn-classes button[type=submit]"); page.wait_for_function("() => document.querySelector('#hn-classes .helpnest-msg')?.textContent.includes('Kaydedildi')", timeout=60000)
