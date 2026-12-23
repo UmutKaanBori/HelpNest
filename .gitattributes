@@ -12,5 +12,4 @@ model/** -text
 *.gguf -text linguist-vendored
 *.nupkg linguist-vendored
 *.dll linguist-vendored
-local_nuget/** linguist-vendored
 model/** linguist-vendored

@@ -12,7 +12,7 @@ param([switch]$Sifirla, [int]$SiparisSayisi = 0, [switch]$RastgeleSifre, [switch
 # İnternetsiz sunum kolaylığı: varsayılan olarak basit, sabit şifreler (yalnızca bu bilgisayardaki demo içindir; internete açık bir sitede kullanmayın).
 # -RastgeleSifre verilirse hepsi rastgele üretilir.
 $Basit = -not $RastgeleSifre
-$AdminSifre = 'admin123'; $MusteriSifre = 'musteri123'; $SahipKullanici = 'manav'; $SahipSifre = 'manav123'
+$AdminSifre = 'admin123'; $MusteriSifre = 'musteri123'; $SahipKullanici = 'admin'; $SahipSifre = 'admin123'
 . "$PSScriptRoot\ortak.ps1"
 $total = [Diagnostics.Stopwatch]::StartNew(); $steps = [ordered]@{}
 function Step([string]$name, [scriptblock]$body) { $sw = [Diagnostics.Stopwatch]::StartNew(); Write-Host "== $name"; & $body; $steps[$name] = [math]::Round($sw.Elapsed.TotalSeconds, 1) }

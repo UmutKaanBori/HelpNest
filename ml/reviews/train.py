@@ -156,7 +156,7 @@ def main():
     (HERE / "results.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     from registry import register
     register("review-model", chosen["version"], "review-analysis", mpath, "yorum metni → duygu (3 sınıf) + konu (7 etiket)", {"selected": best, "test": res[best]["test"], "baseline_test": res["sozluk"]["test"], "synthetic": True},
-             "ml/reviews/make_data.py", "ml/reviews/RAPOR.md", classes=SENT)
+             "ml/reviews/make_data.py", "ml/README.md", classes=SENT)
     for m in ("sozluk", "tfidf_lr", "e5_lr"):
         t = res[m]["test"]; print(f"{m:9s} TEST duygu makro F1 {t['sentiment_macro_f1']}  konu mikro {t['topic_micro_f1']} makro {t['topic_macro_f1']}   (dev {res[m]['dev']['sentiment_macro_f1']}/{res[m]['dev']['topic_micro_f1']})")
     print("seçilen:", best)

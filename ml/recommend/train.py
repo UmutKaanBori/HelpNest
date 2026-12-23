@@ -167,7 +167,7 @@ def main():
         entry = {"name": "recommend-assoc", "version": out["version"], "task": "recommendation", "status": "active",
                  "file": Path(a.out).resolve().relative_to(ROOT).as_posix(), "input": "sepetteki ürün anahtarları (sku)", "classes": [],
                  "metrics": {"test": res, "method": best["method"], "min_count": best["min_count"], "synthetic": source["synthetic"]},
-                 "data_card": "ml/data/DATA_CARD.md", "model_card": "ml/recommend/RAPOR.md", "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                 "data_card": "ml/data/DATA_CARD.md", "model_card": "ml/README.md", "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
                  "sha256": hashlib.sha256(raw).hexdigest(), "size_bytes": len(raw)}
         # Kayıt defterinin geri kalanı olduğu gibi kalsın: yalnızca bu girdinin metni değiştirilir/eklenir.
         raw_text = reg_path.read_bytes().decode("utf-8"); crlf = "\r\n" in raw_text; text = raw_text.replace("\r\n", "\n")

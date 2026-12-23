@@ -6,7 +6,7 @@ namespace HelpNestApp;
 /// <summary>
 /// İade kötüye kullanımı uyarıları (eklenti seti Prompt 04). **Uyarı sistemidir, karar sistemi değildir:** talebin durumunu
 /// değiştirmez, müşteriye gösterilmez, müşteri etiketlenmez/kara listeye alınmaz; yalnızca mağaza sahibi ve temsilci görür.
-/// Yöntem ve eşikler ml/fraud/RAPOR.md'deki ölçümle (dev bölümü, sentetik veri) seçildi.
+/// Yöntem ve eşikler ml/fraud ölçümüyle (dev bölümü, sentetik veri) seçildi.
 /// </summary>
 public static class WooReturnAlerts
 {

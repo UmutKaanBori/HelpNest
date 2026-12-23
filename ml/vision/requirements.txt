@@ -1,0 +1,6 @@
+# Only for offline model training, augmentation and ONNX export. No Python runtime server.
+ultralytics
+onnx
+numpy
+opencv-python
+pillow

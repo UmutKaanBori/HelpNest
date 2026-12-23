@@ -1,6 +1,10 @@
-# Only for offline model training, augmentation and ONNX export. No Python runtime server.
-ultralytics
-onnx
+# Demo sitesini kurmak ve modelleri eğitmek için (tools/kur/kur-hepsi.ps1). Sunucu çalışması için Python gerekmez.
 numpy
-opencv-python
+scipy
+scikit-learn
+onnx
+onnxruntime
+skl2onnx
+tokenizers
 pillow
+playwright

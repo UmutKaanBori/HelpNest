@@ -1,6 +1,75 @@
 # HelpNest
 
-HelpNest, WooCommerce mağazaları için **yerel ve internetsiz** çalışan Türkçe müşteri destek asistanıdır. Örnek **Manavınız** mağazası (yerel WordPress + WooCommerce, demo bakiye) üzerinde çalışır.
+HelpNest, WooCommerce mağazaları için **yerel ve internetsiz** çalışan Türkçe müşteri destek asistanıdır. Bu depo, asistanı **Gazi Manav** adlı örnek mağazayla birlikte kurar. Mağazadaki siparişler, yorumlar ve bakiyeler örnek veridir; gerçek ödeme alınmaz.
+
+![Gazi Manav mağazasında HelpNest sohbeti: müşteri tek mesajla sepet oluşturuyor](docs/img/magaza-sohbet.jpg)
+
+## Kurulum ve çalıştırma
+
+**Gerekenler:** Windows 10/11 (x64), ilk kurulumda internet (yaklaşık 3,5 GB indirme) ve 10 GB boş disk alanı. Başka bir program kurmanız gerekmez.
+
+1. Bu sayfada **Code → Download ZIP** ile projeyi indirin ve `C:\HelpNest` gibi kısa bir klasöre çıkarın.
+2. **`KUR-HEPSI.bat`** dosyasına çift tıklayın. Kurulum 15-25 dakika, artı NestLM dil modelinin indirme süresi kadar sürer. Windows uyarı gösterirse **Ek bilgi → Yine de çalıştır** deyin; yönetici izni isterse onaylayın.
+3. Kurulum bitince mağaza hazırdır: http://127.0.0.1:8090
+
+**Sohbet penceresi (widget) siteye entegre gelir.** Kurulum HelpNest eklentisini etkinleştirir, mağazayı HelpNest'e bağlar, politika belgesini yükler ve sağ alttaki **Destek** düğmesini açar. Kod eklemeniz, anahtar girmeniz veya ayar yapmanız gerekmez.
+
+| Sonraki kullanımlarda | Dosya |
+| --- | --- |
+| Başlatmak | **`baslat.bat`** |
+| Kapatmak | **`durdur.bat`** |
+
+Kurulumdan sonra internet gerekmez. .NET, PHP, MySQL, Python ve WordPress proje klasörünün içine kurulur; kaldırmak için `durdur.bat` çalıştırıp klasörü silin. Yalnızca Visual C++ çalışma kitaplığı eksikse Windows'a kurulur.
+
+## Giriş bilgileri
+
+| Ekran | Adres | Kullanıcı | Şifre |
+| --- | --- | --- | --- |
+| Mağaza (müşteri) | http://127.0.0.1:8090 | `musteri1` … `musteri5` | `musteri123` |
+| WordPress yönetimi | http://127.0.0.1:8090/wp-admin/ | `admin` | `admin123` |
+| HelpNest paneli | http://127.0.0.1:5095 | `admin` | `admin123` |
+
+## Ne deneyebilirsiniz?
+
+Mağazaya `musteri1` ile girip sağ alttaki **Destek** düğmesini açın:
+
+| Yazın | Ne olur |
+| --- | --- |
+| `kargo ücreti ne kadar` | Mağazanın kurallarına göre cevap verir |
+| `2 kilo muz ve 2 kilo elma istiyorum` | Fiyatlı sepeti gösterir ve siparişi başlatır (adımlar aşağıda) |
+| `salata için ne alayım` | Ürün önerir, sohbetten sepete eklenir |
+| `paketim hâlâ ortada yok` | Dolaylı cümleyi yerel dil modeli (NestLM) yorumlar, sipariş durumunu gösterir |
+| `domatesler ezik geldi` | Fotoğraflı iade formunu açar; görüntü modeli ürünü ve bozulmayı denetler |
+
+### Baştan sona bir sipariş
+
+**Müşteri olarak, sohbetten:**
+
+1. `musteri1` ile giriş yapın, **Destek** düğmesine basıp `2 kilo muz ve 2 kilo elma istiyorum` yazın. Asistan fiyatlı sepeti gösterir.
+2. Başka ürün istemiyorsanız `yok` yazın.
+3. Teslimat adresinizi yazın. Hesapta kayıtlı adres varsa asistan onu gösterir.
+4. Özeti kontrol edip `evet` yazın. Sipariş numarası gelir ve tutar demo bakiyeden düşer.
+
+![Sohbetten verilen siparişin onayı](docs/img/siparis-onayi.jpg)
+
+**Mağaza sahibi olarak, WooCommerce'ten:**
+
+1. WordPress yönetimine `admin` ile girin ve **WooCommerce → Siparişler** sayfasını açın. Yeni sipariş **Hazırlanıyor** durumundadır.
+2. Sipariş numarasına tıklayın, **Durum** alanını **Tamamlandı** yapın ve sağdaki **Güncelle** (Update) düğmesine basın.
+3. Müşteri sohbetinde `siparişim nerede` yazın. Asistan siparişin artık **Tamamlandı** olduğunu söyler.
+
+Fotoğraflı iade yalnızca **Tamamlandı** durumundaki siparişler için açılır. Siparişi tamamladıktan sonra sohbete `muzlar çürük geldi` yazıp bir fotoğraf yükleyerek iadeyi de deneyebilirsiniz.
+
+Müşteri ve yönetici oturumları aynı tarayıcıda birlikte açık kalabilir.
+
+Mağaza sahibi tarafı için WordPress yönetiminde **HelpNest** menüsüne bakın: iade talepleri, içgörüler ve model başarıları.
+
+## Sorun olursa
+
+- **Kurulum yarıda kaldı:** `KUR-HEPSI.bat` dosyasını tekrar çalıştırın, tamamlanan adımlar atlanır. Ayrıntı `araclar\kur.log` dosyasındadır.
+- **Port dolu uyarısı:** 3307, 5095, 8010, 8080, 8090 ve 8092 numaralı portlar kullanılır. Önce `durdur.bat` çalıştırın.
+- **NestLM indirilemedi:** HelpNest onsuz da çalışır. Sonradan indirmek için `pencere-2-yerel-model.bat` dosyasını açın.
+- **İlk cevap yavaş:** Başlattıktan sonra yaklaşık 30 saniye bekleyin.
 
 ## Özellikler
 
@@ -10,88 +79,21 @@ HelpNest, WooCommerce mağazaları için **yerel ve internetsiz** çalışan Tü
 
 ## Mimari
 
-```
-WordPress + WooCommerce (:8090) ── imzalı istek ──► HelpNest (.NET 10, :5095)
-  └─ helpnest eklentisi (widget, sepet, iade)         ├─ Sohbet: kurallar + niyet + BM25/e5
-                                                      ├─ ONNX: tazelik, talep tahmini, öneri
-                       NestLM (llama.cpp, :8080) ◄────┘ yerel dil modeli (isteğe bağlı)
-```
-
-## Gereksinimler
-
-- Windows 10/11 x64, PowerShell
-- İlk kurulum için internet (yaklaşık 3,5 GB indirme; 2,5 GB'ı NestLM) ve 10 GB boş disk alanı
-
-Gerisini (.NET 10, PHP 8.3, MySQL 8.4, Python, WordPress, WooCommerce, e5 arama modeli, NestLM) `KUR-HEPSI.bat` proje klasörünün içine kurar. Yalnızca Visual C++ çalışma kitaplığı eksikse Windows'a kurulur ve yönetici izni istenebilir.
-
-## Kurulum (bir kez, internet varken)
-
-1. Projeyi indirip `C:\HelpNest` gibi kısa bir yola çıkarın.
-2. **`KUR-HEPSI.bat`** dosyasına çift tıklayın (15-25 dakika, artı NestLM indirme süresi). Bitince mağaza açık, HelpNest'e bağlı ve demo hesapları hazır olur: http://127.0.0.1:8090
-3. Sonraki açılışlarda **`DEMO-BASLAT.bat`**, kapatmak için **`DEMO-DURDUR.bat`** kullanın.
-
-NestLM (yerel dil modeli) isteğe bağlıdır. İndirmeden kurmak için `KUR-HEPSI.bat -NestLMsiz` çalıştırın; sonradan eklemek için `pencere-2-yerel-model.bat` dosyasını açın. Model indirilmişse `DEMO-BASLAT.bat` onu da açar.
-
-### Elle kurulum (geliştirici)
-
-.NET 10 SDK, PHP 8.3, MySQL 8.4 ve Python 3.10+ (`pip install -r requirements-demo.txt`) kurulu olmalıdır. PHP ve MySQL bulunamazsa yolları `HELPNEST_PHP` ve `HELPNEST_MYSQLD` ortam değişkenleriyle verilir.
-
-```powershell
-git clone https://github.com/UmutKaanBori/HelpNest.git
-cd HelpNest
-powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo-kur.ps1 -Sifirla -Baglanmadan
+```mermaid
+flowchart LR
+    M[Müşteri] --> W["WordPress + WooCommerce (8090)<br/>HelpNest eklentisi: sohbet, sepet, iade"]
+    W -- imzalı istek --> H["HelpNest sunucusu (5095)<br/>C# / .NET 10"]
+    H --> K["Kurallar ve niyet modeli<br/>TF-IDF + lojistik regresyon"]
+    K -- işlem bulunamazsa --> N["NestLM (8080)<br/>Qwen3-4B + QLoRA, llama.cpp"]
+    H --> B["Bilgi arama<br/>BM25 + e5, politika PDF'i ve site sayfaları"]
+    H --> G["Görüntü modeli<br/>YOLO, ONNX: ürün ve bozulma"]
+    H --> T["Talep tahmini ve ürün önerisi"]
 ```
 
-`-Baglanmadan` mağazayı HelpNest'e bağlamadan bırakır: `manav` hesabı hazır gelmez, [Mağazayı Bağlama](#mağazayı-bağlama) adımlarında açılır.
+- **Önce hızlı katman:** Her mesajı kurallar ve küçük niyet modeli karşılar. NestLM yalnızca dolaylı ifadelerde yedek olarak devreye girer.
+- **İşlem onayla başlar:** Sipariş ve adres değişikliği müşteri onayı olmadan yapılmaz. Şüpheli iade fotoğrafları mağaza sahibine düşer.
+- **Her şey yerelde:** Modeller bu bilgisayarda çalışır, mesajlar dışarı gönderilmez.
 
-İsteğe bağlı durum kaydetme/geri yükleme:
+## Kullanım kılavuzu
 
-```powershell
-powershell -ExecutionPolicy Bypass -File tools\wp-dev\sunum-durumu.ps1 -Kaydet
-powershell -ExecutionPolicy Bypass -File tools\wp-dev\sunum-durumu.ps1 -GeriYukle
-```
-
-## Çalıştırma
-
-`KUR-HEPSI.bat` ile kurduysanız `DEMO-BASLAT.bat` kullanın. Elle kurulumda proje klasöründe **`baslat.bat`** dosyasını çalıştırın. NestLM (`8080`, hazır olunca uyarı verir), WordPress (`8090`) ve HelpNest (`5095`) başlar; mağaza, WordPress yönetim paneli ve HelpNest paneli tarayıcıda açılır.
-
-Durdurmak için: `baslat.bat durdur` (NestLM penceresini ayrıca kapatın).
-
-| Adres | Açıklama |
-| --- | --- |
-| http://127.0.0.1:8090 | Mağaza |
-| http://127.0.0.1:8090/wp-admin/ | WordPress yönetimi (`admin` / `admin123`) |
-| http://127.0.0.1:5095 | HelpNest paneli (`manav` / `manav123`) |
-
-Demo müşteri hesapları: `musteri1` … `musteri5` / `musteri123` · Kuponlar: `HOSGELDIN25`, `KAL30`
-
-## Mağazayı Bağlama
-
-`KUR-HEPSI.bat` bu adımları kendisi yapar; aşağıdakiler elle kurulum içindir.
-
-1. **WordPress → HelpNest → Kurulum:** `http://127.0.0.1:5095` ve işlem seviyesini (`return_request`) seçip **HelpNest'e bağlan**'a basın.
-2. Açılan ekranda mağaza sahibi hesabı açıp bağlantıyı onaylayın.
-3. [`output/pdf/GaziManav_Magaza_Politikasi.pdf`](output/pdf/GaziManav_Magaza_Politikasi.pdf) dosyasını yükleyip kuralları onaylayın.
-4. Widget'ı etkinleştirin, ürün sınıflarını kaydedin ve **Siteyi öğren**'i çalıştırın.
-
-## Testler
-
-```powershell
-dotnet build HelpNest/HelpNest.csproj --disable-build-servers
-dotnet run --project tests/IntegrationTests.csproj --disable-build-servers -- --chatfix
-dotnet run --project tests/IntegrationTests.csproj --disable-build-servers -- --chatcart
-dotnet run --project tests/IntegrationTests.csproj --disable-build-servers -- --wooreturns
-dotnet run --project tests/IntegrationTests.csproj --disable-build-servers -- --smoke
-php tests/php/plugin-tests.php
-```
-
-## Klasörler
-
-| Klasör | İçerik |
-| --- | --- |
-| [`HelpNest/`](HelpNest/) | ASP.NET Core uygulaması, API'ler, sohbet, görsel/ML çıkarım ve arayüz (`wwwroot/`) |
-| [`adapters/woocommerce-plugin/`](adapters/woocommerce-plugin/) | WordPress/WooCommerce eklentisi |
-| [`tools/wp-dev/`](tools/wp-dev/) | Yerel kurulum, demo mağaza ve başlatma betikleri |
-| [`model/`](model/) · [`ml/`](ml/) · [`llm_training/`](llm_training/) | Eğitilmiş modeller, eğitim betikleri ve NestLM QLoRA |
-| [`tests/`](tests/) · [`eval/`](eval/) | Entegrasyon, duman, eklenti testleri ve değerlendirme verileri |
-| [`docs/`](docs/) | Sunum senaryosu, deney raporu ve güvenlik belgeleri |
+Müşteri ve mağaza sahibi ekranlarının ayrıntılı anlatımı: [KULLANIM-KILAVUZU.md](KULLANIM-KILAVUZU.md)

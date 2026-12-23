@@ -24,12 +24,12 @@ function Kontrol([string]$ad) { if ($LASTEXITCODE -ne 0) { throw "$ad başarıs�
 try {
     $isaret = "$Araclar\kurulum-tamam.txt"
     if ((Test-Path $isaret) -and -not $Yeniden) {
-        Write-Host 'Kurulum zaten yapılmış. Başlatmak için DEMO-BASLAT.bat. Sıfırdan kurmak için: KUR-HEPSI.bat -Yeniden' -ForegroundColor Yellow
+        Write-Host 'Kurulum zaten yapılmış. Başlatmak için baslat.bat. Sıfırdan kurmak için: KUR-HEPSI.bat -Yeniden' -ForegroundColor Yellow
         return
     }
     # Port çakışması: bu kurulum 3307, 8090, 8092, 5095 ve 8010'u kullanır.
     $busy = 3307, 8090, 8092, 5095, 8010 | Where-Object { Get-NetTCPConnection -LocalPort $_ -State Listen -ErrorAction SilentlyContinue }
-    if ($busy -and -not $Yeniden) { Write-Host "Uyarı: şu portlar dolu: $($busy -join ', '). Daha önce başlatılmış bir demo ise DEMO-DURDUR.bat çalıştırın." -ForegroundColor Yellow }
+    if ($busy -and -not $Yeniden) { Write-Host "Uyarı: şu portlar dolu: $($busy -join ', '). Daha önce başlatılmış bir demo ise durdur.bat çalıştırın." -ForegroundColor Yellow }
 
     Adim '1/9 Visual C++ çalışma kitaplığı (MySQL ve PHP için)' {
         $vc = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64' -ErrorAction SilentlyContinue
@@ -82,7 +82,7 @@ try {
         if (-not (Test-Path "$Repo\.venv\Scripts\python.exe")) { & "$Araclar\python\python.exe" -m venv "$Repo\.venv"; Kontrol 'venv' }
         $py = "$Repo\.venv\Scripts\python.exe"
         & $py -m pip install --upgrade pip --quiet; Kontrol 'pip'
-        & $py -m pip install -r "$Repo\requirements-demo.txt" --quiet; Kontrol 'pip install'
+        & $py -m pip install -r "$Repo\requirements.txt" --quiet; Kontrol 'pip install'
     }
     Adim '6/9 e5 dil modeli (~135 MB) ve HelpNest derlemesi' {
         $py = "$Repo\.venv\Scripts\python.exe"
@@ -113,7 +113,7 @@ try {
     Write-Host ("`nKurulum tamam ({0:N0} dk)." -f $sw.Elapsed.TotalMinutes) -ForegroundColor Green
     if (-not $NestLMsiz) { Start-NestLM }
     Write-Host 'Site: http://127.0.0.1:8090   HelpNest: http://127.0.0.1:5095'
-    Write-Host 'Hesaplar: .test-runs\wp-demo-hesaplar.txt   Sonraki açılışlarda: DEMO-BASLAT.bat'
+    Write-Host 'Hesaplar: .test-runs\wp-demo-hesaplar.txt   Sonraki açılışlarda: baslat.bat'
 } catch {
     Write-Host "`nHATA: $_" -ForegroundColor Red
     Write-Host "Ayrıntı: $Araclar\kur.log. Düzeltip KUR-HEPSI.bat'ı tekrar çalıştırabilirsiniz (tamamlanan adımlar atlanır)." -ForegroundColor Red

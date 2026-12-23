@@ -107,7 +107,7 @@ with sync_playwright() as p:
     check(True, "policy PDF uploaded through the WordPress REST proxy; widget key opened")
     page.fill("#helpnest-widget-form input[name=greeting]", "Merhaba, E2E Manav destek asistanı burada.")
     page.click("#helpnest-widget-form button[type=submit]")
-    page.wait_for_function("() => document.querySelector('#helpnest-widget-form .helpnest-msg').textContent.includes('Kaydedildi')")
+    page.wait_for_function("() => /kaydedildi/i.test(document.querySelector('#helpnest-widget-form .helpnest-msg').textContent)")
     page.check("input[name=enabled]"); page.click(".helpnest-inline input[type=submit]")
     page.wait_for_url(re.compile(r".*helpnest_notice=saved.*"))
     page.screenshot(path=str(out / "3-kurulum-bagli.png"), full_page=True)

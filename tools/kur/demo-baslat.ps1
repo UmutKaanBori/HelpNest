@@ -1,4 +1,4 @@
-﻿# Kurulu demo sistemi baştan sona başlatır: MySQL (3307), WordPress (8090, 8092), NestLM (8080, indirildiyse), HelpNest (5095, 8010). DEMO-BASLAT.bat çağırır.
+﻿# Kurulu demo sistemi baştan sona başlatır: MySQL (3307), WordPress (8090, 8092), NestLM (8080, indirildiyse), HelpNest (5095, 8010). baslat.bat çağırır.
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\ortam.ps1"
 if (-not (Test-Path "$Araclar\kurulum-tamam.txt")) { Write-Host 'Önce KUR-HEPSI.bat ile kurulum yapılmalı.' -ForegroundColor Red; exit 1 }
@@ -16,7 +16,7 @@ try {
     Write-Host "  WordPress yönetimi    : $WpUrl/wp-admin   (kullanıcı: admin)"
     Write-Host '  HelpNest paneli       : http://127.0.0.1:5095'
     Write-Host '  Hesaplar ve şifreler  :' (Join-Path $Repo '.test-runs\wp-demo-hesaplar.txt')
-    Write-Host '  Durdurmak için        : DEMO-DURDUR.bat'
+    Write-Host '  Durdurmak için        : durdur.bat'
     Start-Process "$WpUrl/"; Start-Process "$WpUrl/wp-admin"
 } catch {
     Write-Host "HATA: $_" -ForegroundColor Red; exit 1

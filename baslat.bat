@@ -11,7 +11,9 @@ if exist "%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe" set "PATH=%LOCALAPPDATA%\M
 
 rem KUR-HEPSI.bat ile kurulduysa her sey bu klasorun icindedir: ayni kurulumun baslaticisi kullanilir.
 if exist "%~dp0araclar\kurulum-tamam.txt" (
-  if /i "%~1"=="durdur" (call "%~dp0DEMO-DURDUR.bat") else (call "%~dp0DEMO-BASLAT.bat")
+  if /i "%~1"=="durdur" (powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\kur\demo-durdur.ps1") else (powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\kur\demo-baslat.ps1")
+  echo.
+  pause
   exit /b
 )
 

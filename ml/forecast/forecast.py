@@ -182,7 +182,7 @@ def export(days, skus, y, hol, pre, camp, sel_model, alphas, out_dir):
     from registry import register
     res = json.loads((out_dir / "results.json").read_text(encoding="utf-8"))
     register("forecast-hgb", datetime.now().strftime("%Y.%m.%d"), "forecast", mdir / "hgb-poisson.onnx", "12 öznitelik (ml/forecast/forecast.py FEATURES)", {"test": res["test"], "synthetic": True, "horizon_days": "1-7"},
-             "ml/data/DATA_CARD.md", "ml/forecast/RAPOR.md")
+             "ml/data/DATA_CARD.md", "ml/README.md")
     print("dışa aktarıldı:", mdir)
 
 if __name__ == "__main__":

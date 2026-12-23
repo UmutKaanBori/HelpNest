@@ -1,4 +1,4 @@
-"""YOLO sınıflandırma verisi: python augment_train.py dataset/train yeni_train
+"""YOLO sınıflandırma verisi: python ml/vision/augment_train.py dataset/train yeni_train
 
 Önce farklı ürün/çekim gruplarını train, val ve test olarak ayırın. Yalnızca
 train kopyalanır. Değişmemiş val/test ile sınıf bazında sonuçları karşılaştırın.
