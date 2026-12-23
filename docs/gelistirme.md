@@ -12,7 +12,7 @@ cd HelpNest
 powershell -ExecutionPolicy Bypass -File tools\wp-dev\demo-kur.ps1 -Sifirla -Baglanmadan
 ```
 
-`-Baglanmadan` mağazayı HelpNest'e bağlamadan bırakır: `manav` hesabı hazır gelmez, [Mağazayı Bağlama](#mağazayı-bağlama) adımlarında açılır.
+`-Baglanmadan` mağazayı HelpNest'e bağlamadan bırakır: HelpNest hesabı hazır gelmez, [Mağazayı Bağlama](#mağazayı-bağlama) adımlarında açılır.
 
 İsteğe bağlı durum kaydetme/geri yükleme:
 

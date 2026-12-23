@@ -23,7 +23,7 @@ Kurulumdan sonra internet gerekmez. .NET, PHP, MySQL, Python ve WordPress proje 
 | --- | --- | --- | --- |
 | Mağaza (müşteri) | http://127.0.0.1:8090 | `musteri1` … `musteri5` | `musteri123` |
 | WordPress yönetimi | http://127.0.0.1:8090/wp-admin/ | `admin` | `admin123` |
-| HelpNest paneli | http://127.0.0.1:5095 | `manav` | `manav123` |
+| HelpNest paneli | http://127.0.0.1:5095 | `admin` | `admin123` |
 
 ## Ne deneyebilirsiniz?
 
