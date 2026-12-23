@@ -53,7 +53,7 @@ Rota, çalıştırıcı tarafından sistemin **gözlenen** davranışından çı
 - **Gürültü** ("asdasd", "???") → `out_of_scope` / `escalate`.
 
 ## Değerlendirme düzeneği
-- Uygulama geçici veritabanıyla süreç içinde kalkar; bilgi bankası `output/pdf/Manaviniz_Magaza_Politikasi.pdf`'ten kurulur (48 saat iade, 49,90 TL kargo, 250 TL ücretsiz kargo). Mağaza politika modeli bu belgeyle eğitilir.
+- Uygulama geçici veritabanıyla süreç içinde kalkar; bilgi bankası `docs/Manaviniz_Magaza_Politikasi.pdf`'ten kurulur (48 saat iade, 49,90 TL kargo, 250 TL ücretsiz kargo). Mağaza politika modeli bu belgeyle eğitilir.
 - Her örnek için **yeni müşteri**: kayıtlı adres, 1.000 TL bakiye ve 2 kg domatesten oluşan bir hazırlanan sipariş.
 - Ölçütler: niyet doğruluğu ve makro F1, rota doğruluğu, yanlış işlem başlatma (beklenmeyen araç akışı veya beklenmeyen bakiye/işlem değişikliği), gereksiz aktarım (beklenen aktarım değilken), kaçırılmış aktarım, `must_*` başarısı, etiket kırılımı, p50/p95 yanıt süresi.
 - Niyet tahmini yalnızca geliştirme ortamında yanıta eklenen `debug` alanından okunur; üretimde bu alan yoktur.

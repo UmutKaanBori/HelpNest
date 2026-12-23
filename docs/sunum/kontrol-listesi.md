@@ -1,10 +1,10 @@
 # Sunum öncesi kontrol listesi
 
-Senaryo: `docs/sunum-senaryosu.md`. Bilgisayar ölçümü ve kapatılacak programların gerekçesi: `docs/sunum-bilgisayari.md`.
+Senaryo: `docs/sunum/senaryosu.md`. Bilgisayar ölçümü ve kapatılacak programların gerekçesi: `docs/sunum/bilgisayari.md`.
 
 ## Sunumdan 1 saat önce
 - [ ] Güç adaptörü takılı, pil tasarruf modu kapalı. Windows bildirimleri kapalı (Odak yardımı).
-- [ ] **Kapatılacak programlar:** oyunlar ve ekran kartı kullanan her program, gereksiz Chrome/Edge pencereleri, Telegram, Claude masaüstü uygulaması, NVIDIA Overlay, gerekmiyorsa kod düzenleyici.
+- [ ] **Kapatılacak programlar:** oyunlar ve ekran kartı kullanan her program, gereksiz Chrome/Edge pencereleri, mesajlaşma uygulamaları, gerekmiyorsa kod düzenleyici.
 - [ ] İnternet gerekmez. Wi-Fi kapalıyken de çalışmalı (kurulum WordPress'te dış istekleri engeller; `tests/wp-e2e/prova.py` dış isteği engelleyip sayar). Gerçek "ağ kapalı" denemesi **beklemede** (bkz. `DEGISIKLIKLER.md` Prompt 09).
 - [ ] Yedek video USB'de ve bilgisayarda; kaydedilmiş klipler açılıyor.
 
@@ -32,6 +32,6 @@ Senaryo: `docs/sunum-senaryosu.md`. Bilgisayar ölçümü ve kapatılacak progra
 Yönetici bilgileri için ayrıca `.test-runs/wp-admin.txt`.
 
 ## Son kontrol (sunum sabahı)
-- [ ] Prova 3 kez hatasız (`docs/sunum-prova.json`, `basarisiz: 0`).
+- [ ] Prova 3 kez hatasız (`docs/sunum/prova.json`, `basarisiz: 0`).
 - [ ] `engellenen_dis_istek: 0` (sayfalar dışarıya istek yapmıyor).
 - [ ] Yedek video güncel senaryoyla uyumlu.

@@ -3,7 +3,7 @@
 Senaryo: 5 eşzamanlı sohbet (her biri 8 mesaj: politika ve ürün soruları) + 1 fotoğraflı iade analizi (görüntü modeli) aynı anda.
 Önce soğuk başlangıç: sunucu yeni başlatıldıysa ilk sohbet isteği ve ilk görüntü analizi ayrı kaydedilir.
 Örneklenenler (her saniye): bütün işlemlerin çalışma kümesi (RAM), toplam işlemci kullanımı, ekran kartı belleği ve kullanımı (nvidia-smi).
-Kullanım: HelpNest Development'ta çalışırken: python tools/olcum/sunum_yuku.py [--hn http://127.0.0.1:5095] [--photo yol.jpg] [--out docs/sunum-olcum.json]
+Kullanım: HelpNest Development'ta çalışırken: python tools/olcum/sunum_yuku.py [--hn http://127.0.0.1:5095] [--photo yol.jpg] [--out docs/sunum/olcum.json]
 """
 import argparse, json, subprocess, sys, threading, time, urllib.request, uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -12,7 +12,7 @@ from pathlib import Path
 ap = argparse.ArgumentParser()
 ap.add_argument("--hn", default="http://127.0.0.1:5095")
 ap.add_argument("--photo", default=".test-runs/wp-iade/foto1.jpg")
-ap.add_argument("--out", default="docs/sunum-olcum.json")
+ap.add_argument("--out", default="docs/sunum/olcum.json")
 ap.add_argument("--chats", type=int, default=5)
 ap.add_argument("--messages", type=int, default=8)
 a = ap.parse_args()

@@ -8,7 +8,7 @@
 - **Ölçüm sırasında bilgisayarda başka yoğun programlar açıktı** (aşağıda "Ölçüm anındaki durum"); sayılar bu gerçek duruma aittir, temiz bir sunum makinesinde daha iyi olması beklenir.
 
 ## Senaryo ve sonuçlar
-Senaryo: 5 eşzamanlı sohbet (her biri 8 mesaj: politika ve ürün soruları, 40 mesaj) ve aynı anda fotoğraflı iade analizi (3 fotoğraf). Araç: `tools/olcum/sunum_yuku.py`, ham sonuç: `docs/sunum-olcum.json`.
+Senaryo: 5 eşzamanlı sohbet (her biri 8 mesaj: politika ve ürün soruları, 40 mesaj) ve aynı anda fotoğraflı iade analizi (3 fotoğraf). Araç: `tools/olcum/sunum_yuku.py`, ham sonuç: `docs/sunum/olcum.json`.
 
 | Ölçüt | Değer |
 |---|---|
@@ -25,15 +25,15 @@ Senaryo: 5 eşzamanlı sohbet (her biri 8 mesaj: politika ve ürün soruları, 4
 - İlk istekler soğuk olduğu ve makinede başka yoğun programlar çalıştığı için p95 değeri yüksek çıkabilir.
 
 ## Ölçüm anındaki durum (NestLM için kritik)
-- **Ekran kartı belleğinin 6,7–6,8 GB'ı başka programlarca kullanılıyordu ve GPU kullanımı %100'dü.** `nvidia-smi` listesinde bir oyun (Backrooms, ~2,6 GB RAM), Chrome, Telegram, Claude masaüstü uygulaması, Edge WebView ve Windows kabuk süreçleri vardı.
+- **Ekran kartı belleğinin 6,7–6,8 GB'ı başka programlarca kullanılıyordu ve GPU kullanımı %100'dü.** Ekran kartını kullanan başka masaüstü programları açıktı.
 - NestLM Q4_K_M (4B parametre) için kabaca 2,5 GB ağırlık + bağlam belleği gerekir (**tahmin, ölçülmedi**). Ölçüm anında boş GPU belleği yaklaşık 1,3–1,4 GB'dı: **tam GPU yüklemesi (`-ngl 99`) sığmazdı**; sunucu bellek yetersizliğiyle ya başlamaz ya da CPU'ya düşer.
-- RAM: 31,1 GB'tan ölçüm anında yaklaşık 7,9 GB boştu (Chrome 4,7 GB, Kiro 3,4 GB, oyun 2,6 GB, Edge WebView 1,6 GB, Claude 1,4 GB). CPU'da NestLM çalıştırmak için de yeterli, ama başka programlarla rekabet edecektir.
+- RAM: 31,1 GB'tan ölçüm anında yaklaşık 7,9 GB boştu. CPU'da NestLM çalıştırmak için de yeterli, ama başka programlarla rekabet edecektir.
 
 ## Sunumdan önce kapatılması önerilen programlar
-1. **Oyunlar ve ekran kartı kullanan her program** (ölçümde Backrooms açıktı).
+1. **Oyunlar ve ekran kartı kullanan her program**.
 2. Tarayıcı sekmeleri: Chrome ve Edge'de gereksiz pencereler (Chrome tek başına ~4,7 GB RAM + GPU belleği kullanıyordu). Sunumda yalnızca WordPress ve HelpNest sekmeleri açık kalsın.
-3. Mesajlaşma ve yardımcı uygulamalar: Telegram, Claude masaüstü uygulaması ve NVIDIA Overlay gibi arka plan uygulamaları.
-4. Gerekmiyorsa kod düzenleyici (Kiro/VS Code ~3,4 GB RAM).
+3. Mesajlaşma ve yardımcı uygulamalar: arka planda çalışan her şey.
+4. Gerekmiyorsa kod düzenleyici.
 5. Pil tasarruf modunu kapatın, güç adaptörünü takın (ölçümde GPU 79 °C ve 71/72 W sınırındaydı; dizüstü bilgisayarda yüksek ısı GPU hızını kısar).
 
 ## Sunum günü kontrol listesi

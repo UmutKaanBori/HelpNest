@@ -2,8 +2,8 @@
 
 Site: yerel WooCommerce "Manavınız (örnek mağaza)". Veriler (siparişler, yorumlar, sohbet geçmişi) **sentetiktir**; ekranda ve sözlü olarak öyle söylenir.
 Adresler: site `http://127.0.0.1:8090`, WordPress yönetim `http://127.0.0.1:8090/wp-admin`, HelpNest paneli `http://127.0.0.1:5095`.
-Hesaplar ve şifreler `.test-runs/wp-demo-hesaplar.txt` dosyasındadır (git dışı). Hazırlık için `docs/sunum-kontrol-listesi.md`.
-Aynı akışın otomatik provası: `tests/wp-e2e/prova.py` (3 prova kaydı `docs/sunum-prova.json`).
+Hesaplar ve şifreler `.test-runs/wp-demo-hesaplar.txt` dosyasındadır (git dışı). Hazırlık için `docs/sunum/kontrol-listesi.md`.
+Aynı akışın otomatik provası: `tests/wp-e2e/prova.py` (3 prova kaydı `docs/sunum/prova.json`).
 
 Her adımın sonunda **Olmazsa** satırı, adım çalışmazsa ne gösterileceğini söyler.
 
@@ -83,7 +83,7 @@ Her adımın sonunda **Olmazsa** satırı, adım çalışmazsa ne gösterileceğ
 
 ## Yedek video
 1. Windows: **Win + G** (Xbox Game Bar) → Kaydet, ya da OBS Studio. Çözünürlük 1920×1080, 30 fps, mikrofon açık.
-2. Kayıttan önce `docs/sunum-kontrol-listesi.md`'yi uygula ve bildirimleri kapat (Odak yardımı).
+2. Kayıttan önce `docs/sunum/kontrol-listesi.md`'yi uygula ve bildirimleri kapat (Odak yardımı).
 3. Bu belgedeki 9 adımı sırayla kaydet; her adım ayrı klip olsun (adım başına dosya: `sunum-01-sorun.mp4` …). Böylece bir adım takılınca yalnız o klip oynatılır.
 4. Videoyu depoya **koyma** (büyük dosya); sunum bilgisayarına ve USB belleğe kopyala.
 5. Yedek ekran görüntüleri: `tests/wp-e2e/prova.py` her çalıştırmada `.test-runs/prova/` altına adım başına görüntü yazar.

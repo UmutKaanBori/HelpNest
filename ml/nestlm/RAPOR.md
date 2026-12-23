@@ -46,7 +46,7 @@ Prompt 08'in önkoşulu `nestlm-base-Q4_K_M.gguf` (ve ayrıysa LoRA adaptörü) 
 | Qwen3 lisansı `llm_training/MODEL_CARD.md`'ye yazıldı: **Apache-2.0** (resmî model sayfasından doğrulandı) | Tamam |
 | Model dosyası git'e girmez: `*.gguf` ve `model/.llm-backend` `.gitignore`'da | Tamam |
 | Ölçüm kılavuzu (komutlar, dev/test düzeni, maliyet formülü) `llm_training/OLCUM.md` | Tamam |
-| Sunum bilgisayarı eşzamanlı yükü (**model hariç**) `docs/sunum-bilgisayari.md` | Ölçüldü |
+| Sunum bilgisayarı eşzamanlı yükü (**model hariç**) `docs/sunum/bilgisayari.md` | Ölçüldü |
 
 ## Karşılaştırma tablosu (beş motor, aynı test seti, 260 tur)
 `rules`, `lr`, `e5` ve kademeli `lr→e5` (`cascade`) sayıları `docs/deney-raporu.md`'den (Prompt 03, 3 tekrar); `nestlm` ve `lr+nestlm` ölçülemedi.
@@ -80,7 +80,7 @@ Gerçek modelle **reddedilme oranı, korumadan geçen ama yanlış olan çıktı
 NestLM, `ConversationAgent`'ın `route_message` eylem yönlendirmesi (order, return, cancel_draft, other) için eğitildi; HelpNest'in 20 sınıflı niyet kümesini görmedi. `nestlm` motorunun niyet sınıflandırmada tabandan iyi çıkması beklenmemeli; ilk ölçümde kötü çıkarsa eğitim biçimiyle (eylem → niyet eşlemesi) ikinci bir ölçüm yapılmalıdır (`llm_training/OLCUM.md`).
 
 ## Karar (şimdilik)
-`HELPNEST_LLM_MODE` varsayılanı **`off`** kalır. Gerekçe: hiçbir mod ölçülmedi, dolayısıyla kalite kapısını geçtiği ve p95 gecikmenin kabul edilebilir olduğu gösterilemedi. Ek olarak ekran kartı belleği ölçüm sırasında başka programlarca büyük oranda doluydu (bkz. `docs/sunum-bilgisayari.md`), bu da NestLM'in CUDA'da kararlı çalışmasını riske atıyor.
+`HELPNEST_LLM_MODE` varsayılanı **`off`** kalır. Gerekçe: hiçbir mod ölçülmedi, dolayısıyla kalite kapısını geçtiği ve p95 gecikmenin kabul edilebilir olduğu gösterilemedi. Ek olarak ekran kartı belleği ölçüm sırasında başka programlarca büyük oranda doluydu (bkz. `docs/sunum/bilgisayari.md`), bu da NestLM'in CUDA'da kararlı çalışmasını riske atıyor.
 
 ## Ticari maliyet (tahmin yapılamadı)
-"Bir sunucu saatte kaç mesaj işler / mağaza başına LLM maliyeti" tahmini CPU ve GPU gecikme ölçümlerine dayanır; bunlar yok. Yalnızca LLM'siz yol için ölçülen değer var (`docs/sunum-bilgisayari.md`: 5 eşzamanlı sohbet). Formül `llm_training/OLCUM.md` §5'te; sayı konulmadı.
+"Bir sunucu saatte kaç mesaj işler / mağaza başına LLM maliyeti" tahmini CPU ve GPU gecikme ölçümlerine dayanır; bunlar yok. Yalnızca LLM'siz yol için ölçülen değer var (`docs/sunum/bilgisayari.md`: 5 eşzamanlı sohbet). Formül `llm_training/OLCUM.md` §5'te; sayı konulmadı.

@@ -29,7 +29,7 @@ Kurulumdan sonra `baslat.bat` NestLM (8080), WordPress (8090) ve HelpNest'i (509
 
 1. **WordPress → HelpNest → Kurulum:** `http://127.0.0.1:5095` ve işlem seviyesini (`return_request`) seçip **HelpNest'e bağlan**'a basın.
 2. Açılan ekranda mağaza sahibi hesabı açıp bağlantıyı onaylayın.
-3. [`output/pdf/GaziManav_Magaza_Politikasi.pdf`](../output/pdf/GaziManav_Magaza_Politikasi.pdf) dosyasını yükleyip kuralları onaylayın.
+3. [`docs/GaziManav_Magaza_Politikasi.pdf`](../docs/GaziManav_Magaza_Politikasi.pdf) dosyasını yükleyip kuralları onaylayın.
 4. Widget'ı etkinleştirin, ürün sınıflarını kaydedin ve **Siteyi öğren**'i çalıştırın.
 
 ## Testler

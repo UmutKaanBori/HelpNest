@@ -1,8 +1,8 @@
-"""Sunum provası (eklenti seti Prompt 09): docs/sunum-senaryosu.md akışı tek tarayıcı oturumunda, 127.0.0.1 dışına çıkmadan.
+"""Sunum provası (eklenti seti Prompt 09): docs/sunum/senaryosu.md akışı tek tarayıcı oturumunda, 127.0.0.1 dışına çıkmadan.
 
 Ön koşul: tools/wp-dev/demo-kur.ps1 ile kurulmuş demo site, HelpNest ayakta (tools/wp-dev/demo/helpnest-baslat.ps1).
 127.0.0.1/localhost dışındaki her istek tarayıcıda engellenir ve sayılır (internetsiz çalışma kanıtı; ağın gerçekten kapatılması ayrı, "beklemede").
-Her adımın süresi ve sonucu kaydedilir: --json docs/sunum-prova.json (çalıştırma başına bir kayıt eklenir).
+Her adımın süresi ve sonucu kaydedilir: --json docs/sunum/prova.json (çalıştırma başına bir kayıt eklenir).
 """
 import argparse, json, os, re, subprocess, sys, time
 from pathlib import Path

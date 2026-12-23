@@ -2,13 +2,15 @@
 
 HelpNest, WooCommerce mağazaları için **yerel ve internetsiz** çalışan Türkçe müşteri destek asistanıdır. Bu depo, asistanı **Gazi Manav** adlı örnek mağazayla birlikte kurar. Mağazadaki siparişler, yorumlar ve bakiyeler örnek veridir; gerçek ödeme alınmaz.
 
+![Gazi Manav mağazasında HelpNest sohbeti: müşteri tek mesajla sepet oluşturuyor](docs/img/magaza-sohbet.jpg)
+
 ## Kurulum ve çalıştırma
 
 **Gerekenler:** Windows 10/11 (x64), ilk kurulumda internet (yaklaşık 3,5 GB indirme) ve 10 GB boş disk alanı. Başka bir program kurmanız gerekmez.
 
 1. Bu sayfada **Code → Download ZIP** ile projeyi indirin ve `C:\HelpNest` gibi kısa bir klasöre çıkarın.
 2. **`KUR-HEPSI.bat`** dosyasına çift tıklayın. Kurulum 15-25 dakika, artı NestLM dil modelinin indirme süresi kadar sürer. Windows uyarı gösterirse **Ek bilgi → Yine de çalıştır** deyin; yönetici izni isterse onaylayın.
-3. Kurulum bitince mağaza hazırdır: http://127.0.0.1:8090
+3. Kurulum bitince mağaza hazırdır: http://127.0.0.1:8090. Destek sohbeti siteye bağlı ve açık gelir, ek ayar gerekmez.
 
 | Sonraki kullanımlarda | Dosya |
 | --- | --- |
@@ -32,7 +34,7 @@ Mağazaya `musteri1` ile girip sağ alttaki **Destek** düğmesini açın:
 | Yazın | Ne olur |
 | --- | --- |
 | `kargo ücreti ne kadar` | Mağazanın kurallarına göre cevap verir |
-| `2 kilo muz ve 2 kilo elma istiyorum` | Fiyatlı sepeti gösterir, adresi sorar, onayınızla sipariş oluşturur |
+| `2 kilo muz ve 2 kilo elma istiyorum` | Fiyatlı sepeti gösterir. `yok` yazınca teslimat adresini sorar, `evet` deyince siparişi demo bakiyeden oluşturur |
 | `salata için ne alayım` | Ürün önerir, sohbetten sepete eklenir |
 | `paketim hâlâ ortada yok` | Dolaylı cümleyi yerel dil modeli (NestLM) yorumlar, sipariş durumunu gösterir |
 | `domatesler ezik geldi` | Fotoğraflı iade formunu açar; görüntü modeli ürünü ve bozulmayı denetler |
@@ -54,21 +56,40 @@ Mağaza sahibi tarafı için WordPress yönetiminde **HelpNest** menüsüne bak�
 
 ## Mimari
 
+```mermaid
+flowchart LR
+    M[Müşteri] --> W["WordPress + WooCommerce (8090)<br/>HelpNest eklentisi: sohbet, sepet, iade"]
+    W -- imzalı istek --> H["HelpNest sunucusu (5095)<br/>C# / .NET 10"]
+    H --> K["Kurallar ve niyet modeli<br/>TF-IDF + lojistik regresyon"]
+    K -- işlem bulunamazsa --> N["NestLM (8080)<br/>Qwen3-4B + QLoRA, llama.cpp"]
+    H --> B["Bilgi arama<br/>BM25 + e5, politika PDF'i ve site sayfaları"]
+    H --> G["Görüntü modeli<br/>YOLO, ONNX: ürün ve bozulma"]
+    H --> T["Talep tahmini ve ürün önerisi"]
 ```
-WordPress + WooCommerce (:8090) ── imzalı istek ──► HelpNest (.NET 10, :5095)
-  └─ helpnest eklentisi (widget, sepet, iade)         ├─ Sohbet: kurallar + niyet + BM25/e5
-                                                      ├─ ONNX: tazelik, talep tahmini, öneri
-                       NestLM (llama.cpp, :8080) ◄────┘ yerel dil modeli (isteğe bağlı)
-```
+
+- **Önce hızlı katman:** Her mesajı kurallar ve küçük niyet modeli karşılar. NestLM yalnızca dolaylı ifadelerde yedek olarak devreye girer.
+- **İşlem onayla başlar:** Sipariş ve adres değişikliği müşteri onayı olmadan yapılmaz. Şüpheli iade fotoğrafları mağaza sahibine düşer.
+- **Her şey yerelde:** Modeller bu bilgisayarda çalışır, mesajlar dışarı gönderilmez.
+
+## Ekip
+
+BM 201 İleri Programlama dönem projesi, Grup 11, Gazi Üniversitesi Bilgisayar Mühendisliği.
+
+| Üye | Sorumluluk alanı |
+| --- | --- |
+| Umut Kaan Bori | Koordinasyon, NestLM eğitimi, konuşma ajanı, sohbetten sipariş, bütünleştirme |
+| Nazire Dinçel | Görüntü modelinin eğitimi, veri artırma, ONNX'e dönüştürme, mağaza bağlayıcısı |
+| Alperen Evli | Politika belgesi ve site bilgisinden yanıtlama, iade kararının güvenliği, pilot sınama |
+| Ahmet Emin Işın | Niyet ve arama modelleri, model değerlendirme, görüntü çıkarımı, İçgörüler, eklenti ve güvenlik |
 
 ## Belgeler ve klasörler
 
 | Yer | İçerik |
 | --- | --- |
-| [`output/pdf/HelpNest_BM201_Proje_Raporu.pdf`](output/pdf/HelpNest_BM201_Proje_Raporu.pdf) | Proje raporu |
+| [`docs/HelpNest_BM201_Proje_Raporu.pdf`](docs/HelpNest_BM201_Proje_Raporu.pdf) | Proje raporu |
 | [`HelpNest/`](HelpNest/) | ASP.NET Core uygulaması ve yönetim paneli |
 | [`adapters/woocommerce-plugin/`](adapters/woocommerce-plugin/) | WordPress/WooCommerce eklentisi |
-| [`model/`](model/) · [`ml/`](ml/) · [`llm_training/`](llm_training/) | Eğitilmiş modeller, eğitim betikleri ve NestLM eğitimi |
+| [`model/`](model/) · [`ml/`](ml/README.md) · [`llm_training/`](llm_training/README.md) | Eğitilmiş modeller, eğitim betikleri ve sonuçları, NestLM eğitimi |
 | [`tests/`](tests/) · [`eval/`](eval/) | Testler ve ölçüm sonuçları |
-| [`docs/`](docs/) | Deney raporu, güvenlik ve [geliştirici notları](docs/gelistirme.md) |
+| [`docs/`](docs/) | [Deney raporu](docs/deney-raporu.md), [güvenlik](docs/guvenlik.md), [sunum](docs/sunum/) ve [geliştirici notları](docs/gelistirme.md) |
 | [`tools/`](tools/) | Kurulum ve demo betikleri |

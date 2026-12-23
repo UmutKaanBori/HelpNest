@@ -1,6 +1,6 @@
 """Final rapor grafikleri (eklenti seti Prompt 10). Bütün sayılar ölçüm dosyalarından okunur; elle sayı yazılmaz.
 Çalıştırma: .venv\\Scripts\\python.exe tools\\rapor\\grafik_uret.py   → docs/img/rapor-*.png
-Kaynaklar: ml/*/results.json, model/recommend/rules.json, docs/sunum-prova.json, docs/on-sonra-*.json, docs/eklenti-baslangic.md
+Kaynaklar: ml/*/results.json, model/recommend/rules.json, docs/sunum/prova.json, docs/on-sonra-*.json, docs/eklenti-baslangic.md
 """
 import json, re
 from pathlib import Path
@@ -39,7 +39,7 @@ fig.suptitle("Taban yöntem ve seçilen model (test bölümü, SENTETİK veri; g
 fig.tight_layout(rect=(0, 0, 1, 0.95)); fig.savefig(img / "rapor-model-taban.png", dpi=130); plt.close(fig)
 
 # 2) Sunum provası adım süreleri
-pv = J("docs/sunum-prova.json")["calistirmalar"]
+pv = J("docs/sunum/prova.json")["calistirmalar"]
 names = [s["adim"] for s in pv[0]["adimlar"] if not s["adim"].startswith("8b")]
 fig, ax = plt.subplots(figsize=(11, 5))
 w = 0.27
