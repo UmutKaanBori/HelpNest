@@ -469,10 +469,10 @@
 				<table class="widefat striped helpnest-table"><thead><tr><th>Talep tarihi</th><th>Sipariş / ürün</th><th>Neden</th><th>Tutar</th><th>Model önerisi</th><th>Durum</th></tr></thead><tbody>${page(rows, st.p).map((r) => {
 					let s = {}; try { s = JSON.parse(r.suggestion || "{}"); } catch (e) { s = {}; }
 					const flag = r.alertCount > 0 ? `<br>${badge("warn", "İncelemenizi öneririz")}` : "";
-					return `<tr class="${String(r.id) === cur ? "is-active" : ""}"><td>${esc(dt(r.createdAt))}<br><span class="description">${esc(ago(r.createdAt))}</span></td>
+					return `<tr class="${String(r.id) === cur ? "is-active" : ""}" data-r="${r.id}" style="cursor:pointer"><td>${esc(dt(r.createdAt))}<br><span class="description">${esc(ago(r.createdAt))}</span></td>
 						<td><a href="#${r.id}" data-r="${r.id}"><strong>#${esc(r.orderNumber)}</strong></a> · ${esc(r.productName)} × ${r.quantity}${flag}</td>
 						<td>${esc(reasonTr[r.reason] || r.reason)}</td><td>${tl(r.lineTotalKurus)}</td><td class="description">${esc(suggestionText(s))}</td>
-						<td>${badge(retClass[r.status] || "off", retStatus[r.status] || r.status)}${r.autoApproved ? `<br>${badge("ai", "Yapay zekâ onayladı")}` : ""}${r.decidedAt ? `<br><span class="description">${esc(dt(r.decidedAt))}</span>` : ""}</td></tr>`;
+						<td>${badge(retClass[r.status] || "off", retStatus[r.status] || r.status)}${r.autoApproved ? `<br>${badge("ai", "Yapay zekâ onayladı")}` : ""}${r.decidedAt ? `<br><span class="description">${esc(dt(r.decidedAt))}</span>` : ""}<br><button type="button" class="button button-small" data-r="${r.id}" style="margin-top:4px">${r.status === "inceleniyor" ? "İncele / Onayla" : "Detay"}</button></td></tr>`;
 				}).join("") || `<tr><td colspan="6">${st.tab ? "Bu durumda talep yok." : "İade talebi yok."}</td></tr>`}</tbody></table>${pager(rows.length, st.p)}${precisionText(d.alertPrecision)}`;
 		}
 		async function loadDetail(id, flash) {
@@ -545,6 +545,10 @@
 		};
 		await loadList();
 		if (/^#\d+$/.test(location.hash)) loadDetail(location.hash.slice(1)).catch((e) => fail(detail, e));
+		else {
+			const first = (st.data?.returns || []).find((r) => r.status === "inceleniyor") || (st.data?.returns || [])[0];
+			if (first) { location.hash = String(first.id); draw(); loadDetail(first.id).catch((e) => fail(detail, e)); }
+		}
 	}
 
 	// Kurulum → Ürünler ve görsel model: WooCommerce ürünlerini görsel iade modelinin tanıdığı türlerle eşleştirme (sayfa başına 20 ürün).

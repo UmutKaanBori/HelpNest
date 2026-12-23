@@ -26,7 +26,7 @@ public sealed record AgentTurn(bool Handled, string Answer = "", string Suggeste
     string Intent = "", bool Clarify = false);
 public sealed record WooAgentTurn(bool Handled, string Answer = "", string Category = "NestAI", string Tool = "",
     List<ShopAssistant.ProductCard>? Products = null, bool Escalate = false, string? EscalationReason = null,
-    List<string>? CartSyncTokens = null);
+    List<string>? CartSyncTokens = null, bool RefreshBalance = false);
 
 public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, string? knowledgeDbPath = null)
 {
@@ -616,7 +616,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
     /// yazım hatası toleransı (HasWord + Distance) ve NestLM niyet yönlendirmesiyle çalıştırır.
     /// </summary>
     public const string RouteSystem = "Türkçe bir manav mağazasının destek asistanısın. Sadece route_message aracını çağır. Müşteri isteğini çoğu zaman dolaylı söyler; niyeti anlamına göre seç:\n" +
-        "- return: teslim edilen ürün bozuk, çürük, ezik, küflü, yenmeyecek/yiyilemeyecek durumda, yanlış ürün ya da eksik geldi; geri vermek istiyor.\n" +
+        "- return: teslim edilen ürün bozuk, çürük, ezik, küflü, yenmeyecek/yiyilemeyecek durumda, tadı/kalitesi kötü, memnuniyetsizlik, yanlış ürün ya da eksik geldi; geri vermek veya iade istiyor.\n" +
         "- order_status: siparişinin ya da kargosunun nerede olduğunu, ne zaman geleceğini soruyor veya siparişi hâlâ gelmedi/gecikti.\n" +
         "- address: teslimat adresini, şehri, ilçeyi, sokağı yanlış yazdı ya da taşındı; adresi değiştirmek istiyor.\n" +
         "- cancel_order: verdiği siparişten vazgeçip iptal etmek istiyor.\n" +
@@ -650,7 +650,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         }
     }
 
-    static readonly Regex DamagedWords = new(@"\b(yenmeye\w*|yenmez|yenmiyor|yenilmeye\w*|yenilmez|kotu geldi|berbat|cope att\w*|cop gibi|kurtlu|eriyik|sulanmis)\b", RegexOptions.Compiled);
+    static readonly Regex DamagedWords = new(@"\b(yenmeye\w*|yenmez|yenmiyor|yenilmeye\w*|yenilmez|kotu geldi|cok kotu|tadi kotu|berbat|rezil|igrenc|cope att\w*|cop gibi|kurtlu|eriyik|sulanmis|kararmis|eksimis|porsumus|yumusamis|curumus|bayat\w*|kokuyor)\b", RegexOptions.Compiled);
 
     public async Task<WooAgentTurn> HandleWooCommerceAsync(
         StoreDb db, long store, string ticket, long uid, string message,
@@ -696,19 +696,20 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
 
         WooAgentTurn Finish(string answer, string category = "NestAI", string tool = "",
             List<ShopAssistant.ProductCard>? cards = null, bool escalate = false, string? reason = null,
-            List<string>? cartSync = null)
+            List<string>? cartSync = null, bool refreshBalance = false)
         {
             state.Summary = state.Summary + " | Müşteri: " + message + " | Yanıt: " + answer;
             if (state.Summary.Length > 700) state.Summary = state.Summary[^700..];
             Save(db, ticket, uid, store, state);
-            return new(true, answer, category, tool, cards, escalate, reason, cartSync ?? StoreCartSync());
+            return new(true, answer, category, tool, cards, escalate, reason, cartSync ?? StoreCartSync(), refreshBalance);
         }
 
         // Eklenen, miktarı değişen, çıkarılan ürünler ve "vazgeçtim"/sipariş tamamlanınca boşalan sepet: her ürün için imzalı "şu miktar olsun"
-        // belirteci (0 = mağaza sepetinden çıkar). Böylece mağaza sepeti sohbet sepetiyle aynı kalır, sipariş verilince iki kez ödenmez.
+        // belirteci (0 = mağaza sepetinden çıkar). Böylece mağaza sepeti sohbet sepetiyle aynı kalır; adres değişikliği gibi ara adımlar sepeti silmez.
         List<string>? StoreCartSync()
         {
-            var after = state.Intent == "chat_order" && state.Status is "DRAFT" or "AWAITING_CONFIRMATION"
+            if (state.Intent != "chat_order") return null;
+            var after = state.Status is "DRAFT" or "AWAITING_CONFIRMATION"
                 ? state.Items.ToDictionary(i => (long)i.urun_id, i => i.adet) : [];
             var changed = cartBefore.Keys.Union(after.Keys)
                 .Select(id => (Id: id, Qty: after.GetValueOrDefault(id)))
@@ -837,6 +838,15 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         // "Elma istemiyorum", ama sepette elma yok: sepet olduğu gibi kalır.
         if (inCart && !askLike && chatLines.Count == 0 && removeLines.Count > 0)
             return await ShowCart(CartLines(), $"Sepetinizde {string.Join(", ", removeLines.Select(l => l.Name).Distinct())} yoktu. Eklemek istediğiniz başka bir ürün var mı? Yoksa \"yok\" yazın, siparişi tamamlayalım.");
+        // Sepet açıkken (taslak veya onay aşamasında) müşteri teslimat adresini değiştirmek isterse sepeti silmeden yeni adresi al.
+        bool cartAddrChange = state.Intent == "chat_order" && state.Status is "DRAFT" or "AWAITING_CONFIRMATION" && state.Items.Count > 0 && chatLines.Count == 0
+            && (Has(folded, "baska adrese", "farkli adrese", "yeni adrese", "bu adrese gelmesin", "bu adres olmasin", "adres degistir", "adresi degistir")
+                || HasWord(folded, "adres") && HasWord(folded, "degistir", "guncelle", "yeni", "duzelt", "baska", "farkli", "olmasin", "gelmesin"));
+        if (cartAddrChange)
+        {
+            state.Status = "DRAFT"; state.Missing = "address"; state.ApprovalKey = "";
+            return Finish("Sepetiniz korunuyor. Yeni teslimat adresinizi yazın (mahalle, sokak, numara, ilçe).", "Sipariş");
+        }
         // "Vazgeçtim", "istemiyorum", "sepeti boşalt": sepet silinir. ("hayır" / "yok" burada "başka ürün yok" demektir, sepet onaya geçer.)
         if (inCart && !complaint && chatLines.Count == 0 && removeLines.Count == 0 && WooChatCart.Abandon(folded))
         { state.Status = "CANCELLED"; state.Missing = ""; state.Items.Clear(); state.ApprovalKey = ""; return Finish("Tamam, siparişten vazgeçtiniz. Sepetinizi sıfırladım.", "Sipariş"); }
@@ -851,13 +861,6 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
                 var shown = WooChatCart.Quote(open, await woo.LiveProductsAsync(open.Select(l => l.ProductId), ct), CommerceTools.Policy(db, store));
                 return Finish(shown.Text + "\n\nSiparişi onaylıyor musunuz? (evet / hayır)", "Sipariş");
             }
-            // Onay aşamasında müşteri başka adrese gönderim isterse doğrudan yeni adresi al.
-            if (chatLines.Count == 0 && !askLike && (Has(folded, "baska adrese", "farkli adrese", "yeni adrese")
-                || HasWord(folded, "adres") && HasWord(folded, "degistir", "guncelle", "yeni", "duzelt", "baska", "farkli")))
-            {
-                state.Status = "DRAFT"; state.Missing = "address"; state.ApprovalKey = "";
-                return Finish("Yeni teslimat adresinizi yazın (mahalle, sokak, numara, ilçe).", "Sipariş");
-            }
             if (Yes(folded) || WooChatCart.Approves(folded) || Regex.IsMatch(folded, @"^(evet|tamam|olur)\b"))
             {
                 if (uid <= 0) return Finish("Siparişi tamamlamak için önce mağazada giriş yapın.", "Sipariş");
@@ -869,10 +872,13 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
                     var q = WooChatCart.Quote(cart, live, policy);
                     if (q.Missing.Count > 0) { state.Status = "DRAFT"; state.Missing = "more"; return await ShowCart(cart, "Sepeti güncelledim. Bu hâliyle onaylamak için \"yok\" yazın."); }
                     var order = await woo.CreateChatOrderAsync(uid, cart.Select(l => (l.ProductId, l.Quantity)).ToList(), q.Shipping, state.PendingAddress, state.ApprovalKey, ct);
-                    state.Status = "COMPLETED"; state.ApprovalKey = ""; state.Items.Clear(); state.OrderId = order.Id;
                     if (order.Status == "failed")
-                        return Finish($"Demo bakiyeniz bu sipariş için yetmiyor (toplam {CommerceTools.Tl(q.Subtotal + q.Shipping)} TL). Sepeti küçültüp yeniden deneyebilirsiniz.", "Sipariş");
-                    return Finish($"Siparişiniz alındı. Sipariş no: #{order.Number}. Toplam {CommerceTools.Tl(order.TotalKurus)} TL demo bakiyenizden düşüldü. Durumunu \"siparişim nerede\" yazarak sorabilirsiniz.", "Sipariş");
+                    {
+                        state.Status = "DRAFT"; state.Missing = "more"; state.ApprovalKey = "";
+                        return Finish($"Demo bakiyeniz bu sipariş için yetmiyor (toplam {CommerceTools.Tl(q.Subtotal + q.Shipping)} TL). Sepetiniz korunuyor; çıkarmak istediğiniz ürünü yazabilirsiniz (ör. \"muzu çıkar\").", "Sipariş");
+                    }
+                    state.Status = "COMPLETED"; state.ApprovalKey = ""; state.Items.Clear(); state.OrderId = order.Id;
+                    return Finish($"Siparişiniz alındı. Sipariş no: #{order.Number}. Toplam {CommerceTools.Tl(order.TotalKurus)} TL demo bakiyenizden düşüldü. Durumunu \"siparişim nerede\" yazarak sorabilirsiniz.", "Sipariş", refreshBalance: true);
                 }
                 catch (StoreError err)
                 {
@@ -929,7 +935,7 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
             if (addr.Length < 10)
             { state.Missing = "address"; return Finish("Hesabınızda kayıtlı teslimat adresi yok. Teslimat adresinizi yazar mısınız?", "Sipariş"); }
             state.PendingAddress = addr; state.Missing = ""; state.Status = "AWAITING_CONFIRMATION"; state.ApprovalKey = Guid.NewGuid().ToString("N");
-            return Finish($"Kayıtlı teslimat adresiniz: {addr}\nToplam {CommerceTools.Tl(state.QuotedTotal)} TL demo bakiyenizden ödenecek. Siparişi bu adrese onaylıyor musunuz? (evet / hayır)", "Sipariş");
+            return Finish($"Kayıtlı teslimat adresiniz: {addr}\nToplam {CommerceTools.Tl(state.QuotedTotal)} TL demo bakiyenizden ödenecek. Siparişi bu adrese onaylıyor musunuz? (evet / hayır — farklı adres için \"adres değiştir\" yazabilirsiniz)", "Sipariş");
         }
         if (cartIntent)
         {
@@ -979,8 +985,10 @@ public sealed class ConversationAgent(Func<StoreDb> open, ILLMProvider llm, stri
         bool simpleInfo = idle && (message.Contains('?') || KnowledgeRouting.IsQuestion(message) && !KnowledgeRouting.IsPersonal(message)
             || Has(folded, "fiyat", "kac tl", "kac lira", "ne kadar", "neler var", "politika", "kosul", "sart", "kural", "suresi", "limiti", "ucreti"));
 
-        // Mesajda katalogdaki bir ürün adı geçiyorsa ("domates") NestLM'e sorulmaz: ürün kartı kuralla ve anında gelir.
-        if (!fastOrder && ambiguousProducts.Length == 0 && !deterministicHit && !simpleInfo && chatLines.Count == 0
+        // Yalnızca tek kelimelik ürün adı ("domates", "elma") ise NestLM'e sorulmaz: ürün kartı kuralla anında gelir.
+        // Çok kelimeli cümlelerde ("elmalar taş gibi çıkmış", "muzlar hiç taze değildi") ürün adı geçse de dolaylı şikayet/niyet için NestLM'e sorulur.
+        bool bareProductLookup = chatLines.Count > 0 && msgWords.Length <= 1;
+        if (!fastOrder && ambiguousProducts.Length == 0 && !deterministicHit && !simpleInfo && !bareProductLookup
             && (llm is OllamaLlmProvider { IsConfigured: true } || llm is not OllamaLlmProvider)
             && LlmSettings.ForStore(db, store).HasFlag(LlmMode.Cascade))   // mağaza ayarı (yoksa HELPNEST_LLM_MODE) kapalıyken dil modeli çağrılmaz
         {

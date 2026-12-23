@@ -30,6 +30,24 @@
 			});
 			return;
 		}
+		// Sipariş veya otomatik iade sonrası üst bardaki demo bakiyeyi ve sepet rozetini sayfayı yenilemeden (widget kapanmadan) tazele.
+		if (d.type === "helpnest-refresh-balance") {
+			fetch(location.href, { credentials: "same-origin", cache: "no-store" })
+				.then(function (r) { return r.ok ? r.text() : ""; })
+				.then(function (html) {
+					if (!html) return;
+					var doc = new DOMParser().parseFromString(html, "text/html");
+					[".hn-bakiye-rozet", ".hn-bakiye-ozet"].forEach(function (sel) {
+						var fresh = doc.querySelector(sel), cur = document.querySelector(sel);
+						if (fresh && cur) cur.innerHTML = fresh.innerHTML;
+					});
+					document.body.dispatchEvent(new CustomEvent("wc-blocks_added_to_cart", { bubbles: true }));
+					if (window.wp && wp.data && wp.data.dispatch && wp.data.dispatch("wc/store/cart")) { try { wp.data.dispatch("wc/store/cart").invalidateResolutionForStore(); } catch (err) {} }
+					if (window.jQuery) window.jQuery(document.body).trigger("wc_fragment_refresh");
+				})
+				.catch(function () {});
+			return;
+		}
 		if (d.type !== "helpnest-cart-add" || typeof d.token !== "string" || !/^c1\.[A-Za-z0-9_-]+\.[0-9a-f]{64}$/.test(d.token)) return;
 		var win = e.source;
 		fetch(cfg.verify, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-WP-Nonce": cfg.restNonce }, body: JSON.stringify({ token: d.token }) })

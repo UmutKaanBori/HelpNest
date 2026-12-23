@@ -56,6 +56,18 @@ echo   WordPress yonetimi:  http://127.0.0.1:8090/wp-admin/
 echo   HelpNest paneli:     http://127.0.0.1:5095
 echo Ilk sohbet sorusundan once yaklasik 30 sn bekleyin. Kapatmak icin: baslat.bat durdur
 start "" "http://127.0.0.1:8090"
-start "" "http://127.0.0.1:8090/wp-admin/"
 start "" "http://127.0.0.1:5095"
+rem WordPress yonetim panelini ayri gizli pencerede ac: boylece musteri oturumu (musteri1) ile admin oturumu cakisip magazaya yonlendirmez.
+set "WP_ADMIN_URL=http://127.0.0.1:8090/wp-admin/"
+if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" (
+  start "" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" --incognito "%WP_ADMIN_URL%"
+) else if exist "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" (
+  start "" "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" --incognito "%WP_ADMIN_URL%"
+) else if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" (
+  start "" "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" --inprivate "%WP_ADMIN_URL%"
+) else if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" (
+  start "" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" --inprivate "%WP_ADMIN_URL%"
+) else (
+  start "" "%WP_ADMIN_URL%"
+)
 endlocal

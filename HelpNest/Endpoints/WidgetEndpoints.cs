@@ -259,6 +259,7 @@ sealed partial class HelpNestEndpoints
             string? smartAnswer = null;
             List<ShopAssistant.ProductCard>? widgetProducts = null;
             List<string>? widgetCartSync = null;
+            bool widgetRefreshBalance = false;
 
             using (var tcmd = db.CreateCommand())
             {
@@ -471,6 +472,8 @@ sealed partial class HelpNestEndpoints
                                     widgetProducts = wooAgentTurn.Products;
                                 if (wooAgentTurn.Handled && wooAgentTurn.CartSyncTokens is { Count: > 0 })
                                     widgetCartSync = wooAgentTurn.CartSyncTokens;
+                                if (wooAgentTurn.Handled && wooAgentTurn.RefreshBalance)
+                                    widgetRefreshBalance = true;
                             }
                         }
                         catch (Exception e) when (e is StoreError or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { }
@@ -749,6 +752,7 @@ sealed partial class HelpNestEndpoints
                 action = widgetAction,
                 products = widgetProducts?.Select(p => new { id = p.Id, name = p.Name, priceKurus = p.PriceKurus, inStock = p.InStock, quantity = p.Quantity, token = p.Token }),
                 cartSync = widgetCartSync,
+                refreshBalance = widgetRefreshBalance,
                 messages = allMessages
             });
         }

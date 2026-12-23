@@ -192,9 +192,9 @@ public static class WooReturns
         var line = order.Lines.FirstOrDefault(l => l.Id == input.LineId) ?? throw new StoreError(404, "Sipariş kalemi bulunamadı.");
         int quantity = input.Quantity == 0 ? line.Quantity : input.Quantity; // 0: kalemin tamamı (biri çürükse hepsi iade)
         if (quantity < 1 || quantity > line.Quantity) throw new StoreError(400, $"Miktar 1–{line.Quantity} arasında olmalı.");
-        if (db.Number("SELECT count(*) FROM hn.woo_returns WHERE store_id=$p0 AND order_id=$p1 AND line_id=$p2 AND status IN ('inceleniyor','onaylandi')",
+        if (db.Number("SELECT count(*) FROM hn.woo_returns WHERE store_id=$p0 AND order_id=$p1 AND line_id=$p2 AND status IN ('inceleniyor','onaylandi','iade_edildi')",
                 input.Store, input.OrderId, input.LineId) > 0)
-            throw new StoreError(409, "Bu ürün için açık bir iade talebiniz zaten var.");
+            throw new StoreError(409, "Bu ürün için zaten iade talebi açılmış veya iadesi tamamlanmış.");
         string classKey = ConfirmedClass(db, input.Store, line.ProductId);
         var suggestion = Suggest(analyze, classKey, clean);
         db.Execute("""
@@ -297,7 +297,7 @@ public static class WooReturns
         {
             string expectedTr = classKey != "" ? ProduceNames.Turkish(classKey) : Convert.ToString(r["product_name"]) ?? "sipariş edilen ürün";
             string detectedTr = ProduceNames.Turkish(other);
-            string rejectReason = $"Yüklediğiniz fotoğraftaki ürün ({detectedTr}), sipariş ettiğiniz ürünle ({expectedTr}) uyuşmuyor.";
+            string rejectReason = $"Beklenen ürün: {expectedTr}, fotoğrafta algılanan ürün: {detectedTr} (%{(s.DetectedProbability ?? 0) * 100:0}). Ürünler uyuşmadığı için iade onaylanmadı.";
             if (db.Execute("UPDATE hn.woo_returns SET status='reddedildi', decision_reason=$p2, decided_by=$p3, decided_at=datetime('now') WHERE id=$p0 AND store_id=$p1 AND status='inceleniyor'",
                     id, store, rejectReason, AutoActor) > 0)
             {
@@ -354,12 +354,12 @@ public static class WooReturns
     /// <summary>Talep açılınca müşteriye gösterilen sonuç.</summary>
     public static string CustomerMessage(string status) => status switch
     {
-        _ when status.StartsWith("reddedildi:") => "İade talebiniz onaylanmadı: " + status["reddedildi:".Length..],
+        _ when status.StartsWith("reddedildi:") => "İade talebiniz otomatik olarak reddedildi. " + status["reddedildi:".Length..],
         "reddedildi" => "İade talebiniz onaylanmadı.",
         _ when status.StartsWith("kalite:") => "İade talebiniz alındı, ancak fotoğraf yapay zekânın değerlendirmesi için yeterince net değil ("
             + status["kalite:".Length..] + "). Mağaza fotoğrafları inceleyip size dönecek.",
         "iade_edildi" => "Yapay zekâ onayladı: iade tutarı bakiyenize geri yüklendi.",
-        "onaylandi" => "Yapay zekâ onayladı: iade talebiniz kabul edildi. Para iadesini mağaza yapacak.",
+        "onaylandi" => "Yapay zekâ onayladı: iade talebiniz kabul edildi. İade tutarı bakiyenize geri yüklendi.",
         _ => "İade talebiniz alındı. Mağaza fotoğrafları inceleyip size dönecek.",
     };
 

@@ -194,6 +194,8 @@ static class WooReturnsTests
                   && adb.Number("SELECT count(*) FROM vision_label_queue WHERE iade_id=$p0", -ok.Id) == 0, "automatic approvals count neither as owner agreement nor as training labels");
             check(WooReturns.MarkRefunded(adb, 1, 300) == 1 && Convert.ToInt64(WooReturns.ListForCustomer(adb, 1, 7).First(r => Convert.ToInt64(r["id"]) == ok.Id)["autoApproved"]) == 1,
                 "the store's refund closes the automatic approval and the customer list shows it");
+            check(await Status(() => WooReturns.CreateAsync(adb, In(300, 3001, [Pattern(99)]), orders, _ => Analysis(0.9, 0.95), files, 14, DateTimeOffset.UtcNow)) == 409,
+                "an already refunded order line cannot be returned a second time");
             var reused = await Auto(Analysis(0.9, 0.95), Pattern(6), order: 400, line: 4001, customer: 8);
             check(reused.Status == "inceleniyor", "a photo already used in another order's return is left to the owner");
             // Ürünün mağaza görseli: model onu da bozuk görüyorsa ya da müşteri onu yüklediyse para iadesi kararı sahibindir.
@@ -216,7 +218,7 @@ static class WooReturnsTests
             { ModelVersion = "test-v1" };
             var wrongProd = await Auto(wrongProdAnalysis, Pattern(30));
             string wrongMsg = WooReturns.CustomerMessage(WooReturns.WithQuality(adb, 1, wrongProd.Id, wrongProd.Status));
-            check(wrongProd.Status == "reddedildi" && wrongMsg.Contains("onaylanmadı") && wrongMsg.Contains("Muz") && wrongMsg.Contains("Domates"),
+            check(wrongProd.Status == "reddedildi" && wrongMsg.Contains("reddedildi") && wrongMsg.Contains("Beklenen ürün: Domates") && wrongMsg.Contains("algılanan ürün: Muz"),
                 $"high-confidence wrong product photo is rejected with short reason ({wrongMsg})");
         }
 

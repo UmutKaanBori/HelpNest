@@ -49,6 +49,14 @@ static class ChatCartTests
         public async IAsyncEnumerable<string> StreamAsync(string system, string user, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct) { await Task.CompletedTask; yield break; }
     }
 
+    /// <summary>NestLM dolaylı ürün şikâyetini iade olarak sınıflandırıyor.</summary>
+    sealed class ReturnLlm : ILLMProvider
+    {
+        public Task<LlmReply?> CompleteAsync(string system, string user, object[] tools, CancellationToken ct) =>
+            Task.FromResult<LlmReply?>(new LlmReply("", new LlmToolCall("route_message", JsonSerializer.SerializeToElement(new { action = "return" }))));
+        public async IAsyncEnumerable<string> StreamAsync(string system, string user, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct) { await Task.CompletedTask; yield break; }
+    }
+
     public static async Task Run(string root, Action<bool, string> check)
     {
         string dir = Path.Combine(root, ".test-runs", "chatcart-" + Guid.NewGuid().ToString("N")[..8]);
@@ -171,7 +179,8 @@ static class ChatCartTests
         check(!WooCustomerAuth.Rebind(db, 1, "tk-bind", 8, "h8", t0) && WooCustomerAuth.BoundCustomer(db, 1, "tk-bind", t0) == 7, "another customer cannot take over a bound conversation");
         check(WooCustomerAuth.Rebind(db, 1, "tk-guest", 7, "h7", t0) && WooCustomerAuth.BoundCustomer(db, 1, "tk-guest", t0) == 7, "a guest conversation is bound after the customer logs in");
 
-        // 2e) NestLM'in iptal kararı, mesajda iptal/vazgeçme yoksa uygulanmaz ("paketim hâlâ ortada yok" sipariş durumudur)
+        // 2e) NestLM'in iptal kararı, mesajda iptal/vazgeçme yoksa uygulanmaz ("paketim hâlâ ortada yok" sipariş durumudur);
+        // ürün adı geçen çok kelimeli dolaylı şikâyetler ("elmalar taş gibi çıkmış") de NestLM'e gider ve iade formunu açar.
         var prevMode = Environment.GetEnvironmentVariable("HELPNEST_LLM_MODE");
         Environment.SetEnvironmentVariable("HELPNEST_LLM_MODE", "cascade");
         try
@@ -182,6 +191,11 @@ static class ChatCartTests
             var lost = await llmAgent.HandleWooCommerceAsync(db, 1, "tk-nestlm", 7, "paketim hâlâ ortada yok", woo, root, "Manavınız", CancellationToken.None);
             check(!(lost.Answer ?? "").Contains("iptal etmek") && lost.Tool != "intent:cancel_order",
                 $"an indirect \"where is my package\" never becomes a cancellation, even after an earlier \"vazgeçtim\" ({lost.Answer} / {lost.Tool})");
+
+            var retAgent = new ConversationAgent(Open, new ReturnLlm());
+            var indirect = await retAgent.HandleWooCommerceAsync(db, 1, "tk-nestlm-ret", 7, "elmalar taş gibi çıkmış", woo, root, "Manavınız", CancellationToken.None);
+            check(indirect.Tool == "intent:create_return",
+                $"a multi-word indirect complaint mentioning a product reaches NestLM and opens return ({indirect.Tool})");
         }
         finally { Environment.SetEnvironmentVariable("HELPNEST_LLM_MODE", prevMode); }
 
@@ -230,5 +244,10 @@ static class ChatCartTests
         check(!escapeAddr.Answer.Contains("Yeni teslimat adresinizi"), $"asking a question escapes address draft without deadlock ({escapeAddr.Answer})");
         var rejectAddr = await Talk("adresimi değiştirmek istiyorum", "Atatürk Cad No 15 Çankaya Ankara", "hayır");
         check(rejectAddr.Answer.Contains("iptal"), $"\"hayır\" cancels pending address confirmation ({rejectAddr.Answer})");
+        // Kayıtlı adresi olan müşteri sipariş onayında adres değiştirirse sepet korunur ve yeni adrese sipariş verilir.
+        shop.Customer = """{"id":7,"email":"ali@example.com","billing":{"first_name":"Ali","address_1":"Eski Mahalle No 1","email":"ali@example.com","phone":""},"shipping":{"first_name":"Ali","address_1":"Eski Mahalle No 1"}}""";
+        var keepCart = await Talk("2 kilo muz", "yok", "adresimi değiştirebilir miyim?", "Atatürk Bulvarı No 12 Çankaya Ankara", "evet");
+        check(keepCart.Answer.Contains("Siparişiniz alındı") && shop.Orders[^1].GetProperty("shipping").GetProperty("address_1").GetString() == "Atatürk Bulvarı No 12 Çankaya Ankara",
+            $"changing address during checkout preserves cart and uses new address ({keepCart.Answer})");
     }
 }

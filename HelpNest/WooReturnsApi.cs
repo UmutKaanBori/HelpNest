@@ -85,11 +85,16 @@ public static class WooReturnsApi
             var woo = Woo(store);
             int days = ReturnDays(db, store);
             var list = new List<object>();
+            WooReturns.EnsureSchema(db);
+            var blocked = db.Rows("SELECT order_id, line_id FROM hn.woo_returns WHERE store_id=$p0 AND customer_id=$p1 AND status IN ('inceleniyor','onaylandi','iade_edildi')", store, customer)
+                .Select(r => (Convert.ToInt64(r["order_id"]), Convert.ToInt64(r["line_id"]))).ToHashSet();
             foreach (var o in (await woo.ListCustomerOrdersAsync(store, customer, ct)).Where(o => o.Status == "completed").Take(10))
             {
                 var d = await woo.GetOrderDetailAsync(customer, o.Id, ct);
                 if (!DateTimeOffset.TryParse(d.CompletedAt, out var done) || done.AddDays(days) < DateTimeOffset.UtcNow) continue;
-                list.Add(new { id = d.Id, number = d.Number, lines = d.Lines.Select(l => new { l.Id, l.Name, l.Quantity }) });
+                var eligibleLines = d.Lines.Where(l => !blocked.Contains((d.Id, l.Id))).Select(l => new { l.Id, l.Name, l.Quantity }).ToList();
+                if (eligibleLines.Count > 0)
+                    list.Add(new { id = d.Id, number = d.Number, lines = eligibleLines });
             }
             return Results.Ok(new { returnDays = days, orders = list });
         });
