@@ -93,7 +93,3 @@ flowchart LR
 - **Önce hızlı katman:** Her mesajı kurallar ve küçük niyet modeli karşılar. NestLM yalnızca dolaylı ifadelerde yedek olarak devreye girer.
 - **İşlem onayla başlar:** Sipariş ve adres değişikliği müşteri onayı olmadan yapılmaz. Şüpheli iade fotoğrafları mağaza sahibine düşer.
 - **Her şey yerelde:** Modeller bu bilgisayarda çalışır, mesajlar dışarı gönderilmez.
-
-## Daha fazlası
-
-[Kullanım kılavuzu](KULLANIM-KILAVUZU.md) · [Modeller ve ölçümler](ml/README.md) · [Geliştirici notları](docs/gelistirme.md)
