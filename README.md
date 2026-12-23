@@ -10,7 +10,9 @@ HelpNest, WooCommerce mağazaları için **yerel ve internetsiz** çalışan Tü
 
 1. Bu sayfada **Code → Download ZIP** ile projeyi indirin ve `C:\HelpNest` gibi kısa bir klasöre çıkarın.
 2. **`KUR-HEPSI.bat`** dosyasına çift tıklayın. Kurulum 15-25 dakika, artı NestLM dil modelinin indirme süresi kadar sürer. Windows uyarı gösterirse **Ek bilgi → Yine de çalıştır** deyin; yönetici izni isterse onaylayın.
-3. Kurulum bitince mağaza hazırdır: http://127.0.0.1:8090. Destek sohbeti siteye bağlı ve açık gelir, ek ayar gerekmez.
+3. Kurulum bitince mağaza hazırdır: http://127.0.0.1:8090
+
+**Sohbet penceresi (widget) siteye entegre gelir.** Kurulum HelpNest eklentisini etkinleştirir, mağazayı HelpNest'e bağlar, politika belgesini yükler ve sağ alttaki **Destek** düğmesini açar. Kod eklemeniz, anahtar girmeniz veya ayar yapmanız gerekmez.
 
 | Sonraki kullanımlarda | Dosya |
 | --- | --- |
@@ -34,12 +36,31 @@ Mağazaya `musteri1` ile girip sağ alttaki **Destek** düğmesini açın:
 | Yazın | Ne olur |
 | --- | --- |
 | `kargo ücreti ne kadar` | Mağazanın kurallarına göre cevap verir |
-| `2 kilo muz ve 2 kilo elma istiyorum` | Fiyatlı sepeti gösterir. `yok` yazınca teslimat adresini sorar, `evet` deyince siparişi demo bakiyeden oluşturur |
+| `2 kilo muz ve 2 kilo elma istiyorum` | Fiyatlı sepeti gösterir ve siparişi başlatır (adımlar aşağıda) |
 | `salata için ne alayım` | Ürün önerir, sohbetten sepete eklenir |
 | `paketim hâlâ ortada yok` | Dolaylı cümleyi yerel dil modeli (NestLM) yorumlar, sipariş durumunu gösterir |
 | `domatesler ezik geldi` | Fotoğraflı iade formunu açar; görüntü modeli ürünü ve bozulmayı denetler |
 
+### Baştan sona bir sipariş
+
+**Müşteri olarak, sohbetten:**
+
+1. `musteri1` ile giriş yapın, **Destek** düğmesine basıp `2 kilo muz ve 2 kilo elma istiyorum` yazın. Asistan fiyatlı sepeti gösterir.
+2. Başka ürün istemiyorsanız `yok` yazın.
+3. Teslimat adresinizi yazın. Hesapta kayıtlı adres varsa asistan onu gösterir.
+4. Özeti kontrol edip `evet` yazın. Sipariş numarası gelir ve tutar demo bakiyeden düşer.
+
 ![Sohbetten verilen siparişin onayı](docs/img/siparis-onayi.jpg)
+
+**Mağaza sahibi olarak, WooCommerce'ten:**
+
+1. WordPress yönetimine `admin` ile girin ve **WooCommerce → Siparişler** sayfasını açın. Yeni sipariş **Hazırlanıyor** durumundadır.
+2. Sipariş numarasına tıklayın, **Durum** alanını **Tamamlandı** yapın ve sağdaki **Güncelle** (Update) düğmesine basın.
+3. Müşteri sohbetinde `siparişim nerede` yazın. Asistan siparişin artık **Tamamlandı** olduğunu söyler.
+
+Fotoğraflı iade yalnızca **Tamamlandı** durumundaki siparişler için açılır. Siparişi tamamladıktan sonra sohbete `muzlar çürük geldi` yazıp bir fotoğraf yükleyerek iadeyi de deneyebilirsiniz.
+
+Müşteri ve yönetici oturumları aynı tarayıcıda birlikte açık kalabilir.
 
 Mağaza sahibi tarafı için WordPress yönetiminde **HelpNest** menüsüne bakın: iade talepleri, içgörüler ve model başarıları. Ayrıntılı anlatım: [KULLANIM-KILAVUZU.md](KULLANIM-KILAVUZU.md)
 
@@ -72,17 +93,6 @@ flowchart LR
 - **Önce hızlı katman:** Her mesajı kurallar ve küçük niyet modeli karşılar. NestLM yalnızca dolaylı ifadelerde yedek olarak devreye girer.
 - **İşlem onayla başlar:** Sipariş ve adres değişikliği müşteri onayı olmadan yapılmaz. Şüpheli iade fotoğrafları mağaza sahibine düşer.
 - **Her şey yerelde:** Modeller bu bilgisayarda çalışır, mesajlar dışarı gönderilmez.
-
-## Ekip
-
-BM 201 İleri Programlama dönem projesi, Grup 11, Gazi Üniversitesi Bilgisayar Mühendisliği.
-
-| Üye | Sorumluluk alanı |
-| --- | --- |
-| Umut Kaan Bori | Koordinasyon, NestLM eğitimi, konuşma ajanı, sohbetten sipariş, bütünleştirme |
-| Nazire Dinçel | Görüntü modelinin eğitimi, veri artırma, ONNX'e dönüştürme, mağaza bağlayıcısı |
-| Alperen Evli | Politika belgesi ve site bilgisinden yanıtlama, iade kararının güvenliği, pilot sınama |
-| Ahmet Emin Işın | Niyet ve arama modelleri, model değerlendirme, görüntü çıkarımı, İçgörüler, eklenti ve güvenlik |
 
 ## Belgeler ve klasörler
 
