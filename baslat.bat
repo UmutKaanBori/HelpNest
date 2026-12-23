@@ -24,7 +24,7 @@ if /i "%~1"=="durdur" (
 
 if not exist "%USERPROFILE%\wp-helpnest\site\wp-config.php" (
   echo Demo henuz kurulmamis. Once bir kez, internet varken KUR-HEPSI.bat dosyasina cift tiklayin.
-  echo WordPress, PHP, MySQL, .NET ve Python bu klasorun icine kurulur ^(yaklasik 1 GB, 15-25 dakika^).
+  echo WordPress, PHP, MySQL, .NET, Python ve NestLM bu klasorun icine kurulur ^(NestLM ile yaklasik 3,5 GB indirme^).
   pause
   exit /b 1
 )

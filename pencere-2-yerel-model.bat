@@ -107,6 +107,12 @@ if not defined NESTLM_BASE (
   goto failed
 )
 
+rem "pencere-2-yerel-model.bat indir": yalnizca llama.cpp ve modeli indirir, sunucuyu acmaz (KUR-HEPSI.bat kullanir).
+if /i "%~1"=="indir" (
+  echo NestLM dosyalari hazir.
+  exit /b 0
+)
+
 rem 3. LoRA adaptorunu bul (istege bagli; varsa eklenir)
 if defined NESTLM_ADAPTER if not exist "%NESTLM_ADAPTER%" set "NESTLM_ADAPTER="
 if not defined NESTLM_ADAPTER if exist "%~dp0nestlm-adapter-f16.gguf" set "NESTLM_ADAPTER=%~dp0nestlm-adapter-f16.gguf"
@@ -153,6 +159,7 @@ if errorlevel 1 (
 exit /b 0
 
 :failed
+if /i "%~1"=="indir" exit /b 1
 echo.
 echo Pencereyi kapatmak icin bir tusa basin.
 pause >nul
