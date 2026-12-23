@@ -1,4 +1,4 @@
-﻿# Tek tıkla kurulum: ortak ortam. KUR-HEPSI.bat ve DEMO-BASLAT.bat bunu nokta kaynakla yükler.
+﻿# Tek tıkla kurulum: ortak ortam. KUR-HEPSI.bat ve baslat.bat bunu nokta kaynakla yükler.
 # Her şey depo klasörünün içindeki araclar\ ve wp-helpnest\ altına kurulur; Windows'un genel ayarlarına (PATH, kayıt defteri) dokunulmaz.
 $Repo    = (Resolve-Path "$PSScriptRoot\..\..").Path
 $Araclar = Join-Path $Repo 'araclar'
