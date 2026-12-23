@@ -6,7 +6,7 @@ Her adım, kodu hazır olan bir komuttur. **Dosya ve indirme kararları kullanı
 1. `nestlm-base-Q4_K_M.gguf` (ve ayrıysa `nestlm-adapter-f16.gguf`) proje köküne ya da `model/` altına konur. Dosya git'e girmez.
 2. llama.cpp **CUDA** sürümü: resmî kaynak <https://github.com/ggml-org/llama.cpp/releases>. Windows x64 için `llama-<sürüm>-bin-win-cuda-<cuda sürümü>-x64.zip` ile aynı sürümün `cudart-llama-bin-win-cuda-<cuda sürümü>-x64.zip` dosyası gerekir. Dosya adı, kaynak ve boyut kullanıcıya gösterilip onay alınmadan **indirilmez**. İki zip de `.test-runs\llama-cuda\` içine açılır (`llama-server.exe` ve `cudart*.dll` aynı klasörde).
 3. CPU sürümü yedek olarak kalır: betik yoksa resmî CPU paketini kendisi indirir (bu bilgisayarda `.test-runs\llama-cpu\` içinde mevcut).
-4. Ölçümden önce ekran kartını kullanan programlar kapatılır (`docs/sunum/bilgisayari.md`): bu bilgisayarda ölçüm sırasında GPU belleğinin 6,7 / 8,15 GB'ı başka programlarda doluydu.
+4. Ölçümden önce ekran kartını kullanan programlar kapatılır: bu bilgisayarda ölçüm sırasında GPU belleğinin 6,7 / 8,15 GB'ı başka programlarda doluydu.
 
 ## 1. Başlatma
 ```
