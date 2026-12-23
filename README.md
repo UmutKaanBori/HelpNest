@@ -96,4 +96,4 @@ flowchart LR
 
 ## Daha fazlası
 
-[Proje raporu (PDF)](docs/HelpNest_BM201_Proje_Raporu.pdf) · [Kullanım kılavuzu](KULLANIM-KILAVUZU.md) · [Modeller ve ölçümler](ml/README.md) · [Geliştirici notları](docs/gelistirme.md)
+[Kullanım kılavuzu](KULLANIM-KILAVUZU.md) · [Modeller ve ölçümler](ml/README.md) · [Geliştirici notları](docs/gelistirme.md)
